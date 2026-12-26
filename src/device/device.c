@@ -6,6 +6,7 @@
 #include "a64_jit.h"
 #include "armv8a_system.h"
 #include "armv8a_timer.h"
+#include "console_input_buffer.h"
 #include "cpu_config_ops.h"
 #include "device_access.h"
 #include "device_tree.h"
@@ -88,6 +89,8 @@ void device_init(CpuType *cpu, DeviceClockType *clock)
 	clock->can_skip_clock = TRUE;
 	clock->is_halt = FALSE;
 	device->failed = FALSE;
+	device->console_input = athrill_machine_console_input(athrill_current_thread_machine());
+	device->serial_escape = FALSE;
 	(void)snprintf(device->machine_index, sizeof(device->machine_index), "%u",
 		athrill_machine_index(athrill_current_thread_machine()));
 	armv8a_device_tree_build(device);
