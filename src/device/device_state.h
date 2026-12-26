@@ -54,6 +54,8 @@ typedef struct TargetDeviceState {
 	Armv8aGicConfig gic_config;
 	struct Armv8aGicTag *gic;	/* gic.c; NULL: the board has none */
 	struct AthrillDeviceRuntime *runtime;
+	struct ConsoleInputBuffer *console_input;
+	std_bool serial_escape;
 	char *plugins[ARMV8A_PLUGINS_MAX];
 	Armv8aMmioRegion regions[ARMV8A_REGIONS_MAX];
 	Armv8aDeviceRegisters devices[ARMV8A_DEVICES_MAX];

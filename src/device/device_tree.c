@@ -2,8 +2,10 @@
 #include "device_host.h"
 #include "gic.h"
 #include "athrill_device_if.h"
+#include "console_input_buffer.h"
 #include "cpuemu_ops.h"
 #include "std_errno.h"
+#include "target_console_input.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +14,26 @@
 #define PPI 1U
 #define PPI_BASE 16U
 #define PPI_NUM 16U
+
+static std_bool console_read(void *target, uint32 channel, uint64 since, uint8 *data)
+{
+	Armv8aDeviceState *device = target;
+
+	if (channel != 0U) {
+		return FALSE;
+	}
+	return console_input_read(device->console_input, since, data);
+}
+
+std_bool target_console_input_supported(void)
+{
+	return virtual_cpu.target_state.device.runtime != NULL;
+}
+
+void target_console_input_arrived(void)
+{
+	(void)athrill_device_console_arrived(virtual_cpu.target_state.device.runtime, 0U);
+}
 
 static const AthrillDeviceTargetOps target_ops = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
@@ -30,6 +52,7 @@ static const AthrillDeviceTargetOps target_ops = {
 	.host_value = armv8a_host_value,
 	.console_write = armv8a_host_console_write,
 	.end_batch = armv8a_host_end_batch,
+	.console_read = console_read,
 };
 
 /*

@@ -312,6 +312,27 @@ test/run.sh build/athrill3 uart
 QEMU receives without a time and without overruns: the trigger levels, the
 receive timeout and the overrun are in athrill-device's `tests/test_pl011_uart.c`.
 
+### Keyboard input
+
+The PL011 takes keys from the terminal unless `DEVICE_CONFIG_CONSOLE_STDIN` is 0.
+In the debugger, send a byte with `serial 0 a` while the CPU is stopped.
+On POSIX, use `--console stdio` for one machine or `--console-port` before the first
+`--machine` and connect with `athrill-console --port <port> --machine-id <n>`.
+
+With `ATHRILL_ENABLE_MULTI_INSTANCE=ON`, build the echo program with the same
+AArch64 GNU tools as `test/uart` and run the two-machine TCP test.
+CTest skips it until `echo.elf` exists.
+With `ATHRILL_BUILD_CPU_MODULE=ON` a second test runs machine 1 with `--cpu`.
+
+```bash
+test/console_input/build.sh
+ctest --test-dir build -R console-input --output-on-failure
+python3 test/linux/keyboard.py build/athrill3 test/linux/build/linux.elf build/keyboard
+```
+
+The Linux test needs `board.dtb` beside `linux.elf`.
+It checks both shell replies and a 200-character command on each console.
+
 ## GPIO (`test/gpio`)
 
 `gpio.elf` sets the functions of the pins that the Raspberry Pi Mouse uses and
