@@ -40,6 +40,19 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
+`tools/hako.py` does the same with Python alone, for the Recipe `athrill-armv8a-build` of the
+[Hakoniwa Business Pack](https://github.com/hakoniwalab/hakoniwa-business-pack): it builds `athrill3` with the JIT, runs
+the first program and installs it as `athrill3-armv8a`. It takes [sljit](https://github.com/zherczeg/sljit) and
+[libyaml](https://github.com/yaml/libyaml) from checkouts next to this one. On Windows it builds with
+[Zig](https://ziglang.org) and Ninja; Visual Studio is not needed.
+
+```bash
+python3 tools/hako.py doctor
+python3 tools/hako.py build
+python3 tools/hako.py smoke
+python3 tools/hako.py --install-dir ../install install
+```
+
 Run the first program:
 
 ```bash
