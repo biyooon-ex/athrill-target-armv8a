@@ -165,6 +165,7 @@ def dwc2_blob():
         tree("fragment@0", {"target": cells(0xFFFFFFFF)},
             tree("__overlay__", {"dr_mode": b"otg\0", "phandle": cells(1)})),
         tree("__fixups__", {"usb": b"/fragment@0:target:0\0"}),
+        tree("__local_fixups__", {}, tree("__overrides__", {"dr_mode": cells(0)})),
         tree("__overrides__", {"dr_mode": cells(1) + b"dr_mode\0"})))
 
 

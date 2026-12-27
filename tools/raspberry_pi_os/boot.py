@@ -101,7 +101,7 @@ def apply_overlay(tree, partition, settings, name, parameters):
             overlay = Devicetree(partition.read(file))
             own = [parameter for parameter in parameters if overlay.has_parameter(parameter[0])]
             if name.startswith(GRAPHICS):
-                say(f"dtoverlay={name} is left out: the board has no display")
+                say(f"dtoverlay={name} is left out: the board has no GPU")
             else:
                 tree.apply(overlay, own)
                 applied = True
