@@ -327,11 +327,23 @@ With `ATHRILL_BUILD_CPU_MODULE=ON` a second test runs machine 1 with `--cpu`.
 ```bash
 test/console_input/build.sh
 ctest --test-dir build -R console-input --output-on-failure
-python3 test/linux/keyboard.py build/athrill3 test/linux/build/linux.elf build/keyboard
 ```
 
-The Linux test needs `board.dtb` beside `linux.elf`.
-It checks both shell replies and a 200-character command on each console.
+For the console tests in virtual time, run CMake again after building the
+images. It enables the echo test and adds each Linux test whose ELF is present.
+
+```bash
+ctest --test-dir build -R '^test-file-' --output-on-failure
+```
+
+- `test-file-echo` sends a line to the bare-metal program in `test/console_input`.
+- `test-file-login` uses `linux-login.elf` and `board-login.dtb` from `test/linux/build.sh`.
+  It logs in with the test account and checks the shell's arithmetic.
+- `test-file-two` runs `linux.elf` with `board.dtb` on two machines. It checks
+  each shell's own reply and the full reply to a 200-character command on each console.
+
+CTest compares the records byte for byte across ten runs of login and three
+of each other test. The records and JUnit reports are in the build directory.
 
 ## GPIO (`test/gpio`)
 
