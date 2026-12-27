@@ -113,7 +113,7 @@ python3 tools/raspberry_pi_os/boot.py my-card.img --fresh --no-network --seed 7
 
 With the same number and the same state of the card (`--fresh`), the system runs the same again,
 in any directory, to the last random number and with the same time of day. **Give each of several
-machines a number of its own:** the random numbers and the Ethernet address come from it alone, so
+machines a number of its own:** the random numbers and the Ethernet and Bluetooth addresses come from it alone, so
 two machines with one number have the same ones. A key that you
 press, the network's cable and a screen's viewer come in real time and end that. Machines in one
 `athrill3` on a bus of athrill-device (`--device-bus`) share a virtual time, so they run the same
@@ -143,8 +143,8 @@ at the same time. `--help` shows the rest.
 
 | | |
 | --- | --- |
-| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse |
-| Not there | Wi-Fi, Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
+| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE |
+| Not there | Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.
@@ -153,11 +153,18 @@ and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has th
 CE1 (GPIO 7). With `--can --no-network` the Ethernet cable is disconnected unless you give `--cable-port`.
 In the guest, use `sudo ip link set can0 up type can bitrate 500000`. For two machines see
 [the CAN tests](testing.md#can-on-the-zero-2-w).
+
+`--bluetooth` switches the board's Bluetooth on. As on the real board, it has the large UART then, and the serial
+console is `ttyS0` on the small one. The card must not have `disable-bt` or `miniuart-bt` in its `config.txt`.
+`bluetoothctl` works with Bluetooth LE. A machine alone hears nobody: for two machines see
+[the Bluetooth tests](testing.md#bluetooth-on-the-zero-2-w). What the model can do is in `docs/bluetooth.md` of
+athrill-device.
+
 The I2C buses have no sensors attached.
 
 The tool reads `config.txt` as the firmware does, `[pi02]`, `include`, `dtparam` and `dtoverlay`
-too, and says which settings it leaves out. It adds the overlays `w5500` and `disable-bt`, both
-from the card, and turns off what the board does not have. The files on the card stay as they
+too, and says which settings it leaves out. It adds the overlays `w5500` and, without `--bluetooth`,
+`disable-bt`, both from the card, and turns off what the board does not have. The files on the card stay as they
 are.
 
 These messages of the kernel come from what is missing, and are no fault:
