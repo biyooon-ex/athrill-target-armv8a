@@ -728,3 +728,20 @@ worked out by hand, with 100 % line and branch coverage of the integer and
 system instructions and nearly that of floating point and SIMD
 (`tools/coverage.sh`). `test_a64_fp.c` also compares the host's arithmetic
 with the pseudo-code on 600,000 random operations.
+
+## Speed of A32, T32 and A64
+
+`test/linux/speed/speed.c` does work of one kind at a time: integers, branches, memory, calls, scalar floating point and
+vectors. Build it for each instruction set and run it on the simulated Linux:
+
+```sh
+arm-linux-gnueabihf-gcc -O2 -mfpu=neon-vfpv4 -static -marm -o speed-a32 test/linux/speed/speed.c
+arm-linux-gnueabihf-gcc -O2 -mfpu=neon-vfpv4 -static -mthumb -o speed-t32 test/linux/speed/speed.c
+aarch64-linux-gnu-gcc -O2 -static -o speed-a64 test/linux/speed/speed.c
+```
+
+`speed-t32 calls 60` writes `begin calls`, does the work 60 times and writes `end calls` with the guest's time and a
+number made from the results. The number is the same for all three programs. The host's time between the two lines is the
+one to compare. The guest's time is a number of instructions, because an instruction takes one clock.
+`speed-a64 run gzip /bin/gzip -kf file` does the same around another program. A program that waits, as Perl does for the
+first random numbers after the start, has the time it waits in the guest's time too.
