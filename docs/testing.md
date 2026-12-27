@@ -539,11 +539,54 @@ sets the address when started with `--wifi`. The device tests `brcm-boot`, `sdpc
 `bcdc` exercise download validation, packet framing and control responses with synthetic
 inputs. The launcher tests cover the seeded and path-based addresses and Bluetooth together.
 
-`brcm-scan` checks the `athrill,ssid` string on the card, the scan times on the virtual
-clock, the SSID and channel filters, the event mask and the end of a scan when the
-queue is full. With `--wifi`, `iw dev wlan0 scan` and `nmcli dev wifi list` show
-the open access point `athrill` on channel 6. The ad-hoc and access point modes and
-ciphers in `iw phy` come from the driver. The model only scans as a station.
+`brcm-scan` checks the SSID, channel filters, event mask and virtual scan deadlines.
+`brcm-join` checks open association, failed joins, disconnect, rejoin and the link
+queries. `brcm-data` checks split CMD53 transfers in both directions for every Ethernet
+length from 14 to 1518 bytes, frame abort and recovery, BDC headers, address filters,
+credits across sequence wrap and room for a control reply. The launcher tests check the
+ports and `device.txt` with and without `--wifi`. Run these without sockets.
+
+```bash
+ctest --test-dir ../athrill-device/build -R '^(brcm-|sdpcm|bcdc|sdio-)'
+ctest --test-dir build -R raspberry-pi-os
+```
+
+The separate `wifi-cable` test needs loopback TCP. It checks two chips, queued frames,
+a returning peer and ordered delivery of every byte when a reader pauses and resumes.
+
+```bash
+ctest --test-dir ../athrill-device/build -R '^wifi-cable$' --output-on-failure
+```
+
+Start a fresh Raspberry Pi OS Lite 64-bit card as in the [Wi-Fi instructions](raspberry-pi-os.md#wi-fi)
+with `--no-network` added. Set the country as shown there. Before joining, add a static
+profile so the guest can connect without DHCP.
+
+```bash
+sudo nmcli con add type wifi ifname wlan0 con-name lab ssid athrill \
+  ipv4.method manual ipv4.addresses 10.0.2.15/24 ipv6.method disabled connection.autoconnect no
+```
+
+Join as shown in the Wi-Fi instructions, then check the link and send packets without
+waiting for ARP.
+
+```bash
+iw dev wlan0 link
+sudo ip neigh add 10.0.2.2 lladdr 02:00:00:00:00:02 dev wlan0
+ip -s link show wlan0
+for n in 480 1000 1472; do ping -I wlan0 -c 1 -W 1 -s "$n" 10.0.2.2; done
+ip -s link show wlan0
+sudo nmcli dev disconnect wlan0
+sleep 2
+iw dev wlan0 link
+cat /sys/class/net/wlan0/carrier
+dmesg | grep -Ei 'brcm|wlan|timed out|timeout'
+sudo poweroff
+```
+
+Expect no replies. The TX packet count should rise with zero errors and no SDIO
+failure in `dmesg`. After disconnect, `iw` should report `Not connected`.
+The `carrier` file still reads 1 there. This was not compared with a real board.
 
 [Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
 image of its card. No test here does this, because the image is not part of the repository.

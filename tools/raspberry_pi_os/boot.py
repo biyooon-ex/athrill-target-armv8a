@@ -287,7 +287,7 @@ def add_can(board, bus=None):
 
 
 def make_program(partition, screen=False, can=False, serial_init=None, seed=None, start=1,
-                 bluetooth=False, board=None, wifi=False):
+                 bluetooth=False, board=None, wifi=False, ethernet=True):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition, bluetooth)
     kernel = load_kernel(partition, settings)
@@ -307,6 +307,10 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     configure_wifi(tree, settings, wifi)
     if wifi:
         wifi_address(tree, partition, board, seed)
+        if not ethernet:
+            for _, node in tree.root.walk():
+                if b"wiznet,w5500" in node.properties.get("compatible", b""):
+                    node.set_text("status", "disabled")
     if bluetooth:
         bluetooth_console(tree, partition, board, seed)
     missing = switch_off_missing(tree, bluetooth)
@@ -393,12 +397,13 @@ class Machine:
                     partition.add_file("ssh", b"")
         os.replace(new, copy)
 
-    def write_files(self, cable_port):
+    def write_files(self, cable_port, wifi_port=None):
         self.starts += 1
         board = Devicetree(board_blob(self.options.bluetooth))
         with card.BootPartition(self.path("card.img")) as partition:
             program = make_program(partition, self.options.screen is not None, self.options.can, seed=self.options.seed,
-                                   start=self.starts, bluetooth=self.options.bluetooth, board=board, wifi=self.options.wifi)
+                                   start=self.starts, bluetooth=self.options.bluetooth, board=board,
+                                   wifi=self.options.wifi, ethernet=not self.options.wifi or cable_port is not None)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
         shutil.copyfile(os.path.join(BOARD, "memory.txt"), self.path("memory.txt"))
@@ -410,18 +415,38 @@ class Machine:
                  "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
         if cable_port is not None:
             lines.append(f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}")
+        if wifi_port is not None:
+            lines.append(f"DEVICE_CONFIG_WIFI_TCP_PORT {wifi_port}")
         if self.options.screen is not None:
             lines.append(f"DEVICE_CONFIG_SCREEN_VNC_PORT {self.options.screen}")
         with open(self.path("device.txt"), "w") as file:
             file.write("\n".join(lines) + "\n")
 
-    def start_network(self, cable_port):
+    def ports(self):
         options = self.options
-        if cable_port is None:
-            return
-        if options.no_network:
+        cable = options.cable_port
+        wifi = None
+        if options.wifi:
+            wifi = options.wifi_port
+            if wifi is None and not options.no_network:
+                wifi = free_port()
+                while wifi == cable:
+                    wifi = free_port()
+            if wifi is not None and wifi == cable:
+                raise BootError("--wifi-port and --cable-port need different ports")
+        elif not cable and not (options.can and options.no_network):
+            cable = free_port()
+        return cable, wifi
+
+    def start_network(self, cable_port, wifi_port):
+        options = self.options
+        if cable_port is not None and (options.wifi or options.no_network):
             say(f"the cable of the Ethernet chip is 127.0.0.1:{cable_port}")
+        if options.no_network:
+            if wifi_port is not None:
+                say(f"the cable of the Wi-Fi chip is 127.0.0.1:{wifi_port}")
             return
+        cable_port = wifi_port if options.wifi else cable_port
         command = [sys.executable, options.network, f"127.0.0.1:{cable_port}", "--forward", f"{options.ssh_port}:22"]
         self.network = subprocess.Popen(command, stdin=subprocess.DEVNULL)
         try:
@@ -434,11 +459,9 @@ class Machine:
     def run(self):
         """Starts it, and again when it restarts. The exit status"""
         self.prepare()
-        cable_port = self.options.cable_port
-        if not cable_port and not (self.options.can and self.options.no_network):
-            cable_port = free_port()
-        self.write_files(cable_port)
-        self.start_network(cable_port)
+        ports = self.ports()
+        self.write_files(*ports)
+        self.start_network(*ports)
         try:
             say("Ctrl+C is as if the power was cut; sudo poweroff ends the system as it should")
             while True:
@@ -455,7 +478,7 @@ class Machine:
                     say(f"Athrill ended with the status {status}; all its messages are in {self.path('athrill.log')}")
                     return 1
                 say("the system starts again")
-                self.write_files(cable_port)
+                self.write_files(*ports)
         finally:
             if self.network is not None:
                 self.network.terminate()
@@ -500,15 +523,22 @@ def parse():
     parser.add_argument("--ssh-port", type=int, default=2222, help="the port of 127.0.0.1 that leads to ssh (%(default)s)")
     parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
                         help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
-    parser.add_argument("--wifi", action="store_true", help="enable the on-board SDIO Wi-Fi device")
+    parser.add_argument("--wifi", action="store_true", help="use Wi-Fi for networking and ssh, with Ethernet disconnected unless --cable-port is given")
     parser.add_argument("--can", action="store_true", help="MCP2515 on SPI0 CE1, 16 MHz, interrupt on GPIO 24")
     parser.add_argument("--seed", type=int, metavar="NUMBER", help="makes the random numbers and the addresses from "
                         "this number, to repeat a run; another one for each machine; never for a machine that makes keys")
-    parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
+    parser.add_argument("--no-network", action="store_true", help="skip the network program, with --wifi use --wifi-port for a cable of your own")
     parser.add_argument("--bluetooth", action="store_true", help="on-board Bluetooth on PL011, console on ttyS0")
-    parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
+    parser.add_argument("--cable-port", type=int, help="Ethernet cable port, with --wifi for a separate program")
+    parser.add_argument("--wifi-port", type=int, help="Wi-Fi cable port with --wifi (a free one for the network program)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
-    return parser.parse_args()
+    options = parser.parse_args()
+    if options.wifi_port is not None:
+        if not options.wifi:
+            parser.error("--wifi-port needs --wifi")
+        if not 1 <= options.wifi_port <= 65535:
+            parser.error("--wifi-port must be between 1 and 65535")
+    return options
 
 
 def main():

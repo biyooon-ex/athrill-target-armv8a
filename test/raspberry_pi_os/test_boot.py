@@ -10,6 +10,7 @@ import contextlib
 import io
 import lzma
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -434,6 +435,57 @@ class BootTest(unittest.TestCase):
         self.make_card(**{"config.txt": b"dtoverlay=disable-wifi\n"})
         with self.assertRaisesRegex(boot.BootError, "disable-wifi"):
             self.program(wifi=True)
+
+    def test_wifi_cables(self):
+        self.make_card()
+        shutil.copyfile(self.image, os.path.join(self.directory, "card.img"))
+        for args, ethernet, wifi, network in (
+            ([], 21000, None, 21000),
+            (["--cable-port", "21001"], 21001, None, 21001),
+            (["--wifi"], None, 21000, 21000),
+            (["--wifi", "--wifi-port", "21002"], None, 21002, 21002),
+            (["--wifi", "--cable-port", "21001"], 21001, 21000, 21000),
+            (["--wifi", "--no-network"], None, None, None),
+            (["--wifi", "--no-network", "--wifi-port", "21002"], None, 21002, None),
+            (["--wifi", "--no-network", "--cable-port", "21001", "--wifi-port", "21002"], 21001, 21002, None),
+            (["--can", "--no-network"], None, None, None),
+        ):
+            with self.subTest(args=args), mock.patch.object(sys, "argv", ["boot.py", *args]), \
+                    mock.patch("boot.free_port", return_value=21000), mock.patch("subprocess.Popen") as process, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                options = boot.parse()
+                options.dir = self.directory
+                machine = boot.Machine(options)
+                self.assertEqual(machine.ports(), (ethernet, wifi))
+                with mock.patch.object(machine, "run_once", return_value=boot.STATUS_OFF):
+                    process.return_value.wait.side_effect = [subprocess.TimeoutExpired("network", 0.5), 0]
+                    self.assertEqual(machine.run(), 0)
+                with open(machine.path("device.txt")) as file:
+                    ports = [line.strip() for line in file if "_TCP_PORT" in line]
+                expected = []
+                if ethernet:
+                    expected.append(f"DEVICE_CONFIG_W5500_TCP_PORT {ethernet}")
+                if wifi:
+                    expected.append(f"DEVICE_CONFIG_WIFI_TCP_PORT {wifi}")
+                self.assertEqual(ports, expected)
+                with open(machine.path("system.elf"), "rb") as file:
+                    program = file.read()
+                offset, size = struct.unpack_from("<Q16xQ", program, 64 + 56 + 8)
+                tree = Devicetree(program[offset:offset + size])
+                chip = tree.node("/soc/spi@7e204000/eth1@0")
+                self.assertEqual(chip.text("status") == "disabled", options.wifi and not ethernet)
+                if network:
+                    process.assert_called_once_with([sys.executable, options.network, f"127.0.0.1:{network}",
+                                                     "--forward", "2222:22"], stdin=subprocess.DEVNULL)
+                else:
+                    process.assert_not_called()
+
+    def test_wifi_port_errors(self):
+        for args in (["--wifi-port", "10"], ["--wifi", "--wifi-port", "0"], ["--wifi", "--wifi-port", "65536"]):
+            with mock.patch.object(sys, "argv", ["boot.py", *args]), contextlib.redirect_stderr(io.StringIO()):
+                self.assertRaises(SystemExit, boot.parse)
+        with mock.patch.object(sys, "argv", ["boot.py", "--wifi", "--wifi-port", "10", "--cable-port", "10"]):
+            self.assertRaises(boot.BootError, boot.Machine(boot.parse()).ports)
 
     def test_wifi_address(self):
         tree = Devicetree(base_blob())

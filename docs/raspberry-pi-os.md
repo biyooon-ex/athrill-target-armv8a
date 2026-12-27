@@ -139,50 +139,52 @@ python3 tools/raspberry_pi_os/boot.py
 has another directory for another system, `--ssh-port` another port than 2222, so that two run
 at the same time. `--help` shows the rest.
 
-`--wifi` enables the non-removable SDIO host and the on-board Wi-Fi chip. The stock driver
-loads its firmware, settings and region file and registers `wlan0`. The model checks the
-download and answers the driver itself. It supports one 2.4 GHz station with channels 1–11.
-You can bring the interface up and down and scan for one open access point on channel 6
-(2437 MHz), at `02:00:00:00:00:06` with a signal of −50 dBm. The host is disabled by default. A card with
-`dtoverlay=disable-wifi` conflicts with `--wifi` and the launcher reports the conflict.
+## Wi-Fi
 
-The launcher supplies a locally administered Wi-Fi address in `local-mac-address` on the
-board's SDIO card. With `--seed` the address depends on the seed. Otherwise it depends on
-the path of the card copy. Wi-Fi, Ethernet and Bluetooth use separate addresses.
+On the host, start a new card with Wi-Fi. For an existing copy, omit the image and `--user`.
 
-The access point is called `athrill`. To change its name, set `athrill,ssid` on the
-board's SDIO card to a string of 1 to 32 bytes before the terminating zero.
-The driver also lists ad-hoc and access point modes and ciphers in `iw phy`.
-The model supports scanning in station mode. Association, encryption and network traffic
-are outside this stage.
+```bash
+python3 tools/raspberry_pi_os/boot.py --wifi --user me my-card.img
+```
 
-On Raspberry Pi OS Lite the radio can start soft blocked. To test the interface at the
-console, release it from NetworkManager and unblock it for this session.
+At the guest console, set your Wi-Fi country once (here Japan). This switches Wi-Fi on.
 
-```sh
-iw dev
-rfkill list
-nmcli dev set wlan0 managed no
-sudo rfkill unblock wifi
-sudo ip link set wlan0 up
-ip link show wlan0
-sudo iw dev wlan0 scan
-sudo ip link set wlan0 down
-nmcli radio wifi on
-nmcli dev set wlan0 managed yes
-nmcli dev wifi rescan
+```bash
+sudo raspi-config nonint do_wifi_country JP
+```
+
+A few seconds later the access point `athrill` is in the list. Then join it.
+
+```bash
 nmcli dev wifi list
 ```
 
-The `UP` flag indicates administrative state. Without an association, `NO-CARRIER` and
-`state DOWN` are expected even with `UP` set.
+```bash
+sudo nmcli dev wifi connect athrill
+```
+
+NetworkManager saves the connection and makes it again at each start. Then ssh works from the
+host:
+
+```bash
+ssh -p 2222 me@127.0.0.1
+```
+
+The stock driver sees one open 2.4 GHz access point. The model supports station mode
+only, with no WPA or 5 GHz. Signal and speed are fixed because there is no radio.
+
+With `--wifi`, the network program serves Wi-Fi and forwards SSH. Use `--wifi-port` to
+choose its cable port. Ethernet is disconnected unless you give `--cable-port` for a
+separate program such as `ethernet_tap.py`. With `--wifi --no-network` the access point
+is still there. Add `--wifi-port 7700` to connect your own program to `127.0.0.1:7700`.
+Remove `dtoverlay=disable-wifi` from the card configuration before using `--wifi`.
 
 ## What is there
 
 | | |
 | --- | --- |
-| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE |
-| Not there | Wi-Fi association and networking, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
+| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE; with `--wifi` Wi-Fi to one open access point |
+| Not there | WPA and 5 GHz Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.
