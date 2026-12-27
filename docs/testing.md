@@ -412,7 +412,9 @@ QEMU are those above, the processor's once for each core.
 `linux-stress.elf` and `linux-raspi4-stress.elf` have the load program `stress.c`
 too. `run_parallel.sh` boots them once in the standard mode and then again and
 again with a thread for each core. No two of these runs are the same, but the
-shell has to print the same 111 lines each time:
+shell has to print the same 111 lines each time. Only the kernel's notice
+`hrtimer: interrupt took <n> ns` is taken out of both: it comes once at most, when
+timers follow each other closely, in the standard mode too.
 
 ```bash
 ATHRILL_TEST_JIT=16 test/linux/run_parallel.sh build/athrill3 raspi4 10
@@ -462,7 +464,8 @@ The board's own Ethernet is not there. In its place is a virtio network card, fo
 which Linux has a driver, too. `linux-network` tests it: `network.py` is the machine
 at the other end of the cable and answers Linux's 100 pings of 1400 bytes, and Linux
 answers its 200 pings of 1 to 1472 bytes, sent without a pause. Linux counts no error
-and no lost packet. The same program does the same with QEMU's virtio network card:
+and no lost packet, and its own count of the answers has to be right: the ping program
+waits only milliseconds for the last one. The same program does the same with QEMU's virtio network card:
 
 ```bash
 python3 test/linux/network.py athrill build/athrill3
