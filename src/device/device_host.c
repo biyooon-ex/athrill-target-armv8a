@@ -151,6 +151,15 @@ sint32 armv8a_host_memory_read(void *target, uint64 address, void *data, uint32 
 		memcpy(data, memory, size);
 		return 0;
 	}
+	if ((size == 4U) && ((address & 3U) == 0U)) {		/* a device's register */
+		uint32 word = 0U;
+
+		if (bus_get_data32(0U, address, &word) != STD_E_OK) {
+			return -1;
+		}
+		memcpy(data, &word, sizeof(word));
+		return 0;
+	}
 	for (i = 0U; i < size; i++) {
 		if (bus_get_data8(0U, address + i, &bytes[i]) != STD_E_OK) {
 			return -1;
@@ -170,6 +179,12 @@ sint32 armv8a_host_memory_write(void *target, uint64 address, const void *data, 
 		memcpy(memory, data, size);
 		a64_jit_memory_written(address, size);
 		return 0;
+	}
+	if ((size == 4U) && ((address & 3U) == 0U)) {
+		uint32 word;
+
+		memcpy(&word, data, sizeof(word));
+		return (bus_put_data32(0U, address, word) == STD_E_OK) ? 0 : -1;
 	}
 	for (i = 0U; i < size; i++) {
 		if (bus_put_data8(0U, address + i, bytes[i]) != STD_E_OK) {

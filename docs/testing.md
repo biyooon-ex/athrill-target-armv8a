@@ -512,9 +512,16 @@ exact times of the edges are in athrill-device's `tests/test_bcm2835_pwm.c`.
 system with Linux's Devicetree of the Raspberry Pi Zero 2 W, and `raspizero2w.dts` for what
 the firmware adds. The console is the PL011, as with `dtoverlay=disable-bt`.
 Athrill's board is `test/raspizero2w/board.dtb`: the BCM2837's interrupt controllers, the
-timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, and a
-virtio network card in the place of the Wi-Fi chip's controller. Wi-Fi, Bluetooth, USB,
-HDMI, the SD card's controller and the firmware's mailbox are not there.
+timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, the DMA
+controller, the SD card, the firmware's mailbox, and a virtio network card in the place of
+the Wi-Fi chip's controller. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w5500` has it
+(chip select GPIO 8, interrupt GPIO 25). Wi-Fi, Bluetooth, USB, HDMI and the GPU are not
+there.
+
+Raspberry Pi OS Lite (64-bit, Debian 12) boots on it to the login with its own kernel and
+Devicetree, from the image of its card, with the overlays `w5500`, `disable-bt` and
+`disable-wifi`; ssh goes through the W5500. No test here does this, because the image is
+not part of the repository.
 
 QEMU's Raspberry Pi 3A+ has the same chip and as much memory, and boots the same files:
 
