@@ -7,7 +7,8 @@ fi
 docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8a-toolchain sh -eu -c '
   python3 -B system_cases.py > /tmp/system_cases.inc
   python3 -B vfp_cases.py > /tmp/vfp_pools.inc
-  for image in aarch32 insn system tasks32 vfp; do
+  python3 -B neon_cases.py > /tmp/neon_pools.inc
+  for image in aarch32 insn system tasks32 vfp neon; do
     source=$image.S
     if [ "$image" = aarch32 ]; then source=probe.S; fi
     aarch64-linux-gnu-gcc -mcpu=cortex-a53 -ffreestanding -nostdlib -fno-pic -static \
@@ -39,5 +40,9 @@ docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8
   test "$(wc -l < /tmp/vfp.qemu)" -eq "$((cases + 31 * sweeps + 1))"
   test "$(wc -c < /tmp/vfp.qemu)" -lt 1000000
   cp /tmp/vfp.qemu vfp.expected
+  cases=$(grep -c "^.word 0x.00000.., " neon_cases.inc)
+  test "$(wc -l < /tmp/neon.qemu)" -eq "$((cases + 1))"
+  test "$(wc -c < /tmp/neon.qemu)" -lt 1000000
+  cp /tmp/neon.qemu neon.expected
   sed "s/ e2000012 / e0000012 /" /tmp/aarch32.qemu | diff -u aarch32.expected -
 '

@@ -29,7 +29,7 @@
  */
 #include "thumb_exec.h"
 #include "arm_common/a64_pseudo_system.h"
-#include "aarch32_fp.h"
+#include "aarch32_neon.h"
 #include "arm_common/arm_pseudo_arith.h"
 #include "arm_common/arm_pseudo_logic.h"
 #include "arm_common/arm_pseudo_move.h"
@@ -1159,6 +1159,8059 @@ static Std_ReturnType exec_B_T2(TargetCoreType *core, uint32 insn)
 	return arm_pseudo_b(core, &in, &out);
 }
 
+static Std_ReturnType exec_VFMA_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MLA,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VFMA_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MLA,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADD_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_ADD,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADD_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_ADD,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLA_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MLA,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLA_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MLA,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCEQ_r_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_CMEQ,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCEQ_r_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_CMEQ,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMAX_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MAX,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMAX_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MAX,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRECPS_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_RECPS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRECPS_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_RECPS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VHADD_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_HADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VHADD_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_HADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VAND_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_AND,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VAND_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_AND,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQADD_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQADD_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRHADD_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_RHADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRHADD_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_RHADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VHSUB_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_HSUB,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VHSUB_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_HSUB,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIC_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_BIC,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIC_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_BIC,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSUB_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QSUB,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSUB_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QSUB,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGT_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_CMGT,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGT_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_CMGT,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGE_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_CMGE,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGE_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_CMGE,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VFMS_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MLS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VFMS_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MLS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUB_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_SUB,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUB_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_SUB,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLS_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MLS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLS_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MLS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMIN_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MIN,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMIN_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MIN,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSQRTS_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_RSQRTS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSQRTS_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_RSQRTS,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHL_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_SHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 0U), neon_read(core, n, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHL_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_SHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 1U), neon_read(core, n, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADD_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_ADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADD_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_ADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORR_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_ORR,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORR_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_ORR,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VTST_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_CMTST,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VTST_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_CMTST,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHL_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QSHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 0U), neon_read(core, n, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHL_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QSHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 1U), neon_read(core, n, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLA_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_MLA,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLA_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_MLA,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSHL_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_RSHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 0U), neon_read(core, n, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSHL_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_RSHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 1U), neon_read(core, n, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRSHL_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QRSHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 0U), neon_read(core, n, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRSHL_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_QRSHL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, m, 1U), neon_read(core, n, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMULH_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_QDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMULH_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_QDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPADD_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 Q = (insn >> 6U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (Q || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.pairwise = TRUE,
+		.op = A64IntegerOp_ADD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMAX_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_MAX,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMAX_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_MAX,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORN_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_ORN,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORN_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_ORN,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMIN_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_MIN,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMIN_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_MIN,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABD_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_ABD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABD_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_ABD,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABA_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_ABA,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABA_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.op = A64IntegerOp_ABA,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPADD_f_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 Q = (insn >> 6U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (Q) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.pairwise = TRUE,
+		.op = A64FPOp_ADD,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMUL_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MUL,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMUL_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MUL,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGE_r_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_CMGE,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGE_r_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_CMGE,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VACGE_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_ACGE,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VACGE_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_ACGE,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPMAX_f_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.pairwise = TRUE,
+		.op = A64FPOp_MAX,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMAXNM_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MAXNM,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMAXNM_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MAXNM,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VEOR_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_EOR,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VEOR_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_EOR,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMUL_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 op = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = op ? A64IntegerOp_PMUL : A64IntegerOp_MUL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMUL_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 op = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = op ? A64IntegerOp_PMUL : A64IntegerOp_MUL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPMAX_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.pairwise = TRUE,
+		.op = A64IntegerOp_MAX,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBSL_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_BSL,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBSL_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_BSL,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPMIN_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.pairwise = TRUE,
+		.op = A64IntegerOp_MIN,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABD_f_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_ABD,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABD_f_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_ABD,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGT_r_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_CMGT,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGT_r_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_CMGT,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VACGT_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_ACGT,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VACGT_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_ACGT,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPMIN_f_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.pairwise = TRUE,
+		.op = A64FPOp_MIN,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMINNM_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.op = A64FPOp_MINNM,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMINNM_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_input_type in = {
+		.Q = 1U,
+		.op = A64FPOp_MINNM,
+		.size = 2U,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUB_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_SUB,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUB_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_SUB,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIT_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_BIT,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIT_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_BIT,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCEQ_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_CMEQ,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCEQ_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_CMEQ,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLS_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_MLS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLS_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_MLS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRDMULH_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.op = A64IntegerOp_QRDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRDMULH_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64IntegerOp_QRDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIF_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.op = A64VectorLogic_BIF,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIF_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_logical_input_type in = {
+		.Q = 1U,
+		.op = A64VectorLogic_BIF,
+	};
+	A64VectorType result = A64SimdLogical(&in, neon_read(core, n, 1U), neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VEXT_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm4 = (insn >> 8U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (imm4 >= 8U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_extract_input_type in = {
+		.position = imm4,
+	};
+	A64VectorType result = A64SimdExt(&in, neon_read(core, n, 0U), neon_read(core, m, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VEXT_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm4 = (insn >> 8U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_extract_input_type in = {
+		.Q = 1U,
+		.position = imm4,
+	};
+	A64VectorType result = A64SimdExt(&in, neon_read(core, n, 1U), neon_read(core, m, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VREV64_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_reverse_input_type in = {
+		.size = size,
+		.container = 64U,
+	};
+	A64VectorType result = A64SimdReverse(&in, neon_read(core, m, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VREV64_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_reverse_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.container = 64U,
+	};
+	A64VectorType result = A64SimdReverse(&in, neon_read(core, m, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VREV32_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 1U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_reverse_input_type in = {
+		.size = size,
+		.container = 32U,
+	};
+	A64VectorType result = A64SimdReverse(&in, neon_read(core, m, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VREV32_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 1U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_reverse_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.container = 32U,
+	};
+	A64VectorType result = A64SimdReverse(&in, neon_read(core, m, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VREV16_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_reverse_input_type in = {
+		.size = size,
+		.container = 16U,
+	};
+	A64VectorType result = A64SimdReverse(&in, neon_read(core, m, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VREV16_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_reverse_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.container = 16U,
+	};
+	A64VectorType result = A64SimdReverse(&in, neon_read(core, m, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPADDL_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_pair_long_input_type in = {
+		.size = size,
+		.is_unsigned = op,
+		.accumulate = 0U,
+	};
+	A64VectorType result = ArmNeonPairLong(&in, neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPADDL_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_pair_long_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op,
+		.accumulate = 0U,
+	};
+	A64VectorType result = ArmNeonPairLong(&in, neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLS_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CLS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLS_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CLS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSWP_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_swap(core, d, m, 0U);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSWP_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_swap(core, d, m, 1U);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLZ_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CLZ,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLZ_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CLZ,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCNT_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CNT,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCNT_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CNT,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_NOT,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_NOT,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPADAL_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_pair_long_input_type in = {
+		.size = size,
+		.is_unsigned = op,
+		.accumulate = 1U,
+	};
+	A64VectorType result = ArmNeonPairLong(&in, neon_read(core, m, 0U), neon_read(core, d, 0U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VPADAL_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_pair_long_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op,
+		.accumulate = 1U,
+	};
+	A64VectorType result = ArmNeonPairLong(&in, neon_read(core, m, 1U), neon_read(core, d, 1U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQABS_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_QABS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQABS_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_QABS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQNEG_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_QNEG,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQNEG_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_QNEG,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGT_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.size = size,
+			.op = A64FPOp_CMGT,
+			.zero_first = 0U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CMGT0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGT_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPOp_CMGT,
+			.zero_first = 0U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CMGT0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGE_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.size = size,
+			.op = A64FPOp_CMGE,
+			.zero_first = 0U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CMGE0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCGE_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPOp_CMGE,
+			.zero_first = 0U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CMGE0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCEQ_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.size = size,
+			.op = A64FPOp_CMEQ,
+			.zero_first = 0U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CMEQ0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCEQ_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPOp_CMEQ,
+			.zero_first = 0U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CMEQ0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLE_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.size = size,
+			.op = A64FPOp_CMGE,
+			.zero_first = 1U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CMLE0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLE_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPOp_CMGE,
+			.zero_first = 1U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CMLE0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLT_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.size = size,
+			.op = A64FPOp_CMGT,
+			.zero_first = 1U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_CMLT0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCLT_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_compare_zero_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPOp_CMGT,
+			.zero_first = 1U,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpCompareZero(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_CMLT0,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABS_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_unary_input_type in = {
+			.size = size,
+			.op = A64FPUnaryOp_ABS,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_ABS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABS_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_unary_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPUnaryOp_ABS,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_ABS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VNEG_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_unary_input_type in = {
+			.size = size,
+			.op = A64FPUnaryOp_NEG,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.size = size,
+		.op = A64UnaryOp_NEG,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VNEG_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 10U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_unary_input_type in = {
+			.Q = 1U,
+			.size = size,
+			.op = A64FPUnaryOp_NEG,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64UnaryOp_NEG,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonUnary(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VTRN_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_permute_input_type in = { .op = A64Permutation_TRN, .Q = 0U,
+		.size = size, .d = d, .m = m };
+	neon_permute(core, in);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VTRN_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_permute_input_type in = { .op = A64Permutation_TRN, .Q = 1U,
+		.size = size, .d = d, .m = m };
+	neon_permute(core, in);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VUZP_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || size == 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_permute_input_type in = { .op = A64Permutation_UZP, .Q = 0U,
+		.size = size, .d = d, .m = m };
+	neon_permute(core, in);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VUZP_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_permute_input_type in = { .op = A64Permutation_UZP, .Q = 1U,
+		.size = size, .d = d, .m = m };
+	neon_permute(core, in);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VZIP_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size > 2U || size == 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_permute_input_type in = { .op = A64Permutation_ZIP, .Q = 0U,
+		.size = size, .d = d, .m = m };
+	neon_permute(core, in);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VZIP_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_permute_input_type in = { .op = A64Permutation_ZIP, .Q = 1U,
+		.size = size, .d = d, .m = m };
+	neon_permute(core, in);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOVN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = A64Narrow_TRUNCATE,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQMOVN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 6U) & 0x3U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = (op & 1U) ? A64Narrow_UNSIGNED : A64Narrow_SIGNED,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQMOVUN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = A64Narrow_SIGNED_TO_UNSIGNED,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHLL_T2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 shift = 8U << size;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_long_input_type in = {
+		.size = size,
+		.shift = shift,
+	};
+	A64VectorType result = A64SimdShiftLong(&in, neon_read(core, m, 0U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTN_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_TIEEVEN,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTN_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_TIEEVEN,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTX_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = A64FPUnaryOp_RINTX,
+		.rounding = FPRounding_TIEEVEN,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTX_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64FPUnaryOp_RINTX,
+		.rounding = FPRounding_TIEEVEN,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTA_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_TIEAWAY,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTA_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_TIEAWAY,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTZ_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_ZERO,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTZ_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_ZERO,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVT_sh_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size != 1U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_precision_input_type in = {
+		.size = size,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFcvtl(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVT_hs_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((m & 1U) || size != 1U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_precision_input_type in = {
+		.size = size,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFcvtn(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTM_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_NEGINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTM_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_NEGINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTP_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_POSINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRINTP_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = A64FPUnaryOp_RINT,
+		.rounding = FPRounding_POSINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTA_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_TIEAWAY,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTA_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_TIEAWAY,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTN_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_TIEEVEN,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTN_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_TIEEVEN,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTP_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_POSINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTP_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_POSINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTM_asimd_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_NEGINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVTM_asimd_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op,
+		.to_fp = FALSE,
+		.rounding = FPRounding_NEGINF,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRECPE_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = F ? A64FPUnaryOp_RECPE : A64FPUnaryOp_URECPE,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRECPE_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = F ? A64FPUnaryOp_RECPE : A64FPUnaryOp_URECPE,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSQRTE_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.size = size,
+		.op = F ? A64FPUnaryOp_RSQRTE : A64FPUnaryOp_URSQRTE,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSQRTE_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_unary_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.op = F ? A64FPUnaryOp_RSQRTE : A64FPUnaryOp_URSQRTE,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = A64SimdFpUnary(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVT_is_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x3U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if (size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.size = size,
+		.is_unsigned = op & 1U,
+		.to_fp = !(op & 2U),
+		.rounding = FPRounding_ZERO,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVT_is_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 18U) & 0x3U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x3U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (m & 1U) || size != 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = op & 1U,
+		.to_fp = !(op & 2U),
+		.rounding = FPRounding_ZERO,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VTBL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 len = (insn >> 8U) & 0x3U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (n + len >= 32U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_table(core, d, n, m, len + 1U, 0U);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VTBX_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 len = (insn >> 8U) & 0x3U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if (n + len >= 32U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_table(core, d, n, m, len + 1U, 1U);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VDUP_s_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm4 = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 size = A64CopySize(imm4);
+	if (size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	A64VectorType source = neon_read(core, m, 0U);
+	neon_duplicate(core, d, 0U, size, A64Elem(&source, imm4 >> (size + 1U), 8U << size));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VDUP_s_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm4 = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 size = A64CopySize(imm4);
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	A64VectorType source = neon_read(core, m, 0U);
+	neon_duplicate(core, d, 1U, size, A64Elem(&source, imm4 >> (size + 1U), 8U << size));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADDL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64LongOp_ADDL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADDW_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_wide_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.subtract = 0U,
+	};
+	A64VectorType result = A64SimdWide(&in, neon_read(core, n, 1U), neon_read(core, m, 0U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUBL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64LongOp_SUBL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VADDHN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_high_narrow_input_type in = {
+		.size = size,
+		.subtract = 0U,
+		.rounding = 0U,
+	};
+	A64VectorType result = ArmNeonHighNarrow(&in, neon_read(core, n, 1U), neon_read(core, m, 1U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUBW_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_wide_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.subtract = 1U,
+	};
+	A64VectorType result = A64SimdWide(&in, neon_read(core, n, 1U), neon_read(core, m, 0U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSUBHN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_high_narrow_input_type in = {
+		.size = size,
+		.subtract = 1U,
+		.rounding = 0U,
+	};
+	A64VectorType result = ArmNeonHighNarrow(&in, neon_read(core, n, 1U), neon_read(core, m, 1U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMLAL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.op = A64LongOp_QDMLAL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABAL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64LongOp_ABAL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMLSL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.op = A64LongOp_QDMLSL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMULL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.op = A64LongOp_QDMULL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VABDL_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64LongOp_ABDL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLAL_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64LongOp_MLAL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLSL_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = A64LongOp_MLSL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRADDHN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_high_narrow_input_type in = {
+		.size = size,
+		.subtract = 0U,
+		.rounding = 1U,
+	};
+	A64VectorType result = ArmNeonHighNarrow(&in, neon_read(core, n, 1U), neon_read(core, m, 1U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSUBHN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((n & 1U) || (m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_high_narrow_input_type in = {
+		.size = size,
+		.subtract = 1U,
+		.rounding = 1U,
+	};
+	A64VectorType result = ArmNeonHighNarrow(&in, neon_read(core, n, 1U), neon_read(core, m, 1U));
+	neon_write(core, d, 0U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMULL_i_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 9U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = (M << 4U) | Vm;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.op = op ? A64LongOp_PMULL : A64LongOp_MULL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLA_s_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if (size > 2U || size == 0U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_input_type in = {
+			.size = 2U,
+			.by_element = TRUE,
+			.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+			.op = A64FPOp_MLA,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_MLA,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLA_s_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U || size == 0U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_input_type in = {
+			.Q = 1U,
+			.size = 2U,
+			.by_element = TRUE,
+			.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+			.op = A64FPOp_MLA,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_MLA,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMLAL_T2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64LongOp_QDMLAL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLAL_s_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.is_unsigned = U,
+		.op = A64LongOp_MLAL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMLSL_T2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64LongOp_QDMLSL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLS_s_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if (size > 2U || size == 0U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_input_type in = {
+			.size = 2U,
+			.by_element = TRUE,
+			.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+			.op = A64FPOp_MLS,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_MLS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLS_s_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U || size == 0U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_input_type in = {
+			.Q = 1U,
+			.size = 2U,
+			.by_element = TRUE,
+			.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+			.op = A64FPOp_MLS,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = ArmNeonFpProduct(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_MLS,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMULL_T2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64LongOp_QDMULL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMLSL_s_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.is_unsigned = U,
+		.op = A64LongOp_MLSL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMUL_s_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if (size > 2U || size == 0U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_input_type in = {
+			.size = 2U,
+			.by_element = TRUE,
+			.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+			.op = A64FPOp_MUL,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFp(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &status);
+		neon_write(core, d, 0U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_MUL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMUL_s_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 F = (insn >> 8U) & 0x1U;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U || size == 0U || (F && size != 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (F) {
+		a64_simd_fp_input_type in = {
+			.Q = 1U,
+			.size = 2U,
+			.by_element = TRUE,
+			.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+			.op = A64FPOp_MUL,
+		};
+		uint32 status = neon_status(core);
+		A64VectorType result = A64SimdFp(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &status);
+		neon_write(core, d, 1U, result);
+		A64FPStatusWrite(core, status);
+		return STD_E_OK;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_MUL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMULL_s_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_long_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.is_unsigned = U,
+		.op = A64LongOp_MULL,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64VectorZero();
+	A64SimdLong(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated, &result);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMULH_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if (size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_QDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQDMULH_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_QDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRDMULH_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if (size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_QRDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 0U), neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRDMULH_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 size = (insn >> 20U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 n = (N << 4U) | Vn;
+	uint32 m = size == 1U ? (Vm & 7U) : Vm;
+	if ((d & 1U) || (n & 1U) || size > 2U || size == 0U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.by_element = TRUE,
+		.index = size == 1U ? (M << 1U) | (Vm >> 3U) : M,
+		.op = A64IntegerOp_QRDMULH,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonInteger(&in, neon_read(core, n, 1U), neon_read(core, m, 0U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 0U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 1U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MVNI, .Q = 0U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	if (cmode >= 14U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MVNI, .Q = 1U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	if (cmode >= 14U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORR_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_ORR, .Q = 0U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORR_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_ORR, .Q = 1U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIC_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_BIC, .Q = 0U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIC_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_BIC, .Q = 1U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T3_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 0U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T3_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 1U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_i_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MVNI, .Q = 0U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	if (cmode >= 14U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_i_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MVNI, .Q = 1U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	if (cmode >= 14U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORR_i_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_ORR, .Q = 0U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VORR_i_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_ORR, .Q = 1U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIC_i_T2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_BIC, .Q = 0U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VBIC_i_T2_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_BIC, .Q = 1U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T4_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 0U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T4_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 1U,
+		.op = 0U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_i_T3_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MVNI, .Q = 0U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	if (cmode >= 14U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMVN_i_T3_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 cmode = (insn >> 8U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MVNI, .Q = 1U,
+		.op = 1U, .cmode = cmode,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	if (cmode >= 14U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T5_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 0U,
+		.op = 1U, .cmode = 14U,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_i_T5_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 i = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3 = (insn >> 16U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	if ((d & 1U)) {
+		return STD_E_DECODE;
+	}
+	a64_simd_imm_input_type in = { .operation = A64ImmediateOp_MOVI, .Q = 1U,
+		.op = 1U, .cmode = 14U,
+		.imm8 = (i << 7U) | (imm3 << 4U) | imm4, .d = d };
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_write(core, d, in.Q, A64SimdImm(&in, neon_read(core, d, in.Q)));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHR_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHR_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSRA_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSRA_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOVL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm3H = (insn >> 19U) & 0x7U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 size = A64ShiftSize(imm3H);
+	uint32 shift = 0U;
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.shift = shift,
+	};
+	A64VectorType result = A64SimdShiftLong(&in, neon_read(core, m, 0U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSHR_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 1U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSHR_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 1U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSRA_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 1U,
+		.accumulate = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSRA_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.is_unsigned = U,
+		.op = A64ShiftOp_SHR,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 1U,
+		.accumulate = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHL_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.is_unsigned = U,
+		.op = A64ShiftOp_QSHL,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHLU_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.op = A64ShiftOp_QSHLU,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHL_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.is_unsigned = U,
+		.op = A64ShiftOp_QSHL,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHLU_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.op = A64ShiftOp_QSHLU,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHRN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = U ? A64Narrow_UNSIGNED : A64Narrow_SIGNED,
+		.shift = shift,
+		.rounding = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQSHRUN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = A64Narrow_SIGNED_TO_UNSIGNED,
+		.shift = shift,
+		.rounding = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRSHRN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = U ? A64Narrow_UNSIGNED : A64Narrow_SIGNED,
+		.shift = shift,
+		.rounding = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VQRSHRUN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = A64Narrow_SIGNED_TO_UNSIGNED,
+		.shift = shift,
+		.rounding = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHLL_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = immediate - (8U << size);
+	if ((d & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_long_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.shift = shift,
+	};
+	A64VectorType result = A64SimdShiftLong(&in, neon_read(core, m, 0U));
+	neon_write(core, d, 1U, result);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVT_xs_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 8U) & 0x3U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if (size != 2U || op < 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.size = size,
+		.is_unsigned = U,
+		.to_fp = !(op & 1U),
+		.rounding = FPRounding_ZERO,
+		.fraction_bits = shift,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 0U), &status);
+	neon_write(core, d, 0U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VCVT_xs_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 28U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 8U) & 0x3U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((d & 1U) || (m & 1U) || size != 2U || op < 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_fp_integer_input_type in = {
+		.Q = 1U,
+		.size = size,
+		.is_unsigned = U,
+		.to_fp = !(op & 1U),
+		.rounding = FPRounding_ZERO,
+		.fraction_bits = shift,
+	};
+	uint32 status = neon_status(core);
+	A64VectorType result = ArmNeonFpInteger(&in, neon_read(core, m, 1U), &status);
+	neon_write(core, d, 1U, result);
+	A64FPStatusWrite(core, status);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHL_i_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.op = A64ShiftOp_SHL,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHL_i_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.op = A64ShiftOp_SHL,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSHRN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = A64Narrow_TRUNCATE,
+		.shift = shift,
+		.rounding = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VRSHRN_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = imm6;
+	uint32 size = A64ShiftSize(immediate >> 3U);
+	uint32 shift = (16U << size) - immediate;
+	if ((m & 1U) || size > 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_narrow_input_type in = {
+		.size = size,
+		.narrow = A64Narrow_TRUNCATE,
+		.shift = shift,
+		.rounding = 1U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = A64SimdNarrow(&in, neon_read(core, m, 1U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSRI_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.op = A64ShiftOp_SRI,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSRI_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.op = A64ShiftOp_SRI,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSLI_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.op = A64ShiftOp_SLI,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 0U), neon_read(core, d, 0U), &saturated);
+	neon_write(core, d, 0U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VSLI_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm6 = (insn >> 16U) & 0x3FU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 L = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	uint32 d = (D << 4U) | Vd;
+	uint32 m = (M << 4U) | Vm;
+	uint32 immediate = (L << 6U) | imm6;
+	if ((d & 1U) || (m & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	a64_simd_shift_input_type in = {
+		.Q = 1U,
+		.op = A64ShiftOp_SLI,
+		.immh = immediate >> 3U,
+		.immb = immediate & 7U,
+		.rounding = 0U,
+		.accumulate = 0U,
+	};
+	std_bool saturated = FALSE;
+	A64VectorType result = ArmNeonShift(&in, neon_read(core, m, 1U), neon_read(core, d, 1U), &saturated);
+	neon_write(core, d, 1U, result);
+	A64SaturatedWrite(core, saturated);
+	return STD_E_OK;
+}
+
 static Std_ReturnType exec_VMOV_toss_T1(TargetCoreType *core, uint32 insn)
 {
 	uint32 Rt2 = (insn >> 16U) & 0xFU;
@@ -1668,6 +9721,101 @@ static Std_ReturnType exec_VMRS_T1_AS(TargetCoreType *core, uint32 insn)
 	ARM_SET_REG(core, &in, Rt, Rt);
 	in.to_arm_registers = TRUE;
 	return arm_pseudo_vmrs_vmsr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_rs_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 opc1 = (insn >> 21U) & 0x3U;
+	uint32 Vd = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 D = (insn >> 7U) & 0x1U;
+	uint32 opc2 = (insn >> 5U) & 0x3U;
+	uint32 d = (D << 4U) | Vd;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	uint32 code = (opc1 << 2U) | opc2;
+	uint32 size = (code & 8U) ? 0U : ((code & 1U) ? 1U : 2U);
+	uint32 index = ((code >> size) & (7U >> size));
+	if ((code & 11U) == 2U) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_scalar(core, d, Rt, size, index, 0U, FALSE);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VMOV_sr_T1(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 opc1 = (insn >> 21U) & 0x3U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 opc2 = (insn >> 5U) & 0x3U;
+	uint32 d = (N << 4U) | Vn;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	uint32 code = (opc1 << 2U) | opc2;
+	uint32 size = (code & 8U) ? 0U : ((code & 1U) ? 1U : 2U);
+	uint32 index = ((code >> size) & (7U >> size));
+	if ((code & 11U) == 2U || (U && size == 2U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_scalar(core, d, Rt, size, index, 1U, U);
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VDUP_r_T1_Q(TargetCoreType *core, uint32 insn)
+{
+	uint32 B = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 D = (insn >> 7U) & 0x1U;
+	uint32 E = (insn >> 5U) & 0x1U;
+	uint32 d = (D << 4U) | Vd;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	if ((B && E) || (d & 1U)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_duplicate(core, d, 1U, B ? 0U : 2U - E, ArmR(core, Rt));
+	return STD_E_OK;
+}
+
+static Std_ReturnType exec_VDUP_r_T1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 B = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 D = (insn >> 7U) & 0x1U;
+	uint32 E = (insn >> 5U) & 0x1U;
+	uint32 d = (D << 4U) | Vd;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	if ((B && E)) {
+		return STD_E_DECODE;
+	}
+	Std_ReturnType err = ArmExecuteFPCheck(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	neon_duplicate(core, d, 0U, B ? 0U : 2U - E, ArmR(core, Rt));
+	return STD_E_OK;
 }
 
 static Std_ReturnType exec_VABS_T2_S(TargetCoreType *core, uint32 insn)
@@ -7190,6 +15338,1985 @@ static Std_ReturnType exec_UBFX_T1(TargetCoreType *core, uint32 insn)
 	return arm_pseudo_ubfx(core, &in, &out);
 }
 
+static Std_ReturnType exec_VST4_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST4_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST4_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST1_m_T4_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T4_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T4_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST2_m_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST2_m_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST2_m_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST3_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST3_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST3_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST1_m_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST2_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST2_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST2_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VST1_m_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VST1_m_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD4_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD4_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD4_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T4_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T4_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T4_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD2_m_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD2_m_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD2_m_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD3_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD3_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD3_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD2_m_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD2_m_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD2_m_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 itype = (insn >> 8U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, itype, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_m_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 align = (insn >> 4U) & 0x3U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_multiple(core, in, (insn >> 8U) & 15U, align);
+}
+
+static Std_ReturnType exec_VLD1_a_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD1_a_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD1_a_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD2_a_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD2_a_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD2_a_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD3_a_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, 0U);
+}
+
+static Std_ReturnType exec_VLD3_a_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, 0U);
+}
+
+static Std_ReturnType exec_VLD3_a_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, 0U);
+}
+
+static Std_ReturnType exec_VLD4_a_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD4_a_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VLD4_a_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 size = (insn >> 6U) & 0x3U;
+	uint32 T = (insn >> 5U) & 0x1U;
+	uint32 a = (insn >> 4U) & 0x1U;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = size };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_all(core, in, T, a);
+}
+
+static Std_ReturnType exec_VST1_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST1_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST2_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST3_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VST4_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 0U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T1_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T1_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T1_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = 0U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T2_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T2_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T2_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = 1U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 1U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 1U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD1_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 1U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 2U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 2U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD2_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 2U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 3U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 3U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD3_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 3U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T3_nowb(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 15U, .count = 4U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T3_posti(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = 13U, .count = 4U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
+static Std_ReturnType exec_VLD4_1_T3_postr(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 index_align = (insn >> 4U) & 0xFU;
+	uint32 Rm = (insn >> 0U) & 0xFU;
+	NeonTransfer in = { .load = 1U, .d = (D << 4U) | Vd,
+		.rn = Rn, .rm = Rm, .count = 4U, .size = 2U };
+	if (Rn == 15U) {
+		return STD_E_DECODE;
+	}
+	return neon_lane(core, in, index_align);
+}
+
 static Std_ReturnType exec_STRB_r_T2(TargetCoreType *core, uint32 insn)
 {
 	uint32 Rn = (insn >> 16U) & 0xFU;
@@ -10458,6 +20585,278 @@ const AArch32Executor thumb_executors[THUMB_ID_NUM] = {
 	[THUMB_UDF_T1] = exec_UDF_T1,
 	[THUMB_SVC_T1] = exec_SVC_T1,
 	[THUMB_B_T2] = exec_B_T2,
+	[THUMB_VFMA_T1_D] = exec_VFMA_T1_D,
+	[THUMB_VFMA_T1_Q] = exec_VFMA_T1_Q,
+	[THUMB_VADD_f_T1_D] = exec_VADD_f_T1_D,
+	[THUMB_VADD_f_T1_Q] = exec_VADD_f_T1_Q,
+	[THUMB_VMLA_f_T1_D] = exec_VMLA_f_T1_D,
+	[THUMB_VMLA_f_T1_Q] = exec_VMLA_f_T1_Q,
+	[THUMB_VCEQ_r_T2_D] = exec_VCEQ_r_T2_D,
+	[THUMB_VCEQ_r_T2_Q] = exec_VCEQ_r_T2_Q,
+	[THUMB_VMAX_f_T1_D] = exec_VMAX_f_T1_D,
+	[THUMB_VMAX_f_T1_Q] = exec_VMAX_f_T1_Q,
+	[THUMB_VRECPS_T1_D] = exec_VRECPS_T1_D,
+	[THUMB_VRECPS_T1_Q] = exec_VRECPS_T1_Q,
+	[THUMB_VHADD_T1_D] = exec_VHADD_T1_D,
+	[THUMB_VHADD_T1_Q] = exec_VHADD_T1_Q,
+	[THUMB_VAND_r_T1_D] = exec_VAND_r_T1_D,
+	[THUMB_VAND_r_T1_Q] = exec_VAND_r_T1_Q,
+	[THUMB_VQADD_T1_D] = exec_VQADD_T1_D,
+	[THUMB_VQADD_T1_Q] = exec_VQADD_T1_Q,
+	[THUMB_VRHADD_T1_D] = exec_VRHADD_T1_D,
+	[THUMB_VRHADD_T1_Q] = exec_VRHADD_T1_Q,
+	[THUMB_VHSUB_T1_D] = exec_VHSUB_T1_D,
+	[THUMB_VHSUB_T1_Q] = exec_VHSUB_T1_Q,
+	[THUMB_VBIC_r_T1_D] = exec_VBIC_r_T1_D,
+	[THUMB_VBIC_r_T1_Q] = exec_VBIC_r_T1_Q,
+	[THUMB_VQSUB_T1_D] = exec_VQSUB_T1_D,
+	[THUMB_VQSUB_T1_Q] = exec_VQSUB_T1_Q,
+	[THUMB_VCGT_r_T1_D] = exec_VCGT_r_T1_D,
+	[THUMB_VCGT_r_T1_Q] = exec_VCGT_r_T1_Q,
+	[THUMB_VCGE_r_T1_D] = exec_VCGE_r_T1_D,
+	[THUMB_VCGE_r_T1_Q] = exec_VCGE_r_T1_Q,
+	[THUMB_VFMS_T1_D] = exec_VFMS_T1_D,
+	[THUMB_VFMS_T1_Q] = exec_VFMS_T1_Q,
+	[THUMB_VSUB_f_T1_D] = exec_VSUB_f_T1_D,
+	[THUMB_VSUB_f_T1_Q] = exec_VSUB_f_T1_Q,
+	[THUMB_VMLS_f_T1_D] = exec_VMLS_f_T1_D,
+	[THUMB_VMLS_f_T1_Q] = exec_VMLS_f_T1_Q,
+	[THUMB_VMIN_f_T1_D] = exec_VMIN_f_T1_D,
+	[THUMB_VMIN_f_T1_Q] = exec_VMIN_f_T1_Q,
+	[THUMB_VRSQRTS_T1_D] = exec_VRSQRTS_T1_D,
+	[THUMB_VRSQRTS_T1_Q] = exec_VRSQRTS_T1_Q,
+	[THUMB_VSHL_r_T1_D] = exec_VSHL_r_T1_D,
+	[THUMB_VSHL_r_T1_Q] = exec_VSHL_r_T1_Q,
+	[THUMB_VADD_i_T1_D] = exec_VADD_i_T1_D,
+	[THUMB_VADD_i_T1_Q] = exec_VADD_i_T1_Q,
+	[THUMB_VORR_r_T1_D] = exec_VORR_r_T1_D,
+	[THUMB_VORR_r_T1_Q] = exec_VORR_r_T1_Q,
+	[THUMB_VTST_T1_D] = exec_VTST_T1_D,
+	[THUMB_VTST_T1_Q] = exec_VTST_T1_Q,
+	[THUMB_VQSHL_r_T1_D] = exec_VQSHL_r_T1_D,
+	[THUMB_VQSHL_r_T1_Q] = exec_VQSHL_r_T1_Q,
+	[THUMB_VMLA_i_T1_D] = exec_VMLA_i_T1_D,
+	[THUMB_VMLA_i_T1_Q] = exec_VMLA_i_T1_Q,
+	[THUMB_VRSHL_T1_D] = exec_VRSHL_T1_D,
+	[THUMB_VRSHL_T1_Q] = exec_VRSHL_T1_Q,
+	[THUMB_VQRSHL_T1_D] = exec_VQRSHL_T1_D,
+	[THUMB_VQRSHL_T1_Q] = exec_VQRSHL_T1_Q,
+	[THUMB_VQDMULH_T1_D] = exec_VQDMULH_T1_D,
+	[THUMB_VQDMULH_T1_Q] = exec_VQDMULH_T1_Q,
+	[THUMB_VPADD_i_T1] = exec_VPADD_i_T1,
+	[THUMB_VMAX_i_T1_D] = exec_VMAX_i_T1_D,
+	[THUMB_VMAX_i_T1_Q] = exec_VMAX_i_T1_Q,
+	[THUMB_VORN_r_T1_D] = exec_VORN_r_T1_D,
+	[THUMB_VORN_r_T1_Q] = exec_VORN_r_T1_Q,
+	[THUMB_VMIN_i_T1_D] = exec_VMIN_i_T1_D,
+	[THUMB_VMIN_i_T1_Q] = exec_VMIN_i_T1_Q,
+	[THUMB_VABD_i_T1_D] = exec_VABD_i_T1_D,
+	[THUMB_VABD_i_T1_Q] = exec_VABD_i_T1_Q,
+	[THUMB_VABA_T1_D] = exec_VABA_T1_D,
+	[THUMB_VABA_T1_Q] = exec_VABA_T1_Q,
+	[THUMB_VPADD_f_T1] = exec_VPADD_f_T1,
+	[THUMB_VMUL_f_T1_D] = exec_VMUL_f_T1_D,
+	[THUMB_VMUL_f_T1_Q] = exec_VMUL_f_T1_Q,
+	[THUMB_VCGE_r_T2_D] = exec_VCGE_r_T2_D,
+	[THUMB_VCGE_r_T2_Q] = exec_VCGE_r_T2_Q,
+	[THUMB_VACGE_T1_D] = exec_VACGE_T1_D,
+	[THUMB_VACGE_T1_Q] = exec_VACGE_T1_Q,
+	[THUMB_VPMAX_f_T1] = exec_VPMAX_f_T1,
+	[THUMB_VMAXNM_T1_D] = exec_VMAXNM_T1_D,
+	[THUMB_VMAXNM_T1_Q] = exec_VMAXNM_T1_Q,
+	[THUMB_VEOR_T1_D] = exec_VEOR_T1_D,
+	[THUMB_VEOR_T1_Q] = exec_VEOR_T1_Q,
+	[THUMB_VMUL_i_T1_D] = exec_VMUL_i_T1_D,
+	[THUMB_VMUL_i_T1_Q] = exec_VMUL_i_T1_Q,
+	[THUMB_VPMAX_i_T1] = exec_VPMAX_i_T1,
+	[THUMB_VBSL_T1_D] = exec_VBSL_T1_D,
+	[THUMB_VBSL_T1_Q] = exec_VBSL_T1_Q,
+	[THUMB_VPMIN_i_T1] = exec_VPMIN_i_T1,
+	[THUMB_VABD_f_T1_D] = exec_VABD_f_T1_D,
+	[THUMB_VABD_f_T1_Q] = exec_VABD_f_T1_Q,
+	[THUMB_VCGT_r_T2_D] = exec_VCGT_r_T2_D,
+	[THUMB_VCGT_r_T2_Q] = exec_VCGT_r_T2_Q,
+	[THUMB_VACGT_T1_D] = exec_VACGT_T1_D,
+	[THUMB_VACGT_T1_Q] = exec_VACGT_T1_Q,
+	[THUMB_VPMIN_f_T1] = exec_VPMIN_f_T1,
+	[THUMB_VMINNM_T1_D] = exec_VMINNM_T1_D,
+	[THUMB_VMINNM_T1_Q] = exec_VMINNM_T1_Q,
+	[THUMB_VSUB_i_T1_D] = exec_VSUB_i_T1_D,
+	[THUMB_VSUB_i_T1_Q] = exec_VSUB_i_T1_Q,
+	[THUMB_VBIT_T1_D] = exec_VBIT_T1_D,
+	[THUMB_VBIT_T1_Q] = exec_VBIT_T1_Q,
+	[THUMB_VCEQ_r_T1_D] = exec_VCEQ_r_T1_D,
+	[THUMB_VCEQ_r_T1_Q] = exec_VCEQ_r_T1_Q,
+	[THUMB_VMLS_i_T1_D] = exec_VMLS_i_T1_D,
+	[THUMB_VMLS_i_T1_Q] = exec_VMLS_i_T1_Q,
+	[THUMB_VQRDMULH_T1_D] = exec_VQRDMULH_T1_D,
+	[THUMB_VQRDMULH_T1_Q] = exec_VQRDMULH_T1_Q,
+	[THUMB_VBIF_T1_D] = exec_VBIF_T1_D,
+	[THUMB_VBIF_T1_Q] = exec_VBIF_T1_Q,
+	[THUMB_VEXT_T1_D] = exec_VEXT_T1_D,
+	[THUMB_VEXT_T1_Q] = exec_VEXT_T1_Q,
+	[THUMB_VREV64_T1_D] = exec_VREV64_T1_D,
+	[THUMB_VREV64_T1_Q] = exec_VREV64_T1_Q,
+	[THUMB_VREV32_T1_D] = exec_VREV32_T1_D,
+	[THUMB_VREV32_T1_Q] = exec_VREV32_T1_Q,
+	[THUMB_VREV16_T1_D] = exec_VREV16_T1_D,
+	[THUMB_VREV16_T1_Q] = exec_VREV16_T1_Q,
+	[THUMB_VPADDL_T1_D] = exec_VPADDL_T1_D,
+	[THUMB_VPADDL_T1_Q] = exec_VPADDL_T1_Q,
+	[THUMB_VCLS_T1_D] = exec_VCLS_T1_D,
+	[THUMB_VCLS_T1_Q] = exec_VCLS_T1_Q,
+	[THUMB_VSWP_T1_D] = exec_VSWP_T1_D,
+	[THUMB_VSWP_T1_Q] = exec_VSWP_T1_Q,
+	[THUMB_VCLZ_T1_D] = exec_VCLZ_T1_D,
+	[THUMB_VCLZ_T1_Q] = exec_VCLZ_T1_Q,
+	[THUMB_VCNT_T1_D] = exec_VCNT_T1_D,
+	[THUMB_VCNT_T1_Q] = exec_VCNT_T1_Q,
+	[THUMB_VMVN_r_T1_D] = exec_VMVN_r_T1_D,
+	[THUMB_VMVN_r_T1_Q] = exec_VMVN_r_T1_Q,
+	[THUMB_VPADAL_T1_D] = exec_VPADAL_T1_D,
+	[THUMB_VPADAL_T1_Q] = exec_VPADAL_T1_Q,
+	[THUMB_VQABS_T1_D] = exec_VQABS_T1_D,
+	[THUMB_VQABS_T1_Q] = exec_VQABS_T1_Q,
+	[THUMB_VQNEG_T1_D] = exec_VQNEG_T1_D,
+	[THUMB_VQNEG_T1_Q] = exec_VQNEG_T1_Q,
+	[THUMB_VCGT_i_T1_D] = exec_VCGT_i_T1_D,
+	[THUMB_VCGT_i_T1_Q] = exec_VCGT_i_T1_Q,
+	[THUMB_VCGE_i_T1_D] = exec_VCGE_i_T1_D,
+	[THUMB_VCGE_i_T1_Q] = exec_VCGE_i_T1_Q,
+	[THUMB_VCEQ_i_T1_D] = exec_VCEQ_i_T1_D,
+	[THUMB_VCEQ_i_T1_Q] = exec_VCEQ_i_T1_Q,
+	[THUMB_VCLE_i_T1_D] = exec_VCLE_i_T1_D,
+	[THUMB_VCLE_i_T1_Q] = exec_VCLE_i_T1_Q,
+	[THUMB_VCLT_i_T1_D] = exec_VCLT_i_T1_D,
+	[THUMB_VCLT_i_T1_Q] = exec_VCLT_i_T1_Q,
+	[THUMB_VABS_T1_D] = exec_VABS_T1_D,
+	[THUMB_VABS_T1_Q] = exec_VABS_T1_Q,
+	[THUMB_VNEG_T1_D] = exec_VNEG_T1_D,
+	[THUMB_VNEG_T1_Q] = exec_VNEG_T1_Q,
+	[THUMB_VTRN_T1_D] = exec_VTRN_T1_D,
+	[THUMB_VTRN_T1_Q] = exec_VTRN_T1_Q,
+	[THUMB_VUZP_T1_D] = exec_VUZP_T1_D,
+	[THUMB_VUZP_T1_Q] = exec_VUZP_T1_Q,
+	[THUMB_VZIP_T1_D] = exec_VZIP_T1_D,
+	[THUMB_VZIP_T1_Q] = exec_VZIP_T1_Q,
+	[THUMB_VMOVN_T1] = exec_VMOVN_T1,
+	[THUMB_VQMOVN_T1] = exec_VQMOVN_T1,
+	[THUMB_VQMOVUN_T1] = exec_VQMOVUN_T1,
+	[THUMB_VSHLL_T2] = exec_VSHLL_T2,
+	[THUMB_VRINTN_asimd_T1_D] = exec_VRINTN_asimd_T1_D,
+	[THUMB_VRINTN_asimd_T1_Q] = exec_VRINTN_asimd_T1_Q,
+	[THUMB_VRINTX_asimd_T1_D] = exec_VRINTX_asimd_T1_D,
+	[THUMB_VRINTX_asimd_T1_Q] = exec_VRINTX_asimd_T1_Q,
+	[THUMB_VRINTA_asimd_T1_D] = exec_VRINTA_asimd_T1_D,
+	[THUMB_VRINTA_asimd_T1_Q] = exec_VRINTA_asimd_T1_Q,
+	[THUMB_VRINTZ_asimd_T1_D] = exec_VRINTZ_asimd_T1_D,
+	[THUMB_VRINTZ_asimd_T1_Q] = exec_VRINTZ_asimd_T1_Q,
+	[THUMB_VCVT_sh_T1] = exec_VCVT_sh_T1,
+	[THUMB_VCVT_hs_T1] = exec_VCVT_hs_T1,
+	[THUMB_VRINTM_asimd_T1_D] = exec_VRINTM_asimd_T1_D,
+	[THUMB_VRINTM_asimd_T1_Q] = exec_VRINTM_asimd_T1_Q,
+	[THUMB_VRINTP_asimd_T1_D] = exec_VRINTP_asimd_T1_D,
+	[THUMB_VRINTP_asimd_T1_Q] = exec_VRINTP_asimd_T1_Q,
+	[THUMB_VCVTA_asimd_T1_D] = exec_VCVTA_asimd_T1_D,
+	[THUMB_VCVTA_asimd_T1_Q] = exec_VCVTA_asimd_T1_Q,
+	[THUMB_VCVTN_asimd_T1_D] = exec_VCVTN_asimd_T1_D,
+	[THUMB_VCVTN_asimd_T1_Q] = exec_VCVTN_asimd_T1_Q,
+	[THUMB_VCVTP_asimd_T1_D] = exec_VCVTP_asimd_T1_D,
+	[THUMB_VCVTP_asimd_T1_Q] = exec_VCVTP_asimd_T1_Q,
+	[THUMB_VCVTM_asimd_T1_D] = exec_VCVTM_asimd_T1_D,
+	[THUMB_VCVTM_asimd_T1_Q] = exec_VCVTM_asimd_T1_Q,
+	[THUMB_VRECPE_T1_D] = exec_VRECPE_T1_D,
+	[THUMB_VRECPE_T1_Q] = exec_VRECPE_T1_Q,
+	[THUMB_VRSQRTE_T1_D] = exec_VRSQRTE_T1_D,
+	[THUMB_VRSQRTE_T1_Q] = exec_VRSQRTE_T1_Q,
+	[THUMB_VCVT_is_T1_D] = exec_VCVT_is_T1_D,
+	[THUMB_VCVT_is_T1_Q] = exec_VCVT_is_T1_Q,
+	[THUMB_VTBL_T1] = exec_VTBL_T1,
+	[THUMB_VTBX_T1] = exec_VTBX_T1,
+	[THUMB_VDUP_s_T1_D] = exec_VDUP_s_T1_D,
+	[THUMB_VDUP_s_T1_Q] = exec_VDUP_s_T1_Q,
+	[THUMB_VADDL_T1] = exec_VADDL_T1,
+	[THUMB_VADDW_T1] = exec_VADDW_T1,
+	[THUMB_VSUBL_T1] = exec_VSUBL_T1,
+	[THUMB_VADDHN_T1] = exec_VADDHN_T1,
+	[THUMB_VSUBW_T1] = exec_VSUBW_T1,
+	[THUMB_VSUBHN_T1] = exec_VSUBHN_T1,
+	[THUMB_VQDMLAL_T1] = exec_VQDMLAL_T1,
+	[THUMB_VABAL_T1] = exec_VABAL_T1,
+	[THUMB_VQDMLSL_T1] = exec_VQDMLSL_T1,
+	[THUMB_VQDMULL_T1] = exec_VQDMULL_T1,
+	[THUMB_VABDL_i_T1] = exec_VABDL_i_T1,
+	[THUMB_VMLAL_i_T1] = exec_VMLAL_i_T1,
+	[THUMB_VMLSL_i_T1] = exec_VMLSL_i_T1,
+	[THUMB_VRADDHN_T1] = exec_VRADDHN_T1,
+	[THUMB_VRSUBHN_T1] = exec_VRSUBHN_T1,
+	[THUMB_VMULL_i_T1] = exec_VMULL_i_T1,
+	[THUMB_VMLA_s_T1_D] = exec_VMLA_s_T1_D,
+	[THUMB_VMLA_s_T1_Q] = exec_VMLA_s_T1_Q,
+	[THUMB_VQDMLAL_T2] = exec_VQDMLAL_T2,
+	[THUMB_VMLAL_s_T1] = exec_VMLAL_s_T1,
+	[THUMB_VQDMLSL_T2] = exec_VQDMLSL_T2,
+	[THUMB_VMLS_s_T1_D] = exec_VMLS_s_T1_D,
+	[THUMB_VMLS_s_T1_Q] = exec_VMLS_s_T1_Q,
+	[THUMB_VQDMULL_T2] = exec_VQDMULL_T2,
+	[THUMB_VMLSL_s_T1] = exec_VMLSL_s_T1,
+	[THUMB_VMUL_s_T1_D] = exec_VMUL_s_T1_D,
+	[THUMB_VMUL_s_T1_Q] = exec_VMUL_s_T1_Q,
+	[THUMB_VMULL_s_T1] = exec_VMULL_s_T1,
+	[THUMB_VQDMULH_T2_D] = exec_VQDMULH_T2_D,
+	[THUMB_VQDMULH_T2_Q] = exec_VQDMULH_T2_Q,
+	[THUMB_VQRDMULH_T2_D] = exec_VQRDMULH_T2_D,
+	[THUMB_VQRDMULH_T2_Q] = exec_VQRDMULH_T2_Q,
+	[THUMB_VMOV_i_T1_D] = exec_VMOV_i_T1_D,
+	[THUMB_VMOV_i_T1_Q] = exec_VMOV_i_T1_Q,
+	[THUMB_VMVN_i_T1_D] = exec_VMVN_i_T1_D,
+	[THUMB_VMVN_i_T1_Q] = exec_VMVN_i_T1_Q,
+	[THUMB_VORR_i_T1_D] = exec_VORR_i_T1_D,
+	[THUMB_VORR_i_T1_Q] = exec_VORR_i_T1_Q,
+	[THUMB_VBIC_i_T1_D] = exec_VBIC_i_T1_D,
+	[THUMB_VBIC_i_T1_Q] = exec_VBIC_i_T1_Q,
+	[THUMB_VMOV_i_T3_D] = exec_VMOV_i_T3_D,
+	[THUMB_VMOV_i_T3_Q] = exec_VMOV_i_T3_Q,
+	[THUMB_VMVN_i_T2_D] = exec_VMVN_i_T2_D,
+	[THUMB_VMVN_i_T2_Q] = exec_VMVN_i_T2_Q,
+	[THUMB_VORR_i_T2_D] = exec_VORR_i_T2_D,
+	[THUMB_VORR_i_T2_Q] = exec_VORR_i_T2_Q,
+	[THUMB_VBIC_i_T2_D] = exec_VBIC_i_T2_D,
+	[THUMB_VBIC_i_T2_Q] = exec_VBIC_i_T2_Q,
+	[THUMB_VMOV_i_T4_D] = exec_VMOV_i_T4_D,
+	[THUMB_VMOV_i_T4_Q] = exec_VMOV_i_T4_Q,
+	[THUMB_VMVN_i_T3_D] = exec_VMVN_i_T3_D,
+	[THUMB_VMVN_i_T3_Q] = exec_VMVN_i_T3_Q,
+	[THUMB_VMOV_i_T5_D] = exec_VMOV_i_T5_D,
+	[THUMB_VMOV_i_T5_Q] = exec_VMOV_i_T5_Q,
+	[THUMB_VSHR_T1_D] = exec_VSHR_T1_D,
+	[THUMB_VSHR_T1_Q] = exec_VSHR_T1_Q,
+	[THUMB_VSRA_T1_D] = exec_VSRA_T1_D,
+	[THUMB_VSRA_T1_Q] = exec_VSRA_T1_Q,
+	[THUMB_VMOVL_T1] = exec_VMOVL_T1,
+	[THUMB_VRSHR_T1_D] = exec_VRSHR_T1_D,
+	[THUMB_VRSHR_T1_Q] = exec_VRSHR_T1_Q,
+	[THUMB_VRSRA_T1_D] = exec_VRSRA_T1_D,
+	[THUMB_VRSRA_T1_Q] = exec_VRSRA_T1_Q,
+	[THUMB_VQSHL_i_T1_D] = exec_VQSHL_i_T1_D,
+	[THUMB_VQSHLU_i_T1_D] = exec_VQSHLU_i_T1_D,
+	[THUMB_VQSHL_i_T1_Q] = exec_VQSHL_i_T1_Q,
+	[THUMB_VQSHLU_i_T1_Q] = exec_VQSHLU_i_T1_Q,
+	[THUMB_VQSHRN_T1] = exec_VQSHRN_T1,
+	[THUMB_VQSHRUN_T1] = exec_VQSHRUN_T1,
+	[THUMB_VQRSHRN_T1] = exec_VQRSHRN_T1,
+	[THUMB_VQRSHRUN_T1] = exec_VQRSHRUN_T1,
+	[THUMB_VSHLL_T1] = exec_VSHLL_T1,
+	[THUMB_VCVT_xs_T1_D] = exec_VCVT_xs_T1_D,
+	[THUMB_VCVT_xs_T1_Q] = exec_VCVT_xs_T1_Q,
+	[THUMB_VSHL_i_T1_D] = exec_VSHL_i_T1_D,
+	[THUMB_VSHL_i_T1_Q] = exec_VSHL_i_T1_Q,
+	[THUMB_VSHRN_T1] = exec_VSHRN_T1,
+	[THUMB_VRSHRN_T1] = exec_VRSHRN_T1,
+	[THUMB_VSRI_T1_D] = exec_VSRI_T1_D,
+	[THUMB_VSRI_T1_Q] = exec_VSRI_T1_Q,
+	[THUMB_VSLI_T1_D] = exec_VSLI_T1_D,
+	[THUMB_VSLI_T1_Q] = exec_VSLI_T1_Q,
 	[THUMB_VMOV_toss_T1] = exec_VMOV_toss_T1,
 	[THUMB_VMOV_ss_T1] = exec_VMOV_ss_T1,
 	[THUMB_VMOV_tod_T1] = exec_VMOV_tod_T1,
@@ -10484,6 +20883,10 @@ const AArch32Executor thumb_executors[THUMB_ID_NUM] = {
 	[THUMB_VMOV_s_T1] = exec_VMOV_s_T1,
 	[THUMB_VMSR_T1_AS] = exec_VMSR_T1_AS,
 	[THUMB_VMRS_T1_AS] = exec_VMRS_T1_AS,
+	[THUMB_VMOV_rs_T1] = exec_VMOV_rs_T1,
+	[THUMB_VMOV_sr_T1] = exec_VMOV_sr_T1,
+	[THUMB_VDUP_r_T1_Q] = exec_VDUP_r_T1_Q,
+	[THUMB_VDUP_r_T1_D] = exec_VDUP_r_T1_D,
 	[THUMB_VABS_T2_S] = exec_VABS_T2_S,
 	[THUMB_VABS_T2_D] = exec_VABS_T2_D,
 	[THUMB_VMOV_r_T2_S] = exec_VMOV_r_T2_S,
@@ -10777,6 +21180,138 @@ const AArch32Executor thumb_executors[THUMB_ID_NUM] = {
 	[THUMB_USAT_T1_LSL] = exec_USAT_T1_LSL,
 	[THUMB_USAT16_T1] = exec_USAT16_T1,
 	[THUMB_UBFX_T1] = exec_UBFX_T1,
+	[THUMB_VST4_m_T1_nowb] = exec_VST4_m_T1_nowb,
+	[THUMB_VST4_m_T1_posti] = exec_VST4_m_T1_posti,
+	[THUMB_VST4_m_T1_postr] = exec_VST4_m_T1_postr,
+	[THUMB_VST1_m_T4_nowb] = exec_VST1_m_T4_nowb,
+	[THUMB_VST1_m_T4_posti] = exec_VST1_m_T4_posti,
+	[THUMB_VST1_m_T4_postr] = exec_VST1_m_T4_postr,
+	[THUMB_VST2_m_T2_nowb] = exec_VST2_m_T2_nowb,
+	[THUMB_VST2_m_T2_posti] = exec_VST2_m_T2_posti,
+	[THUMB_VST2_m_T2_postr] = exec_VST2_m_T2_postr,
+	[THUMB_VST3_m_T1_nowb] = exec_VST3_m_T1_nowb,
+	[THUMB_VST3_m_T1_posti] = exec_VST3_m_T1_posti,
+	[THUMB_VST3_m_T1_postr] = exec_VST3_m_T1_postr,
+	[THUMB_VST1_m_T3_nowb] = exec_VST1_m_T3_nowb,
+	[THUMB_VST1_m_T3_posti] = exec_VST1_m_T3_posti,
+	[THUMB_VST1_m_T3_postr] = exec_VST1_m_T3_postr,
+	[THUMB_VST1_m_T1_nowb] = exec_VST1_m_T1_nowb,
+	[THUMB_VST1_m_T1_posti] = exec_VST1_m_T1_posti,
+	[THUMB_VST1_m_T1_postr] = exec_VST1_m_T1_postr,
+	[THUMB_VST2_m_T1_nowb] = exec_VST2_m_T1_nowb,
+	[THUMB_VST2_m_T1_posti] = exec_VST2_m_T1_posti,
+	[THUMB_VST2_m_T1_postr] = exec_VST2_m_T1_postr,
+	[THUMB_VST1_m_T2_nowb] = exec_VST1_m_T2_nowb,
+	[THUMB_VST1_m_T2_posti] = exec_VST1_m_T2_posti,
+	[THUMB_VST1_m_T2_postr] = exec_VST1_m_T2_postr,
+	[THUMB_VLD4_m_T1_nowb] = exec_VLD4_m_T1_nowb,
+	[THUMB_VLD4_m_T1_posti] = exec_VLD4_m_T1_posti,
+	[THUMB_VLD4_m_T1_postr] = exec_VLD4_m_T1_postr,
+	[THUMB_VLD1_m_T4_nowb] = exec_VLD1_m_T4_nowb,
+	[THUMB_VLD1_m_T4_posti] = exec_VLD1_m_T4_posti,
+	[THUMB_VLD1_m_T4_postr] = exec_VLD1_m_T4_postr,
+	[THUMB_VLD2_m_T2_nowb] = exec_VLD2_m_T2_nowb,
+	[THUMB_VLD2_m_T2_posti] = exec_VLD2_m_T2_posti,
+	[THUMB_VLD2_m_T2_postr] = exec_VLD2_m_T2_postr,
+	[THUMB_VLD3_m_T1_nowb] = exec_VLD3_m_T1_nowb,
+	[THUMB_VLD3_m_T1_posti] = exec_VLD3_m_T1_posti,
+	[THUMB_VLD3_m_T1_postr] = exec_VLD3_m_T1_postr,
+	[THUMB_VLD1_m_T3_nowb] = exec_VLD1_m_T3_nowb,
+	[THUMB_VLD1_m_T3_posti] = exec_VLD1_m_T3_posti,
+	[THUMB_VLD1_m_T3_postr] = exec_VLD1_m_T3_postr,
+	[THUMB_VLD1_m_T1_nowb] = exec_VLD1_m_T1_nowb,
+	[THUMB_VLD1_m_T1_posti] = exec_VLD1_m_T1_posti,
+	[THUMB_VLD1_m_T1_postr] = exec_VLD1_m_T1_postr,
+	[THUMB_VLD2_m_T1_nowb] = exec_VLD2_m_T1_nowb,
+	[THUMB_VLD2_m_T1_posti] = exec_VLD2_m_T1_posti,
+	[THUMB_VLD2_m_T1_postr] = exec_VLD2_m_T1_postr,
+	[THUMB_VLD1_m_T2_nowb] = exec_VLD1_m_T2_nowb,
+	[THUMB_VLD1_m_T2_posti] = exec_VLD1_m_T2_posti,
+	[THUMB_VLD1_m_T2_postr] = exec_VLD1_m_T2_postr,
+	[THUMB_VLD1_a_T1_nowb] = exec_VLD1_a_T1_nowb,
+	[THUMB_VLD1_a_T1_posti] = exec_VLD1_a_T1_posti,
+	[THUMB_VLD1_a_T1_postr] = exec_VLD1_a_T1_postr,
+	[THUMB_VLD2_a_T1_nowb] = exec_VLD2_a_T1_nowb,
+	[THUMB_VLD2_a_T1_posti] = exec_VLD2_a_T1_posti,
+	[THUMB_VLD2_a_T1_postr] = exec_VLD2_a_T1_postr,
+	[THUMB_VLD3_a_T1_nowb] = exec_VLD3_a_T1_nowb,
+	[THUMB_VLD3_a_T1_posti] = exec_VLD3_a_T1_posti,
+	[THUMB_VLD3_a_T1_postr] = exec_VLD3_a_T1_postr,
+	[THUMB_VLD4_a_T1_nowb] = exec_VLD4_a_T1_nowb,
+	[THUMB_VLD4_a_T1_posti] = exec_VLD4_a_T1_posti,
+	[THUMB_VLD4_a_T1_postr] = exec_VLD4_a_T1_postr,
+	[THUMB_VST1_1_T1_nowb] = exec_VST1_1_T1_nowb,
+	[THUMB_VST1_1_T1_posti] = exec_VST1_1_T1_posti,
+	[THUMB_VST1_1_T1_postr] = exec_VST1_1_T1_postr,
+	[THUMB_VST2_1_T1_nowb] = exec_VST2_1_T1_nowb,
+	[THUMB_VST2_1_T1_posti] = exec_VST2_1_T1_posti,
+	[THUMB_VST2_1_T1_postr] = exec_VST2_1_T1_postr,
+	[THUMB_VST3_1_T1_nowb] = exec_VST3_1_T1_nowb,
+	[THUMB_VST3_1_T1_posti] = exec_VST3_1_T1_posti,
+	[THUMB_VST3_1_T1_postr] = exec_VST3_1_T1_postr,
+	[THUMB_VST4_1_T1_nowb] = exec_VST4_1_T1_nowb,
+	[THUMB_VST4_1_T1_posti] = exec_VST4_1_T1_posti,
+	[THUMB_VST4_1_T1_postr] = exec_VST4_1_T1_postr,
+	[THUMB_VST1_1_T2_nowb] = exec_VST1_1_T2_nowb,
+	[THUMB_VST1_1_T2_posti] = exec_VST1_1_T2_posti,
+	[THUMB_VST1_1_T2_postr] = exec_VST1_1_T2_postr,
+	[THUMB_VST2_1_T2_nowb] = exec_VST2_1_T2_nowb,
+	[THUMB_VST2_1_T2_posti] = exec_VST2_1_T2_posti,
+	[THUMB_VST2_1_T2_postr] = exec_VST2_1_T2_postr,
+	[THUMB_VST3_1_T2_nowb] = exec_VST3_1_T2_nowb,
+	[THUMB_VST3_1_T2_posti] = exec_VST3_1_T2_posti,
+	[THUMB_VST3_1_T2_postr] = exec_VST3_1_T2_postr,
+	[THUMB_VST4_1_T2_nowb] = exec_VST4_1_T2_nowb,
+	[THUMB_VST4_1_T2_posti] = exec_VST4_1_T2_posti,
+	[THUMB_VST4_1_T2_postr] = exec_VST4_1_T2_postr,
+	[THUMB_VST1_1_T3_nowb] = exec_VST1_1_T3_nowb,
+	[THUMB_VST1_1_T3_posti] = exec_VST1_1_T3_posti,
+	[THUMB_VST1_1_T3_postr] = exec_VST1_1_T3_postr,
+	[THUMB_VST2_1_T3_nowb] = exec_VST2_1_T3_nowb,
+	[THUMB_VST2_1_T3_posti] = exec_VST2_1_T3_posti,
+	[THUMB_VST2_1_T3_postr] = exec_VST2_1_T3_postr,
+	[THUMB_VST3_1_T3_nowb] = exec_VST3_1_T3_nowb,
+	[THUMB_VST3_1_T3_posti] = exec_VST3_1_T3_posti,
+	[THUMB_VST3_1_T3_postr] = exec_VST3_1_T3_postr,
+	[THUMB_VST4_1_T3_nowb] = exec_VST4_1_T3_nowb,
+	[THUMB_VST4_1_T3_postr] = exec_VST4_1_T3_postr,
+	[THUMB_VST4_1_T3_posti] = exec_VST4_1_T3_posti,
+	[THUMB_VLD1_1_T1_nowb] = exec_VLD1_1_T1_nowb,
+	[THUMB_VLD1_1_T1_posti] = exec_VLD1_1_T1_posti,
+	[THUMB_VLD1_1_T1_postr] = exec_VLD1_1_T1_postr,
+	[THUMB_VLD2_1_T1_nowb] = exec_VLD2_1_T1_nowb,
+	[THUMB_VLD2_1_T1_posti] = exec_VLD2_1_T1_posti,
+	[THUMB_VLD2_1_T1_postr] = exec_VLD2_1_T1_postr,
+	[THUMB_VLD3_1_T1_nowb] = exec_VLD3_1_T1_nowb,
+	[THUMB_VLD3_1_T1_posti] = exec_VLD3_1_T1_posti,
+	[THUMB_VLD3_1_T1_postr] = exec_VLD3_1_T1_postr,
+	[THUMB_VLD4_1_T1_nowb] = exec_VLD4_1_T1_nowb,
+	[THUMB_VLD4_1_T1_posti] = exec_VLD4_1_T1_posti,
+	[THUMB_VLD4_1_T1_postr] = exec_VLD4_1_T1_postr,
+	[THUMB_VLD1_1_T2_nowb] = exec_VLD1_1_T2_nowb,
+	[THUMB_VLD1_1_T2_posti] = exec_VLD1_1_T2_posti,
+	[THUMB_VLD1_1_T2_postr] = exec_VLD1_1_T2_postr,
+	[THUMB_VLD2_1_T2_nowb] = exec_VLD2_1_T2_nowb,
+	[THUMB_VLD2_1_T2_posti] = exec_VLD2_1_T2_posti,
+	[THUMB_VLD2_1_T2_postr] = exec_VLD2_1_T2_postr,
+	[THUMB_VLD3_1_T2_nowb] = exec_VLD3_1_T2_nowb,
+	[THUMB_VLD3_1_T2_posti] = exec_VLD3_1_T2_posti,
+	[THUMB_VLD3_1_T2_postr] = exec_VLD3_1_T2_postr,
+	[THUMB_VLD4_1_T2_nowb] = exec_VLD4_1_T2_nowb,
+	[THUMB_VLD4_1_T2_posti] = exec_VLD4_1_T2_posti,
+	[THUMB_VLD4_1_T2_postr] = exec_VLD4_1_T2_postr,
+	[THUMB_VLD1_1_T3_nowb] = exec_VLD1_1_T3_nowb,
+	[THUMB_VLD1_1_T3_posti] = exec_VLD1_1_T3_posti,
+	[THUMB_VLD1_1_T3_postr] = exec_VLD1_1_T3_postr,
+	[THUMB_VLD2_1_T3_nowb] = exec_VLD2_1_T3_nowb,
+	[THUMB_VLD2_1_T3_posti] = exec_VLD2_1_T3_posti,
+	[THUMB_VLD2_1_T3_postr] = exec_VLD2_1_T3_postr,
+	[THUMB_VLD3_1_T3_nowb] = exec_VLD3_1_T3_nowb,
+	[THUMB_VLD3_1_T3_posti] = exec_VLD3_1_T3_posti,
+	[THUMB_VLD3_1_T3_postr] = exec_VLD3_1_T3_postr,
+	[THUMB_VLD4_1_T3_nowb] = exec_VLD4_1_T3_nowb,
+	[THUMB_VLD4_1_T3_posti] = exec_VLD4_1_T3_posti,
+	[THUMB_VLD4_1_T3_postr] = exec_VLD4_1_T3_postr,
 	[THUMB_STRB_r_T2] = exec_STRB_r_T2,
 	[THUMB_LDRB_r_T2] = exec_LDRB_r_T2,
 	[THUMB_PLD_r_T1] = exec_PLD_r_T1,

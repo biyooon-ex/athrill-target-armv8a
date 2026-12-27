@@ -189,7 +189,7 @@ def programs(arm, wide):
     for thumb, rules in enumerate((arm, wide)):
         groups = set()
         for name, rule in rules:
-            if not is_vfp(name):
+            if rule.neon or not is_vfp(name):
                 continue
             inputs = pool(name)
             literal = "_l_" in name

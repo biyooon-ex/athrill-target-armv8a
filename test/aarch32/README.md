@@ -2,7 +2,7 @@
 
 ## Instruction tests
 
-From the target checkout, one command builds all five ELFs and runs the QEMU
+From the target checkout, one command builds all six ELFs and runs the QEMU
 references in the existing `athrill-armv8a-toolchain` Docker image.
 
 ```sh
@@ -174,8 +174,37 @@ docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8
 The host checks the A53 RES0 fields LEN and STRIDE, big-endian
 transfers, alignment, split pages, retry after a list fault and
 interrupts between FP instructions. The guest uses zero for LEN and
-STRIDE. Advanced SIMD, including the core-to-scalar forms and VDUP,
-remains undefined.
+STRIDE.
+
+## Advanced SIMD
+
+The same build makes `neon.elf` from `neon.S`, the VFP exception frame,
+`neon_cases.inc` and the pools from `neon_cases.py`. It saves the QEMU
+trace as `neon.expected`. From the target checkout run
+
+```sh
+ctest --test-dir ../a5-build -R '^aarch32-neon' -j2 --output-on-failure
+```
+
+Each CPSR row in `neon_cases.inc` starts a case, numbered from zero.
+The four fields give CPSR, pool, access policy and destination D number.
+The 408 IDs per state include the core transfers. Thumb also runs in
+passing and failing IT slots. Access policies 1 and 2 trap at EL1 and EL2.
+
+For each nonzero pool the guest sets FPCR to 0x00800000, clears FPSR
+and loads Q14, Q1 and Q12 with the old destination and two sources.
+Q3 and Q7 also receive Q12 for scalar operands. The row gives the
+case, mode zero and the VFP hash over both halves of Q14 and FPSR.
+Pool zero uses the fixed patterns. After the case, level, SPSR, ELR
+and ESR, successful records give R0–R2, FPSR and Q12, Q14, Q9.
+Structure transfers give Q10–Q13 and eight memory words instead.
+Register and memory words start at the low end.
+
+For a single case, use the VFP trace command above with `neon` in
+place of `vfp` and the desired decimal `TRACE`. Change the grep pattern
+to the case number in eight hex digits. Each sample prints the remaining
+count, the two halves of each input and Q14, then FPSR. Each half is
+printed high word first.
 
 ## Regeneration
 

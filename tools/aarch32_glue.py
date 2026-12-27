@@ -2,6 +2,7 @@
 import re
 import sys
 import aarch32_vfp
+import aarch32_neon
 
 DP = "ADD SUB ADC SBC RSB RSC CMP CMN AND ORR ORN EOR BIC TST TEQ MOV MVN".split()
 TESTS = {"CMP", "CMN", "TST", "TEQ"}
@@ -519,9 +520,9 @@ def handler(name, width, fields):
     return misc(name, op, width, fields)
 
 
-def generate(decoder, names, narrow, fields, banner):
+def generate(decoder, names, narrow, fields, banner, neon):
     out = [banner, '#include "thumb_exec.h"', '#include "arm_common/a64_pseudo_system.h"']
-    out.append('#include "aarch32_fp.h"')
+    out.append('#include "aarch32_neon.h"')
     out.extend(f'#include "arm_common/arm_pseudo_{name}.h"' for name in HEADERS)
     out.append("")
     table = []
@@ -529,7 +530,9 @@ def generate(decoder, names, narrow, fields, banner):
         if name in ("UNDEFINED", "WIDE"):
             continue
         members = fields[name]
-        if aarch32_vfp.is_vfp(name):
+        if name in neon:
+            body = aarch32_neon.handler(name, members)
+        elif aarch32_vfp.is_vfp(name):
             body = aarch32_vfp.handler(name, members)
         else:
             body = handler(name, 16 if name in narrow else 32, members)

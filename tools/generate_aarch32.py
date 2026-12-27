@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 import aarch32_glue
+import aarch32_neon
 import aarch32_vfp
 import generate_aarch32_insn_tests
 
@@ -17,8 +18,8 @@ TEST = ROOT / "test/aarch32"
 PACKAGE = "AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09"
 SHA = "ef75f3ec02df1b9b9c0612f4ea259d6710ac3de686b097d8f9c83d1d97aa800a"
 FEATURES = {"FEAT_CRC32"}
-SKIP = {"vldst", "advsimddp", "advsimdls", "simddp", "movsimdgp", "simd_dup_el",
-        "movfpgp16", "fp_mov16", "simd_3sameext", "simd3reg_sameext", "fp_extins",
+NEON = {"vldst", "advsimddp", "advsimdls", "simddp", "movsimdgp", "simd_dup_el"}
+SKIP = {"movfpgp16", "fp_mov16", "simd_3sameext", "simd3reg_sameext", "fp_extins",
         "fpextins", "tfloatdpmac", "floatdpmac", "tsimd_dotprod", "simd_dotprod"}
 
 
@@ -60,7 +61,19 @@ def conditions(node, fields):
     if node["op"] == "!=":
         yield False, *next(patterns(dict(node, op="=="), fields))
         return
+    if node["op"] == "IN" and len(node["right"]["values"]) > 1:
+        start, width = aarchmrs.ConditionToC(fields).operand(node["left"])
+        allowed = {int(aarchmrs.strip(v["value"]), 2) for v in node["right"]["values"]}
+        for value in range(1 << width):
+            if value not in allowed:
+                yield False, ((1 << width) - 1) << start, value << start
+        return
     if node["op"] == "!":
+        expr = node["expr"]
+        if expr.get("op") == "IN" and len(expr["right"]["values"]) > 1:
+            for value in expr["right"]["values"]:
+                yield False, *next(patterns(dict(expr, op="==", right=value), fields))
+            return
         mask = value = 0
         for m, v in patterns(node["expr"], fields):
             mask |= m
@@ -72,13 +85,26 @@ def conditions(node, fields):
 
 
 class Rule:
-    def __init__(self, node, tests):
+    def __init__(self, node, tests, neon=False):
+        self.neon = neon
         self.mask, self.value = bits(node["encoding"])
         self.fixed, self.base = bits(node["encoding"], True)
         self.fields = {v["name"]: (v["range"]["start"], v["range"]["width"])
                        for v in node["encoding"]["values"]
                        if "name" in v and "x" in v["value"]["value"]}
         self.exclusions = []
+        if neon and "sz" in self.fields:
+            # The half-precision members require FEAT_FP16.
+            bit = 1 << self.fields["sz"][0]
+            self.mask |= bit
+        if neon and node["name"].startswith(("VMUL_i_", "VMULL_i_")):
+            # Only the byte polynomial forms are available.
+            op = 1 << self.fields["op"][0]
+            for key in ("size", "U"):
+                if key in self.fields:
+                    start, width = self.fields[key]
+                    for bit in range(start, start + width):
+                        self.exclusions.append((op | (1 << bit), op | (1 << bit)))
         for positive, mask, value in tests:
             if (self.value ^ value) & mask & self.mask:
                 if positive:
@@ -94,7 +120,8 @@ class Rule:
         return word & self.mask == self.value and all(word & m != v for m, v in self.exclusions)
 
 
-def leaves(node, inherited=None, tests=(), parent=(0, 0)):
+def leaves(node, inherited=None, tests=(), parent=(0, 0), neon=False):
+    neon = neon or node["name"] in NEON
     if node["name"] in SKIP or aarchmrs.known_condition(node["condition"], FEATURES) is False:
         return
     fields = dict(inherited or {})
@@ -106,10 +133,10 @@ def leaves(node, inherited=None, tests=(), parent=(0, 0)):
     if node["_type"] == "Instruction.Instruction":
         if node["name"].startswith(("MCR", "MRC", "MRRC", "LDC", "STC", "CDP")):
             return
-        yield node["name"], Rule(node, tests)
+        yield node["name"], Rule(node, tests, neon)
         return
     for child in node["children"]:
-        yield from leaves(child, fields, tests, (mask, value))
+        yield from leaves(child, fields, tests, (mask, value), neon)
     if node["name"] == "hints":
         # Unallocated hints use the same executor as the explicit NOP.
         yield "NOP_T2", Rule(node, tests)
@@ -218,7 +245,12 @@ def generate_decoder(decoder, rules, table, banner, narrow_rules=()):
     source.extend(emit_wide(rules, decoder))
     tests.append(f"static const struct {{ uint32 word; {decoder}Id id; }} {stem}_cases[] = {{")
     for name, rule in rules:
-        word = aarch32_vfp.encode(name, rule) if aarch32_vfp.is_vfp(name) else generate_aarch32_insn_tests.encode(name, rule)
+        if rule.neon:
+            word = next(aarch32_neon.words(name, rule))[0]
+        elif aarch32_vfp.is_vfp(name):
+            word = aarch32_vfp.encode(name, rule)
+        else:
+            word = generate_aarch32_insn_tests.encode(name, rule)
         if name == "NOP_T2" and rule.fields:
             word |= 0x60
         actual = decode(word, rules)
@@ -233,7 +265,8 @@ def generate_decoder(decoder, rules, table, banner, narrow_rules=()):
     yield DECODER / f"{stem}_decode.c", source
     yield TEST / f"{stem}_cases.inc", tests
     fields = {name: rule.fields for name, rule in [*narrow_rules, *rules]}
-    yield ROOT / f"src/cpu/exec/{stem}_gen.c", aarch32_glue.generate(decoder, names, set(table), fields, banner)
+    neon = {name for name, rule in rules if rule.neon}
+    yield ROOT / f"src/cpu/exec/{stem}_gen.c", aarch32_glue.generate(decoder, names, set(table), fields, banner, neon)
 
 
 def generate(path):
@@ -252,10 +285,11 @@ def generate(path):
     arm = list(leaves(trees["A32"]))
     yield from generate_decoder("Thumb", wide, table, banner, narrow_rules)
     yield from generate_decoder("Arm", arm, [], banner)
-    integer = lambda rules: [(name, rule) for name, rule in rules if not aarch32_vfp.is_vfp(name)]
+    integer = lambda rules: [(name, rule) for name, rule in rules if not rule.neon and not aarch32_vfp.is_vfp(name)]
     programs = generate_aarch32_insn_tests.generate(narrow_rules, integer(wide), integer(arm))
     yield TEST / "insn_cases.inc", [banner, *programs, ""]
     yield TEST / "vfp_cases.inc", [banner, *aarch32_vfp.programs(arm, wide), ""]
+    yield TEST / "neon_cases.inc", [banner, *aarch32_neon.programs(arm, wide), ""]
 
 
 def main():

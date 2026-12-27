@@ -2,6 +2,7 @@
    followed by the user instruction, SVC and a literal. */
 	.section .text.entry, "ax"
 	.globl _start
+	.set hash, 256
 _start:
 	mov	x0, #0x80000000
 	msr	hcr_el2, x0
@@ -37,6 +38,12 @@ kernel:
 	isb
 	cbz	w28, simple
 	mov	x27, #0
+#ifdef NEON
+	adr	x24, pools
+	sub	w0, w28, #1
+	ldr	w0, [x24, x0, lsl #2]
+	add	x24, x24, x0
+#else
 	adr	x24, pool1
 	cmp	w28, #1
 	b.eq	mode
@@ -47,14 +54,27 @@ kernel:
 	cmp	w28, #3
 	b.eq	mode
 	adr	x24, pool4
+#endif
 
 mode:
+#ifdef NEON
+	add	x0, x27, #2
+	lsl	x0, x0, #22
+#else
 	lsl	x0, x27, #22
+#endif
 	msr	fpcr, x0
 	str	xzr, [x22, #hash]
 	ldr	x26, [x24]
 	add	x29, x24, #8
 sample:
+#ifdef NEON
+	msr	fpsr, xzr
+	ldp	q14, q1, [x29]
+	ldr	q12, [x29, #32]
+	mov	v7.16b, v12.16b
+	mov	v3.16b, v12.16b
+#else
 	ldp	x0, x1, [x29]
 	ldr	x2, [x29, #16]
 	msr	fpsr, xzr
@@ -64,6 +84,7 @@ sample:
 	ins	v6.s[1], w0		/* S25, S17 and S9 */
 	ins	v4.s[1], w1
 	ins	v2.s[1], w2
+#endif
 enter:
 	ldr	w16, [x19]
 	msr	spsr_el1, x16
@@ -88,6 +109,10 @@ simple:
 	ldp	q10, q11, [x0, #160]
 	ldp	q12, q13, [x0, #192]
 	ldp	q14, q15, [x0, #224]
+#ifdef NEON
+	ldr	x0, =0x201f100f080700ff
+	ins	v12.d[0], x0
+#endif
 prepare:
 	adr	x0, initial
 	mov	x1, x22
@@ -102,7 +127,9 @@ prepare:
 	mov	x13, x1
 	ldr	w3, [x19, #12]
 	cmp	w3, #0
+#ifndef NEON
 	csel	x1, x22, x1, ne
+#endif
 	b	enter
 
 sync:
@@ -115,7 +142,11 @@ sync:
 	cmp	w0, #0x11
 	b.ne	failure
 	umov	x0, v14.d[0]
+#ifdef NEON
+	umov	x1, v14.d[1]
+#else
 	umov	w1, v6.s[1]
+#endif
 	mrs	x2, fpsr
 #ifdef TRACE
 	cmp	w20, #TRACE
@@ -130,7 +161,11 @@ sync:
 	mov	x3, #0x9e37
 	mul	x25, x25, x3
 	str	x25, [x22, #hash]
+#ifdef NEON
+	add	x29, x29, #48
+#else
 	add	x29, x29, #24
+#endif
 	subs	x26, x26, #1
 	b.ne	sample
 	bl	header
@@ -138,8 +173,10 @@ sync:
 	bl	hex64
 	bl	newline
 	add	x27, x27, #1
+#ifndef NEON
 	cmp	x27, #32
 	b.lo	mode
+#endif
 	hvc	#0
 
 hyp_sync:
@@ -200,6 +237,16 @@ detail:
 	mov	x8, x30
 	bl	header
 	print	x26
+#ifdef NEON
+	.irp offset,0,8,16,24,32,40
+	ldr	x17, [x29, #\offset]
+	bl	hex64
+	.endr
+	mov	x17, x0
+	bl	hex64
+	mov	x17, x1
+	bl	hex64
+#else
 	ldp	x4, x5, [x29]
 	ldr	x6, [x29, #16]
 	.irp n,4,5,6,0
@@ -207,6 +254,7 @@ detail:
 	bl	hex64
 	.endr
 	print	x1
+#endif
 	print	x2
 	bl	newline
 	ret	x8
@@ -224,12 +272,31 @@ record:
 	print	x0
 	print	x1
 	print	x2
+#ifndef NEON
 	print	x13
 	mrs	x17, fpcr
 	bl	hex
+#endif
 	mrs	x17, fpsr
 	bl	hex
 	adr	x4, vectors_out
+#ifdef NEON
+	ldr	w5, [x19, #12]
+	cmp	w5, #20
+	b.ne	1f
+	stp	q10, q11, [x4]
+	stp	q12, q13, [x4, #32]
+	mov	w5, #16
+	bl	words
+	add	x4, x22, #32
+	mov	w5, #8
+	bl	words
+	b	done
+1:	stp	q12, q14, [x4]
+	str	q9, [x4, #32]
+	mov	w5, #12
+	bl	words
+#else
 	stp	q0, q1, [x4, #0]
 	stp	q2, q3, [x4, #32]
 	stp	q4, q5, [x4, #64]
@@ -247,6 +314,7 @@ record:
 	mov	w6, #64
 	csel	w5, w6, w5, ne
 	bl	words
+#endif
 done:
 	bl	newline
 	ret	x8
@@ -299,9 +367,9 @@ hyp_vectors:
 	.org	0x1800
 vectors_out:
 	.space	256
+	.balign 32
 data:
 	.space	256
-	.set hash, . - data
 	.quad 0
 initial:
 	.set n, 0
@@ -315,8 +383,16 @@ patterns:
 	.word 0x50607080 + n
 	.set n, n + 1
 	.endr
+#ifdef NEON
+#include "neon_pools.inc"
+#else
 #include "vfp_pools.inc"
+#endif
 	.balign 16
 cases:
+#ifdef NEON
+#include "neon_cases.inc"
+#else
 #include "vfp_cases.inc"
+#endif
 cases_end:

@@ -431,7 +431,7 @@ static void test_arm_arithmetic(void)
 static void test_arm_control(void)
 {
 	static const uint32 unsupported[] = {
-		0xEE0D0F70U, 0xEE300900U, 0xF2000840U, 0xE8D10005U, 0xE8F18005U,
+		0xEE0D0F70U, 0xEE300900U, 0xF3B00302U, 0xE8D10005U, 0xE8F18005U,
 		0xE8C10005U, 0xE1B0F000U, 0xE14F0000U, 0x01200070U,
 	};
 	uint32 i;
@@ -1543,8 +1543,417 @@ static void test_fp_interrupts(bool thumb)
 	}
 }
 
+static uint32 neon_word(bool thumb, uint32 word)
+{
+	if (!thumb || (word >> 24U) < 0xF2U || (word >> 24U) > 0xF4U) {
+		return word;
+	}
+	if ((word >> 24U) == 0xF4U) {
+		return word + 0x05000000U;
+	}
+	return (word & 0xFFFFFFU) | ((word & 0x01000000U) ? 0xFF000000U : 0xEF000000U);
+}
+
+static void neon_start(bool thumb, uint32 word)
+{
+	fp_start(thumb, neon_word(thumb, word));
+	ArmFPSCRWrite(core, 0x00800000U);
+	ArmDWrite(core, 28U, 0x1122334455667788ULL);
+	ArmDWrite(core, 29U, 0x0101010101010101ULL);
+	ArmDWrite(core, 18U, 0x0807060504030201ULL);
+	ArmDWrite(core, 6U, 0x100F0E0D0C0B0A09ULL);
+}
+
+static void test_neon_integer(bool thumb)
+{
+	static const struct {
+		uint32 insn;
+		uint64 result;
+	} cases[] = {
+		{ 0xF242D886U, 0x18161412100E0C0AULL },	/* VADD.I8 */
+		{ 0xF352D886U, 0xF7F8F7F8F7F8F7F8ULL },	/* VSUB.I16 */
+		{ 0xF3F0D686U, 0x0120011C01180114ULL },	/* VPADAL.U8 */
+		{ 0xF3C9D616U, 0x201E1C1A18161412ULL },	/* VQSHLU.S8 */
+		{ 0xF3C8D216U, 0U },	/* VRSHR.U8 */
+		{ 0xF3F0D106U, 0x0F100D0E0B0C090AULL },	/* VREV16 */
+		{ 0xF3F1D386U, 0xF0F1F2F3F4F5F6F7ULL },	/* VNEG */
+		{ 0xF352D196U, 0x100F0E0D0C0B0A09ULL },	/* VBSL */
+		{ 0xF3C0D218U, 0x0000880000008800ULL },	/* VMOV.I32 */
+		{ 0xF2F2D386U, 0x0B0A090807060504ULL },	/* VEXT */
+		{ 0xF242DB96U, 0x1F1B17130F0B0703ULL },	/* VPADD */
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		neon_start(thumb, cases[i].insn);
+		step();
+		CHECK(ArmD(core, 29U), cases[i].result);
+		CHECK(ArmD(core, 28U), 0x1122334455667788ULL);
+	}
+	neon_start(thumb, 0xF246D422U);	/* VSHL.S8 */
+	ArmDWrite(core, 6U, 0x0001FF02FE08F800ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x080E031401000001ULL);
+	neon_start(thumb, 0xF3D8D316U);	/* VRSRA.U16 */
+	step();
+	CHECK(ArmD(core, 29U), 0x0111010F010D010BULL);
+	neon_start(thumb, 0xF242D096U);	/* VQADD.S8 */
+	ArmDWrite(core, 18U, 0x7F807F807F807F80ULL);
+	ArmDWrite(core, 6U, 0x01FF01FF01FF01FFULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x7F807F807F807F80ULL);
+	CHECK(REG(FPSR), A64_FPSR_QC);
+	neon_start(thumb, 0xF3C9D616U);
+	ArmDWrite(core, 6U, 0x80FF00017F4000AAULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x00000002FE800000ULL);
+	CHECK(REG(FPSR), A64_FPSR_QC);
+	neon_start(thumb, 0xF3C8D216U);
+	ArmFPSCRWrite(core, A64_FPSR_QC);
+	ArmDWrite(core, 6U, 0x807FFF0001010101ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x0100010000000000ULL);
+	CHECK(REG(FPSR), A64_FPSR_QC);
+}
+
+static void test_neon_widths(bool thumb)
+{
+	neon_start(thumb, 0xF3C2C086U);	/* VADDL.U8 */
+	step();
+	CHECK(ArmD(core, 28U), 0x0010000E000C000AULL);
+	CHECK(ArmD(core, 29U), 0x0018001600140012ULL);
+	neon_start(thumb, 0xF2C2C106U);	/* VADDW.S8 */
+	ArmDWrite(core, 2U, 0x0004000300020001ULL);
+	ArmDWrite(core, 3U, 0x0008000700060005ULL);
+	step();
+	CHECK(ArmD(core, 28U), 0x0010000E000C000AULL);
+	CHECK(ArmD(core, 29U), 0x0018001600140012ULL);
+	neon_start(thumb, 0xF2C2D428U);	/* VADDHN.I16 */
+	ArmDWrite(core, 2U, 0x00FF00FF00FF00FFULL);
+	ArmDWrite(core, 3U, 0xFF00010012345678ULL);
+	ArmDWrite(core, 24U, 0x0001000200030004ULL);
+	ArmDWrite(core, 25U, 0x0100020003000400ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x0003155A01010101ULL);
+	neon_start(thumb, 0xF2CBCA16U);	/* VSHLL.S8 */
+	step();
+	CHECK(ArmD(core, 28U), 0x0060005800500048ULL);
+	CHECK(ArmD(core, 29U), 0x0080007800700068ULL);
+	neon_start(thumb, 0xF3F2D286U);	/* VQMOVN.S16 */
+	ArmDWrite(core, 6U, 0x0080007FFF80FF7FULL);
+	ArmDWrite(core, 7U, 0xFFFE000100008000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0xFE0100807F7F8080ULL);
+	CHECK(REG(FPSR), A64_FPSR_QC);
+	neon_start(thumb, 0xF3D2C06EU);	/* VMLA.I16 by element */
+	ArmDWrite(core, 2U, 0x0001000100010001ULL);
+	ArmDWrite(core, 3U, 0x0002000200020002ULL);
+	ArmDWrite(core, 6U, 0x0003000200010000ULL);
+	step();
+	CHECK(ArmD(core, 28U), 0x112533475569778BULL);
+	CHECK(ArmD(core, 29U), 0x0107010701070107ULL);
+	neon_start(thumb, 0xF2D2C986U);	/* VQDMLAL.S16 */
+	ArmDWrite(core, 18U, 0x8000800080008000ULL);
+	ArmDWrite(core, 6U, 0x8000800080008000ULL);
+	ArmDWrite(core, 28U, 0xFFFFFFFFFFFFFFFFULL);
+	ArmDWrite(core, 29U, 0U);
+	step();
+	CHECK(ArmD(core, 28U), 0x7FFFFFFE7FFFFFFEULL);
+	CHECK(ArmD(core, 29U), 0x7FFFFFFF7FFFFFFFULL);
+	CHECK(REG(FPSR), A64_FPSR_QC);
+	neon_start(thumb, 0xF2DDC886U);	/* VMLAL.S16 overlaps D29 */
+	ArmDWrite(core, 29U, 0x0001000100010001ULL);
+	ArmDWrite(core, 28U, 0U);
+	ArmDWrite(core, 6U, 0x0004000300020001ULL);
+	step();
+	CHECK(ArmD(core, 28U), 0x0000000200000001ULL);
+	CHECK(ArmD(core, 29U), 0x0001000500010004ULL);
+	neon_start(thumb, 0xF272C868U);	/* VADD.I64 */
+	ArmDWrite(core, 2U, 1U);
+	ArmDWrite(core, 3U, 2U);
+	ArmDWrite(core, 24U, 0xFFFFFFFFFFFFFFFFULL);
+	ArmDWrite(core, 25U, 0xABCDEFULL);
+	step();
+	CHECK(ArmD(core, 28U), 0U);
+	CHECK(ArmD(core, 29U), 0xABCDF1U);
+}
+
+static void test_neon_moves(bool thumb)
+{
+	static const struct {
+		uint32 insn;
+		uint64 first;
+		uint64 second;
+	} cases[] = {
+		{ 0xF3F2D086U, 0x0F070D050B030901ULL, 0x10080E060C040A02ULL },
+		{ 0xF3F2D106U, 0x0F0D0B0907050301ULL, 0x100E0C0A08060402ULL },
+		{ 0xF3F2D186U, 0x0C040B030A020901ULL, 0x10080F070E060D05ULL },
+		{ 0xF3F2D006U, 0x100F0E0D0C0B0A09ULL, 0x0807060504030201ULL },
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		neon_start(thumb, cases[i].insn);
+		ArmDWrite(core, 29U, ArmD(core, 18U));
+		step();
+		CHECK(ArmD(core, 29U), cases[i].first);
+		CHECK(ArmD(core, 6U), cases[i].second);
+	}
+	neon_start(thumb, 0xF3F2D986U);	/* VTBL */
+	ArmDWrite(core, 19U, 0x100F0E0D0C0B0A09ULL);
+	ArmDWrite(core, 6U, 0xFF100F0807010003ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x0000100908020104ULL);
+	neon_start(thumb, 0xF3F2D9C6U);	/* VTBX */
+	ArmDWrite(core, 19U, 0x100F0E0D0C0B0A09ULL);
+	ArmDWrite(core, 6U, 0xFF100F0807010003ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x0101100908020104ULL);
+	neon_start(thumb, 0xF3FACC46U);	/* VDUP.16 */
+	step();
+	CHECK(ArmD(core, 28U), 0x0E0D0E0D0E0D0E0DULL);
+	CHECK(ArmD(core, 29U), ArmD(core, 28U));
+	neon_start(thumb, 0xEECD0B90U);
+	ArmRWrite(core, 0U, 0x87654321U);
+	step();
+	CHECK(ArmD(core, 29U), 0x2121212121212121ULL);
+	neon_start(thumb, 0xEE5D0BF0U);
+	ArmDWrite(core, 29U, 0x1234567880ABCDEFULL);
+	step();
+	CHECK(ArmR(core, 0U), 0xFFFFFF80U);
+	neon_start(thumb, 0xEE2D0BB0U);
+	ArmRWrite(core, 0U, 0x87654321U);
+	step();
+	CHECK(ArmD(core, 29U), 0x0101432101010101ULL);
+}
+
+static void test_neon_fp(bool thumb)
+{
+	neon_start(thumb, 0xF242DD86U);	/* VADD.F32 */
+	ArmDWrite(core, 18U, 0x7FC012343F800000ULL);
+	ArmDWrite(core, 6U, 0x0000000133800000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x7FC000003F800000ULL);
+	CHECK(ArmFPSCR(core), 0x00800090U);
+	neon_start(thumb, 0xF242DD96U);	/* VMLA.F32 */
+	ArmDWrite(core, 29U, 0xBF800000BF800000ULL);
+	ArmDWrite(core, 18U, 0x3F8000013F800001ULL);
+	ArmDWrite(core, 6U, 0x3F7FFFFE3F7FFFFEULL);
+	step();
+	CHECK(ArmD(core, 29U), 0U);
+	CHECK(REG(FPSR), ARM_FPSCR_IXC);
+	neon_start(thumb, 0xF242DC96U);	/* VFMA.F32 */
+	ArmDWrite(core, 29U, 0xBF800000BF800000ULL);
+	ArmDWrite(core, 18U, 0x3F8000013F800001ULL);
+	ArmDWrite(core, 6U, 0x3F7FFFFE3F7FFFFEULL);
+	step();
+	CHECK(ArmD(core, 29U), 0xA8800000A8800000ULL);
+	CHECK(REG(FPSR), 0U);
+	neon_start(thumb, 0xF242DF96U);	/* VRECPS */
+	ArmDWrite(core, 18U, 0x7F8000003F800001ULL);
+	ArmDWrite(core, 6U, 0x000000013FFFFFFEULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x4000000000000000ULL);
+	CHECK(REG(FPSR), ARM_FPSCR_IDC | ARM_FPSCR_IXC);
+	neon_start(thumb, 0xF262DF96U);	/* VRSQRTS */
+	ArmDWrite(core, 18U, 0x7F8000003F800000ULL);
+	ArmDWrite(core, 6U, 0x000000003F800000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x3FC000003F800000ULL);
+	CHECK(REG(FPSR), 0U);
+	neon_start(thumb, 0xF3FBD606U);	/* VCVT.F32.S32 */
+	ArmDWrite(core, 6U, 0xFFFFFFFE00000001ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0xC00000003F800000ULL);
+	neon_start(thumb, 0xF3FBD706U);	/* VCVT.S32.F32 */
+	ArmDWrite(core, 6U, 0xBFC000003FE00000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0xFFFFFFFF00000001ULL);
+	CHECK(REG(FPSR), ARM_FPSCR_IXC);
+	neon_start(thumb, 0xF3F6C706U);	/* VCVT.F32.F16 */
+	ArmFPSCRWrite(core, ARM_FPSCR_AHP);
+	ArmDWrite(core, 6U, 0x7C00BC003C000000ULL);
+	step();
+	CHECK(ArmD(core, 28U), 0x3F80000000000000ULL);
+	CHECK(ArmD(core, 29U), 0x47800000BF800000ULL);
+	neon_start(thumb, 0xF3F6D606U);	/* VCVT.F16.F32 */
+	ArmDWrite(core, 6U, 0x3F80000000000000ULL);
+	ArmDWrite(core, 7U, 0x7F800000BF800000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x7C00BC003C000000ULL);
+	neon_start(thumb, 0xF3F9D586U);	/* VCLE.F32 */
+	ArmDWrite(core, 6U, 0xBF8000003F800000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0xFFFFFFFF00000000ULL);
+	neon_start(thumb, 0xF3FAD406U);	/* VRINTN */
+	ArmDWrite(core, 6U, 0x402000003FC00000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x4000000040000000ULL);
+	CHECK(REG(FPSR), 0U);
+	neon_start(thumb, 0xF342DD86U);	/* VPADD.F32 */
+	ArmDWrite(core, 18U, 0x3F8000003F800000ULL);
+	ArmDWrite(core, 6U, 0x4000000040000000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x4080000040000000ULL);
+	neon_start(thumb, 0xF342DD96U);	/* VMUL.F32 */
+	ArmDWrite(core, 18U, 0x8080000000800000ULL);
+	ArmDWrite(core, 6U, 0x3F0000003F000000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x8000000000000000ULL);
+	CHECK(REG(FPSR), ARM_FPSCR_UFC);
+	neon_start(thumb, 0xF242DD86U);
+	ArmDWrite(core, 18U, 0x0080000000000001ULL);
+	ArmDWrite(core, 6U, 0x807FFFFF00000000ULL);
+	step();
+	CHECK(ArmD(core, 29U), 0x0080000000000000ULL);
+	CHECK(REG(FPSR), ARM_FPSCR_IDC);
+}
+
+static void test_neon_access(bool thumb)
+{
+	static const uint32 invalid[] = {
+		0xF242D8C6U, 0xF243C8C6U, 0xF242C8C7U,	/* odd D, N, M */
+		0xF2320004U, 0xF242DB86U, 0xF3F2D2A7U, 0xF3F0DC06U, 0xF3F4D5A6U,
+		0xF3F2D1C7U, 0xF2F2D886U, 0xF3FFD986U,
+		0xF3C0DF38U, 0xF4E14BFFU, 0xF4E14CDFU, 0xF46147AFU,
+		0xF4E1442FU, 0xF4E1484FU, 0xF4E1492FU,
+		0xF4614B4FU, 0xF461F10FU, 0xF46F470FU, 0xEEC00B30U,
+		0xEE800B10U | 0xF000U, 0xEE100B50U, 0xEE900B10U,
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+		fp_start(thumb, neon_word(thumb, invalid[i]));
+		REG(CPACR_EL1) = 0U;
+		step();
+		exception(0x02000000U, USER, thumb ? THUMB : A32);
+	}
+	fp_start(thumb, neon_word(thumb, 0xF242D886U));
+	REG(CPACR_EL1) = 0U;
+	step();
+	exception(0x1FE00000U, USER, thumb ? THUMB : A32);
+	if (thumb) {
+		system_start(0xEF42D886U, TRUE, 0x18U);
+		REG(CPACR_EL1) = 0U;
+		step();
+		CHECK(core->reg.pc, USER + 6U);
+		CHECK(core->reg.pstate.it, 0U);
+		system_start(0xEF42D886U, TRUE, 8U);
+		REG(CPACR_EL1) = 0U;
+		step();
+		exception(0x1FE00000U, USER + 2U, 0x480A0830U);
+	}
+}
+
+static void test_neon_memory(bool thumb, bool load, bool big)
+{
+	uint32 insn = load ? 0xF461488DU : 0xF441488DU;
+	uint32 status = (thumb ? THUMB : A32) | (big ? 0x200U : 0U);
+	uint32 values[] = { 0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U };
+	uint32 i;
+
+	fp_start(thumb, neon_word(thumb, insn));
+	core->reg.pstate.big_endian = big;
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	core->reg.x[1] = 0x4FF8U;
+	ArmDWrite(core, 20U, load ? 0U : 0x99AABBCC11223344ULL);
+	ArmDWrite(core, 21U, load ? 0U : 0xDDEEFF0055667788ULL);
+	for (i = 0U; i < 4U; i++) {
+		word(i < 2U ? 0x7FF8U + 4U * i : 0x9000U + 4U * (i - 2U),
+			load ? (big ? __builtin_bswap32(values[i]) : values[i]) : 0U);
+	}
+	step();
+	exception(load ? 0x92000007U : 0x92000047U, USER, status);
+	CHECK(REG(FAR_EL1), 0x5000U);
+	CHECK(core->reg.x[1], 0x4FF8U);
+	map(5U, 0x9000U, A64_DESC_AP1);
+	map(2U, VBAR, 0U);
+	armv8a_tlb_flush(core);
+	word(VBAR + 0x600U, 0xD69F03E0U);
+	step();
+	step();
+	CHECK(core->reg.x[1], 0x5008U);
+	CHECK(ArmD(core, 20U), 0x99AABBCC11223344ULL);
+	CHECK(ArmD(core, 21U), 0xDDEEFF0055667788ULL);
+	for (i = 0U; i < 4U; i++) {
+		uint32 value;
+		memcpy(&value, memory + (i < 2U ? 0x7FF8U + 4U * i : 0x9000U + 4U * (i - 2U)), 4U);
+		CHECK(value, big ? __builtin_bswap32(values[i]) : values[i]);
+	}
+}
+
+static void test_neon_structures(bool thumb)
+{
+	uint32 status = thumb ? THUMB : A32;
+
+	fp_start(thumb, neon_word(thumb, 0xF4E145F2U));	/* VLD2.16 into lane 3 */
+	ArmDWrite(core, 20U, 0x1122334455667788ULL);
+	ArmDWrite(core, 22U, 0x99AABBCCDDEEFF00ULL);
+	word(0x5000U, 0x12345678U);
+	core->reg.x[1] = 0x5000U;
+	core->reg.x[2] = 23U;
+	step();
+	CHECK(ArmD(core, 20U), 0x5678334455667788ULL);
+	CHECK(ArmD(core, 22U), 0x1234BBCCDDEEFF00ULL);
+	CHECK(core->reg.x[1], 0x5017U);
+	fp_start(thumb, neon_word(thumb, 0xF4E14FFDU));	/* VLD4.32 all lanes */
+	core->reg.x[1] = 0x5000U;
+	word(0x5000U, 1U);
+	word(0x5004U, 2U);
+	word(0x5008U, 3U);
+	word(0x500CU, 4U);
+	step();
+	CHECK(ArmD(core, 20U), 0x100000001ULL);
+	CHECK(ArmD(core, 22U), 0x200000002ULL);
+	CHECK(ArmD(core, 24U), 0x300000003ULL);
+	CHECK(ArmD(core, 26U), 0x400000004ULL);
+	CHECK(core->reg.x[1], 0x5010U);
+	fp_start(thumb, neon_word(thumb, 0xF461416DU));
+	core->reg.x[1] = 0x5008U;
+	step();
+	exception(0x92000021U, USER, status);
+	CHECK(core->reg.x[1], 0x5008U);
+	fp_start(thumb, neon_word(thumb, 0xF441416DU));
+	core->reg.x[1] = 0x5008U;
+	step();
+	exception(0x92000061U, USER, status);
+	CHECK(core->reg.x[1], 0x5008U);
+	fp_start(thumb, neon_word(thumb, 0xF461423DU));	/* VLD1.8, 256-bit alignment */
+	core->reg.x[1] = 0x5010U;
+	step();
+	exception(0x92000021U, USER, status);
+	fp_start(thumb, neon_word(thumb, 0xF4C1445FU));	/* VST1.16 */
+	core->reg.x[1] = 0x5001U;
+	step();
+	exception(0x92000061U, USER, status);
+	fp_start(thumb, neon_word(thumb, 0xF4614ACDU));
+	core->reg.pstate.big_endian = TRUE;
+	core->reg.x[1] = 0x5000U;
+	word(0x5000U, 0x44332211U);
+	word(0x5004U, 0x88776655U);
+	step();
+	CHECK(ArmD(core, 20U), 0x1122334455667788ULL);
+}
+
+static void test_neon(bool thumb)
+{
+	test_neon_integer(thumb);
+	test_neon_widths(thumb);
+	test_neon_moves(thumb);
+	test_neon_fp(thumb);
+	test_neon_access(thumb);
+	test_neon_structures(thumb);
+	test_neon_memory(thumb, FALSE, FALSE);
+	test_neon_memory(thumb, TRUE, FALSE);
+	test_neon_memory(thumb, FALSE, TRUE);
+	test_neon_memory(thumb, TRUE, TRUE);
+}
+
+
 static void test_fp(bool thumb)
 {
+	test_neon(thumb);
 	test_fp_access(thumb);
 	test_fp_status(thumb);
 	test_fp_conversion(thumb);
@@ -1590,14 +1999,23 @@ static void test_decode(void)
 	}
 	CHECK(thumb_decode32(0xEE300A00U), THUMB_VADD_f_T2_S);
 	CHECK(arm_decode32(0xEE300A00U), ARM_VADD_f_A2_S);
-	CHECK(arm_decode32(0xF2000840U), ARM_UNDEFINED);
-	CHECK(arm_decode32(0xF420070FU), ARM_UNDEFINED);
-	CHECK(thumb_decode32(0xF920070FU), THUMB_UNDEFINED);
+	CHECK(arm_decode32(0xF2000840U), ARM_VADD_i_A1_Q);
+	CHECK(arm_decode32(0xF420070FU), ARM_VLD1_m_A1_nowb);
+	CHECK(thumb_decode32(0xF920070FU), THUMB_VLD1_m_T1_nowb);
 	CHECK(arm_decode32(0xEE300900U), ARM_UNDEFINED);
 	CHECK(thumb_decode32(0xEE300900U), THUMB_UNDEFINED);
-	CHECK(arm_decode32(0xEE000B10U), ARM_UNDEFINED);
-	CHECK(thumb_decode32(0xEE800B10U), THUMB_UNDEFINED);
-	CHECK(thumb_decode32(0xEF000840U), THUMB_UNDEFINED);	/* NEON */
+	CHECK(arm_decode32(0xEE000B10U), ARM_VMOV_rs_A1);
+	CHECK(thumb_decode32(0xEE800B10U), THUMB_VDUP_r_T1_D);
+	CHECK(thumb_decode32(0xEF000840U), THUMB_VADD_i_T1_Q);	/* NEON */
+	static const uint32 extensions[] = {
+		0xF3B00302U, 0xF3B00342U, 0xF3B00382U, 0xF3B003C2U,
+		0xF2020C44U, 0xF3B902C2U, 0xF3020C44U, 0xF3BA03C2U,
+		0xF2A10E02U, 0xF2120D44U, 0xF3120B54U, 0xFC220D44U,
+	};
+	for (i = 0U; i < sizeof(extensions) / sizeof(extensions[0]); i++) {
+		CHECK(arm_decode32(extensions[i]), ARM_UNDEFINED);
+		CHECK(thumb_decode32(neon_word(TRUE, extensions[i])), THUMB_UNDEFINED);
+	}
 	CHECK(thumb_decode32(0xEE1D0F70U), THUMB_UNDEFINED);	/* CP15 uses the system dispatcher. */
 }
 
