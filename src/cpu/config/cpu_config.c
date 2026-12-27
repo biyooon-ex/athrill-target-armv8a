@@ -9,6 +9,7 @@
 #include "athrill_idle_spin_halt.h"
 #include "device_access.h"
 #include "a64_exec.h"
+#include "aarch32_exec.h"
 #include "a64_jit.h"
 #include "armv8a_system.h"
 #include "arm_common/a64_pseudo_interrupt.h"
@@ -25,7 +26,7 @@ static std_bool armv8a_branch_to_self(CoreIdType core_id, AthrillAddrType pc)
 	const TargetCoreType *core = &virtual_cpu.cores[core_id].core;
 	uint32 insn;
 
-	if ((core->code_page == NULL) || ((pc & ~(uint64)ARMV8A_PAGE_MASK) != core->code_address)) {
+	if ((core->reg.pstate.mode != 0U) || (core->code_page == NULL) || ((pc & ~(uint64)ARMV8A_PAGE_MASK) != core->code_address)) {
 		return FALSE;
 	}
 	memcpy(&insn, &core->code_page->code[pc & ARMV8A_PAGE_MASK], 4U);
@@ -117,6 +118,10 @@ static inline Std_ReturnType fetch(TargetCoreType *core, uint32 *insn, A64Execut
 	Std_ReturnType err;
 
 	if ((pc & (~(uint64)ARMV8A_PAGE_MASK | 3U)) != core->code_address) {	/* another page, or not aligned */
+		if (core->reg.pstate.mode != 0U) {
+			*execute = aarch32_execute;
+			return aarch32_fetch(core, insn);
+		}
 		err = armv8a_fetch_page(core);
 		if (err != STD_E_OK) {
 			return err;
@@ -141,8 +146,10 @@ static void report_stop(const TargetCoreType *core, uint32 insn)
 {
 	std_bool el2 = (core->reg.pstate.el == 2U);
 
+	const char *name = core->reg.pstate.mode ? (core->reg.pstate.thumb ? "T32" : "A32") : a64_decode_names[a64_decode(insn)];
+
 	printf("ARMV8A: %s: pc=0x%016llx insn=0x%08x (%s) value=0x%llx\n", core->fault, core->reg.pc, insn,
-		a64_decode_names[a64_decode(insn)], core->fault_address);
+		name, core->fault_address);
 	printf("ARMV8A: EL%u, last exception here: ESR=0x%08llx ELR=0x%016llx FAR=0x%016llx\n", core->reg.pstate.el,
 		core->reg.system[el2 ? A64_SYSREG_ESR_EL2 : A64_SYSREG_ESR_EL1],
 		core->reg.system[el2 ? A64_SYSREG_ELR_EL2 : A64_SYSREG_ELR_EL1],
@@ -490,7 +497,12 @@ uint32 cpu_get_ep(const TargetCoreType *core)
 
 uint32 cpu_get_current_core_register(uint32 i)
 {
-	return (uint32)virtual_cpu.current_core->core.reg.x[i];
+	const TargetCoreType *core = &virtual_cpu.current_core->core;
+
+	if (core->reg.pstate.mode && (i == 15U)) {
+		return (uint32)core->reg.pc;
+	}
+	return (uint32)core->reg.x[i];
 }
 
 AthrillAddrType cpu_get_current_core_pc(void)
@@ -515,7 +527,7 @@ uint32 cpu_get_current_core_ep(void)
 
 AthrillAddrType cpu_get_return_addr(const TargetCoreType *core)
 {
-	return core->reg.x[A64_REG_LR];
+	return core->reg.pstate.mode ? armv8a_user_register(core, 14U) : core->reg.x[A64_REG_LR];
 }
 
 CoreIdType cpu_get_core_id(const TargetCoreType *core)

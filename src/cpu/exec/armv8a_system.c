@@ -11,6 +11,7 @@
 #include "arm_common/a64_pseudo_timer.h"
 #include "cpu.h"
 #include "cpu_config_ops.h"
+#include "cpuemu_ops.h"
 #include "device_access.h"
 
 #define PMCR_IDENTIFICATION 0x41003000U	/* IMP, N = 6; and IDCODE of the processor */
@@ -39,7 +40,7 @@ typedef struct {
  * The registers that are not zero after reset. The identification registers
  * have the Cortex-A72's values, which is the processor unless the board has another (Technical Reference Manual, and what the
  * Raspberry Pi 4's lacks), but tell what this simulator does not have: no
- * AArch32 (ID_AA64PFR0_EL1: EL0 to EL2 are 1), no EL3, no big-endian data
+ * full AArch32 (ID_AA64PFR0_EL1: EL0 to EL2 are 1), no EL3, no big-endian data
  * (ID_AA64MMFR0_EL1.BigEnd is 0), no counted events (PMCEID).
  */
 static const RegisterValueType reset_values[] = {
@@ -127,6 +128,10 @@ static std_bool is_cortex_a53(const TargetCoreType *core)
 
 void armv8a_system_reset(TargetCoreType *core)
 {
+	uint32 enabled = 0U;
+
+	core->aarch32_el0 = (cpuemu_get_devcfg_value("DEVICE_CONFIG_ARMV8A_AARCH32_EL0", &enabled) == STD_E_OK)
+		&& (enabled == 1U);
 	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
 	core->counter_hz = ARMV8A_COUNTER_HZ;
 	core->reg.system[A64_SYSREG_MPIDR_EL1] |= core->core_id;	/* Aff0 */

@@ -207,6 +207,9 @@ static Std_ReturnType prepare(TargetCoreType *core, uint64 address, uint32 size,
 	parts[1].address = address + left;
 	parts[1].size = size - parts[0].size;
 	*count = (parts[1].size == 0U) ? 1U : 2U;
+	if ((*count == 2U) && (core->reg.pstate.mode != 0U)) {
+		parts[1].address = (uint32)parts[1].address;
+	}
 	for (i = 0U; i < *count; i++) {
 		fault = look_up(core, el, parts[i].address, write ? A64Permission_WRITE : A64Permission_READ, &entry);
 		if (fault != A64_FSC_NONE) {
@@ -421,18 +424,55 @@ Std_ReturnType armv8a_fetch_abort(TargetCoreType *core, uint32 fault)
 	return a64_instruction_abort(core, fault);
 }
 
+static Std_ReturnType fetch_translation(TargetCoreType *core, uint64 address, Armv8aTlbEntry **entry)
+{
+	uint32 fault = look_up(core, core->reg.pstate.el, address, A64Permission_EXECUTE, entry);
+
+	if (fault == A64_FSC_NONE) {
+		return STD_E_OK;
+	}
+	if (address == core->reg.pc) {
+		return armv8a_fetch_abort(core, fault);
+	}
+	return a64_address_exception(core, A64_EC_INSTRUCTION_ABORT, fault, address);
+}
+
+/* The second half of a wide Thumb instruction can have a translation of its own. */
+Std_ReturnType armv8a_fetch_aarch32(TargetCoreType *core, uint32 address, uint32 size, uint32 *value)
+{
+	Armv8aTlbEntry *entry;
+	Std_ReturnType err = fetch_translation(core, address, &entry);
+
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if ((entry->page & ARMV8A_TLB_MEMORY) != 0U) {
+		*value = (uint32)armv8a_host_read((const uint8 *)(uintptr_t)(address + entry->host), size);
+		return STD_E_OK;
+	}
+	if (!armv8a_in_order(core)) {
+		return ARMV8A_E_ORDER;
+	}
+	*value = 0U;
+	err = bus_read(core, entry->physical + (address & ARMV8A_PAGE_MASK), size, value);
+	if (err != STD_E_OK) {
+		return a64_address_exception(core, A64_EC_INSTRUCTION_ABORT, A64_FSC_EXTERNAL, address);
+	}
+	return STD_E_OK;
+}
+
 Std_ReturnType armv8a_fetch_page(TargetCoreType *core)
 {
 	uint64 pc = core->reg.pc;
 	Armv8aTlbEntry *entry;
-	uint32 fault;
+	Std_ReturnType err;
 
 	if ((pc & 3U) != 0U) {
 		return a64_pc_alignment_fault(core);
 	}
-	fault = look_up(core, core->reg.pstate.el, pc, A64Permission_EXECUTE, &entry);
-	if (fault != A64_FSC_NONE) {
-		return armv8a_fetch_abort(core, fault);
+	err = fetch_translation(core, pc, &entry);
+	if (err != STD_E_OK) {
+		return err;
 	}
 	if (armv8a_is_parallel(core) && !has_decode_page(core, entry->physical)) {
 		return ARMV8A_E_ORDER;	/* other cores look into the directory when they write to memory */

@@ -1,5 +1,5 @@
 /*
- * The Armv8-A core's state (AArch64).
+ * The Armv8-A core's state.
  */
 #ifndef ATHRILL_ARMV8A_TARGET_CPU_H
 #define ATHRILL_ARMV8A_TARGET_CPU_H
@@ -151,6 +151,7 @@ typedef struct TargetCoreTypeTag {
 	std_bool is_halt;
 	const char *fault;	/* why the simulator stopped the core; NULL: running */
 	uint64 fault_address;
+	std_bool aarch32_el0;
 	uint64 code_address;	/* the page of the pc; NONE: to be looked up */
 	uint64 code_physical;
 	Armv8aDecodePage *code_page;	/* NULL: not in the decode cache */
@@ -189,10 +190,15 @@ static inline AthrillAddrType cpu_get_pc(const TargetCoreType *core)
 	return core->reg.pc;
 }
 
+static inline uint32 armv8a_user_register(const TargetCoreType *core, uint32 n)
+{
+	return (uint32)core->reg.x[n];
+}
+
 /* The core's interface has a 32-bit stack pointer here. */
 static inline uint32 cpu_get_sp(const TargetCoreType *core)
 {
-	return (uint32)core->reg.sp;
+	return core->reg.pstate.mode ? armv8a_user_register(core, 13U) : (uint32)core->reg.sp;
 }
 
 #endif

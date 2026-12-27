@@ -61,6 +61,16 @@ static inline void A64FlagsWrite(TargetCoreType *core, A64FlagsType flags)
 	core->reg.flags = flags;
 }
 
+static inline std_bool A64AArch32EL0(const TargetCoreType *core)
+{
+	return core->aarch32_el0;
+}
+
+static inline uint32 A64InstructionLength(const TargetCoreType *core)
+{
+	return core->reg.pstate.mode ? (uint32)(core->next_pc - core->reg.pc) : 4U;
+}
+
 static inline A64PstateType A64PSTATE(const TargetCoreType *core)
 {
 	return core->reg.pstate;

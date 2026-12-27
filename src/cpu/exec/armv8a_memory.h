@@ -23,6 +23,7 @@ Std_ReturnType A64PhysicalRead64(TargetCoreType *core, uint64 address, uint64 *v
  * the core stops.
  */
 Std_ReturnType armv8a_fetch_page(TargetCoreType *core);
+Std_ReturnType armv8a_fetch_aarch32(TargetCoreType *core, uint32 address, uint32 size, uint32 *value);
 
 /* An Instruction Abort at the pc */
 Std_ReturnType armv8a_fetch_abort(TargetCoreType *core, uint32 fault);
