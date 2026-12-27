@@ -113,7 +113,7 @@ python3 tools/raspberry_pi_os/boot.py my-card.img --fresh --no-network --seed 7
 
 With the same number and the same state of the card (`--fresh`), the system runs the same again,
 in any directory, to the last random number and with the same time of day. **Give each of several
-machines a number of its own:** the random numbers and the Ethernet and Bluetooth addresses come from it alone, so
+machines a number of its own:** the random numbers and the Ethernet, Wi-Fi and Bluetooth addresses come from it alone, so
 two machines with one number have the same ones. A key that you
 press, the network's cable and a screen's viewer come in real time and end that. Machines in one
 `athrill3` on a bus of athrill-device (`--device-bus`) share a virtual time, so they run the same
@@ -139,12 +139,52 @@ python3 tools/raspberry_pi_os/boot.py
 has another directory for another system, `--ssh-port` another port than 2222, so that two run
 at the same time. `--help` shows the rest.
 
+## Wi-Fi
+
+On the host, start a new card with Wi-Fi. For an existing copy, omit the image and `--user`.
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --wifi --user me my-card.img
+```
+
+At the guest console, set your Wi-Fi country once (here Japan). This switches Wi-Fi on.
+
+```bash
+sudo raspi-config nonint do_wifi_country JP
+```
+
+A few seconds later the access point `athrill` is in the list. Then join it.
+
+```bash
+nmcli dev wifi list
+```
+
+```bash
+sudo nmcli dev wifi connect athrill
+```
+
+NetworkManager saves the connection and makes it again at each start. Then ssh works from the
+host:
+
+```bash
+ssh -p 2222 me@127.0.0.1
+```
+
+The stock driver sees one open 2.4 GHz access point. The model supports station mode
+only, with no WPA or 5 GHz. Signal and speed are fixed because there is no radio.
+
+With `--wifi`, the network program serves Wi-Fi and forwards SSH. Use `--wifi-port` to
+choose its cable port. Ethernet is disconnected unless you give `--cable-port` for a
+separate program such as `ethernet_tap.py`. With `--wifi --no-network` the access point
+is still there. Add `--wifi-port 7700` to connect your own program to `127.0.0.1:7700`.
+Remove `dtoverlay=disable-wifi` from the card configuration before using `--wifi`.
+
 ## What is there
 
 | | |
 | --- | --- |
-| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE; 32-bit programs (`armhf`), slower than 64-bit ones |
-| Not there | Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system |
+| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE; with `--wifi` Wi-Fi to one open access point; 32-bit programs (`armhf`), slower than 64-bit ones |
+| Not there | WPA and 5 GHz Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.

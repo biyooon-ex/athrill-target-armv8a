@@ -10,6 +10,7 @@ import contextlib
 import io
 import lzma
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -123,6 +124,7 @@ def base_blob():
         tree("soc", {"ranges": cells(0x7E000000, 0x3F000000, 0x1000000)},
             tree("serial@7e201000", {"reg": cells(0x7E201000, 0x200), "status": b"okay\0"}),
             tree("spi@7e204000", {"reg": cells(0x7E204000, 0x200), "status": b"disabled\0", "phandle": cells(5)}),
+            tree("mmc@7e300000", {"reg": cells(0x7E300000, 0x100)}),
             tree("mmcnr@7e300000", {"reg": cells(0x7E300000, 0x100)}),
             tree("usb@7e980000", {"reg": cells(0x7E980000, 0x10000), "phandle": cells(6)}),
             tree("fb", {"status": b"okay\0"}),
@@ -375,9 +377,9 @@ class BootTest(unittest.TestCase):
                    [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob()),
                     ("mcp2515-can1.dtbo", can_blob())])
 
-    def program(self, screen=False, can=False, bluetooth=False):
+    def program(self, screen=False, can=False, bluetooth=False, wifi=False, seed=None, board=None):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition, screen, can, bluetooth=bluetooth)
+            data = boot.make_program(partition, screen, can, bluetooth=bluetooth, wifi=wifi, seed=seed, board=board)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -397,7 +399,7 @@ class BootTest(unittest.TestCase):
         self.assertEqual(chosen.cells("linux,initrd-start") + chosen.cells("linux,initrd-end"), [0x8000000, 0x8000009])
         self.assertEqual(result.node("/memory@0").cells("reg"), [0, 448 << 20])
         self.assertEqual(result.node("/system").cells("linux,revision"), [0x902120])
-        self.assertEqual(result.node("/soc/mmcnr@7e300000").text("status"), "disabled")	# Wi-Fi is not there
+        self.assertEqual(result.node("/soc/mmcnr@7e300000").text("status"), "disabled")	# Wi-Fi is opt-in
         self.assertEqual(result.node("/soc/serial@7e201000").text("status"), "okay")
         self.assertNotIn("status", result.node("/soc/gpio@7e200000").properties)
         self.assertEqual(result.node("/soc/spi@7e204000").cells("spi-max-frequency"), [5])
@@ -405,6 +407,111 @@ class BootTest(unittest.TestCase):
         self.assertIn("vc4-kms-v3d is left out", output)
         self.assertIn("absent has no effect", output)
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
+
+    def test_wifi_board(self):
+        with open(os.path.join(boot.BOARD, "board.dtb"), "rb") as file:
+            board = Devicetree(file.read())
+        host = board.node("/mmcnr@3f300000")
+        self.assertEqual(host.cells("reg"), [0, 0x3F300000, 0, 0x100])
+        self.assertEqual(host.cells("interrupts"), [2, 30])
+        self.assertEqual(host.cells("dmas")[-1], 11)
+        self.assertEqual(board.node("/mmc@3f202000").cells("dmas")[-1], 13)
+        self.assertEqual(host.cells("clocks"), board.node("/emmc-clock").cells("phandle"))
+        self.assertNotIn("local-mac-address", host.child("card").properties)
+        self.assertEqual(board.node("/emmc-clock").cells("clock-frequency"), [200000000])
+        ethernet = board.node("/ethernet@3f500000")
+        self.assertEqual(ethernet.cells("reg"), [0, 0x3F500000, 0, 0x200])
+        self.assertEqual(ethernet.cells("interrupts"), [2, 31])
+
+    def test_wifi(self):
+        for args, enabled in (([], False), (["--wifi"], True)):
+            with mock.patch.object(sys, "argv", ["boot.py", *args]):
+                self.assertEqual(boot.parse().wifi, enabled)
+        self.make_card()
+        for wifi in (False, True):
+            soc = Devicetree(self.program(wifi=wifi)[1][0x100000]).node("/soc")
+            self.assertEqual(soc.child("mmc@7e300000").text("status"), "disabled")
+            self.assertEqual(soc.child("mmcnr@7e300000").text("status"), "" if wifi else "disabled")
+        self.make_card(**{"config.txt": b"dtoverlay=disable-wifi\n"})
+        with self.assertRaisesRegex(boot.BootError, "disable-wifi"):
+            self.program(wifi=True)
+
+    def test_wifi_cables(self):
+        self.make_card()
+        shutil.copyfile(self.image, os.path.join(self.directory, "card.img"))
+        for args, ethernet, wifi, network in (
+            ([], 21000, None, 21000),
+            (["--cable-port", "21001"], 21001, None, 21001),
+            (["--wifi"], None, 21000, 21000),
+            (["--wifi", "--wifi-port", "21002"], None, 21002, 21002),
+            (["--wifi", "--cable-port", "21001"], 21001, 21000, 21000),
+            (["--wifi", "--no-network"], None, None, None),
+            (["--wifi", "--no-network", "--wifi-port", "21002"], None, 21002, None),
+            (["--wifi", "--no-network", "--cable-port", "21001", "--wifi-port", "21002"], 21001, 21002, None),
+            (["--can", "--no-network"], None, None, None),
+        ):
+            with self.subTest(args=args), mock.patch.object(sys, "argv", ["boot.py", *args]), \
+                    mock.patch("boot.free_port", return_value=21000), mock.patch("subprocess.Popen") as process, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                options = boot.parse()
+                options.dir = self.directory
+                machine = boot.Machine(options)
+                self.assertEqual(machine.ports(), (ethernet, wifi))
+                with mock.patch.object(machine, "run_once", return_value=boot.STATUS_OFF):
+                    process.return_value.wait.side_effect = [subprocess.TimeoutExpired("network", 0.5), 0]
+                    self.assertEqual(machine.run(), 0)
+                with open(machine.path("device.txt")) as file:
+                    ports = [line.strip() for line in file if "_TCP_PORT" in line]
+                expected = []
+                if ethernet:
+                    expected.append(f"DEVICE_CONFIG_W5500_TCP_PORT {ethernet}")
+                if wifi:
+                    expected.append(f"DEVICE_CONFIG_WIFI_TCP_PORT {wifi}")
+                self.assertEqual(ports, expected)
+                with open(machine.path("system.elf"), "rb") as file:
+                    program = file.read()
+                offset, size = struct.unpack_from("<Q16xQ", program, 64 + 56 + 8)
+                tree = Devicetree(program[offset:offset + size])
+                chip = tree.node("/soc/spi@7e204000/eth1@0")
+                self.assertEqual(chip.text("status") == "disabled", options.wifi and not ethernet)
+                if network:
+                    process.assert_called_once_with([sys.executable, options.network, f"127.0.0.1:{network}",
+                                                     "--forward", "2222:22"], stdin=subprocess.DEVNULL)
+                else:
+                    process.assert_not_called()
+
+    def test_wifi_port_errors(self):
+        for args in (["--wifi-port", "10"], ["--wifi", "--wifi-port", "0"], ["--wifi", "--wifi-port", "65536"]):
+            with mock.patch.object(sys, "argv", ["boot.py", *args]), contextlib.redirect_stderr(io.StringIO()):
+                self.assertRaises(SystemExit, boot.parse)
+        with mock.patch.object(sys, "argv", ["boot.py", "--wifi", "--wifi-port", "10", "--cable-port", "10"]):
+            self.assertRaises(boot.BootError, boot.Machine(boot.parse()).ports)
+
+    def test_wifi_address(self):
+        tree = Devicetree(base_blob())
+        tree.node("/soc/mmcnr@7e300000").make_child("wifi@1").set_cells("reg", 1)
+        self.make_card(**{"bcm2710-rpi-zero-2-w.dtb": tree.to_bytes()})
+
+        def addresses(seed, wifi=True):
+            board = Devicetree(boot.board_blob(False))
+            guest = Devicetree(self.program(seed=seed, board=board, wifi=wifi)[1][0x100000])
+            radio = board.node("/mmcnr@3f300000/card").properties.get("local-mac-address")
+            self.assertEqual(guest.node("/soc/mmcnr@7e300000/wifi@1").properties.get("local-mac-address"), radio)
+            return radio, guest.node("/soc/spi@7e204000/eth1@0").properties["local-mac-address"]
+
+        self.assertIsNone(addresses(7, wifi=False)[0])
+        wifi, ethernet = addresses(7)
+        self.assertEqual(wifi, boot.seed_address(7, "wifi"))
+        self.assertNotEqual(wifi, ethernet)
+        self.assertNotEqual(wifi, addresses(8)[0])
+        unseeded = addresses(None)[0]
+        self.assertEqual(unseeded, addresses(None)[0])
+        self.assertEqual(unseeded[0], 2)
+        other = os.path.join(self.directory, "other.img")
+        os.rename(self.image, other)
+        self.image = other
+        self.assertNotEqual(unseeded, addresses(None)[0])
+        self.assertEqual(addresses(7)[0], wifi)
 
     def test_bluetooth(self):
         tree = Devicetree(base_blob())
@@ -442,8 +549,10 @@ class BootTest(unittest.TestCase):
         self.assertEqual(board.node("/serial@3f201000/bluetooth").cells("shutdown-gpios"), [3, 42, 0])
         self.assertEqual(board.node("/mailbox@3f00b880").cells("athrill,clock-rates")[13:16], [250000000] * 3)
         with card.BootPartition(self.image) as partition:
-            boot.make_program(partition, seed=7, bluetooth=True, board=board)
+            boot.make_program(partition, seed=7, bluetooth=True, board=board, wifi=True)
         self.assertEqual(board.node("/serial@3f201000/bluetooth").properties["local-bd-address"], boot.seed_address(7, "bluetooth"))
+        self.assertEqual(board.node("/mmcnr@3f300000/card").properties["local-mac-address"], boot.seed_address(7, "wifi"))
+        self.assertNotEqual(boot.seed_address(7, "wifi"), boot.seed_address(7, "bluetooth"))
         explicit = bytes.fromhex("021122334455")
         tree.node("serial1/bluetooth").properties["local-bd-address"] = explicit
         self.make_card(**{"bcm2710-rpi-zero-2-w.dtb": tree.to_bytes()})
@@ -460,7 +569,7 @@ class BootTest(unittest.TestCase):
 
         def seeds(seed, name, starts=1):
             options = types.SimpleNamespace(dir=os.path.join(self.directory, name), image=self.image, fresh=True, user=None, size=0,
-                                            screen=None, can=False, seed=seed, bluetooth=False)
+                                            screen=None, can=False, seed=seed, bluetooth=False, wifi=False)
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):
                 machine.prepare()
@@ -534,7 +643,8 @@ class BootTest(unittest.TestCase):
                        "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
         os.chmod(athrill, 0o700)
         options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
-                                        can=False, cable_port=1, no_network=True, athrill=athrill, screen=None, seed=None, bluetooth=False)
+                                        can=False, cable_port=1, no_network=True, athrill=athrill, screen=None, seed=None, bluetooth=False,
+                                        wifi=False)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
             self.assertEqual(boot.Machine(options).run(), 0)
@@ -559,7 +669,7 @@ class BootTest(unittest.TestCase):
             self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
             directory = os.path.join(self.directory, "pi")
             options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, can=False,
-                                            seed=None, bluetooth=False,
+                                            seed=None, bluetooth=False, wifi=False,
                                             athrill=os.environ["ATHRILL3"])
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):

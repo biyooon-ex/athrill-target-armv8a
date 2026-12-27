@@ -40,15 +40,15 @@
 	status = "disabled";
 };
 
-/* Athrill's network card is a virtio one, in the place of the controller with the Wi-Fi chip. */
+/* Athrill's network card is a virtio one, on a spare interrupt. */
 &sdhci {
 	status = "disabled";
 };
 
 / {
-	ethernet@3f300000 {
+	ethernet@3f500000 {
 		compatible = "virtio,mmio";
-		reg = <0x3f300000 0x200>;
-		interrupts = <2 30>;
+		reg = <0x3f500000 0x200>;
+		interrupts = <2 31>;
 	};
 };

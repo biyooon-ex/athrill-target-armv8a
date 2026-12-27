@@ -9,7 +9,7 @@
 < CPU features: detected: 32-bit EL0 Support
 < Memory: 437752K/458752K available (3776K kernel code, 674K rwdata, 972K rodata, 896K init, 304K bss, 18404K reserved, 0K cma-reserved)
 > Memory: 438252K/458752K available (3776K kernel code, 674K rwdata, 972K rodata, 896K init, 304K bss, 18404K reserved, 0K cma-reserved)
-< virtio-mmio 3f300000.ethernet: Wrong magic value 0x00000000!
+< virtio-mmio 3f500000.ethernet: Wrong magic value 0x00000000!
 < BogoMIPS	: 125.00
 < Features	: fp asimd aes pmull sha1 sha2 crc32 cpuid
 > BogoMIPS	: 38.40

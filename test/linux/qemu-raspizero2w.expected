@@ -76,7 +76,7 @@ Unpacking initramfs...
 Freeing initrd memory: 2120K
 workingset: timestamp_bits=62 max_order=17 bucket_order=0
 pinctrl-bcm2835 3f200000.gpio: GPIO_OUT persistence: yes
-virtio-mmio 3f300000.ethernet: Wrong magic value 0x00000000!
+virtio-mmio 3f500000.ethernet: Wrong magic value 0x00000000!
 i2c_dev: i2c /dev entries driver
 i2c-bcm2835 3f805000.i2c: Could not read clock-frequency property
 3f201000.serial: ttyAMA0 at MMIO 0x3f201000 (irq = 99, base_baud = 0) is a PL011 rev2
