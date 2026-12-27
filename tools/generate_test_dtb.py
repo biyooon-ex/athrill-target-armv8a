@@ -391,6 +391,28 @@ def bcm2837_sd_card():
     }
 
 
+def bluetooth_board():
+    board = raspizero2w_board()
+    board["aux@3f215000"] = {
+        "compatible": ("brcm,bcm2835-aux",),
+        "reg": [0, 0x3F215000, 0, 0x80],
+        "interrupts": [1, 29],
+        "clock-frequency": [250000000],
+    }
+    rates = BCM2837_FIRMWARE_CLOCKS.copy()
+    rates[13:16] = [250000000] * 3
+    board["mailbox@3f00b880"]["athrill,clock-rates"] = rates
+    clocks = BCM2837_CPRMAN_VALUES.copy()
+    clocks[clocks.index(0x1440) + 1] = 8		# PLLD_CORE: 2000 MHz / 8
+    board["cprman@3f101000"]["athrill,reset-values"] = clocks
+    board["serial@3f201000"]["athrill,private-uart"] = []
+    board["serial@3f201000"]["bluetooth"] = {
+        "compatible": ("brcm,bcm43438-bt",),
+        "shutdown-gpios": [GPIO, 42, 0],
+    }
+    return board
+
+
 # id, rate, lowest and highest rate: the values without settings in config.txt
 BCM2837_FIRMWARE_CLOCKS = [
     1, 200000000, 200000000, 200000000,		# EMMC

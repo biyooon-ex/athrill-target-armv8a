@@ -10,6 +10,7 @@
  * start.bin is made from it by
  *   aarch64-linux-gnu-gcc -c -o start.o start.S
  *   aarch64-linux-gnu-objcopy -O binary -j .text start.o start.bin
+ * For start-bt.bin compile with -DBLUETOOTH.
  */
 	.equ	UART, 0x3f201000
 	.equ	DEVICETREE, 0x100000
@@ -37,11 +38,24 @@ el2:
 	mrs	x5, mpidr_el1
 	and	x5, x5, #3
 	cbnz	x5, others
+#ifdef BLUETOOTH
+	ldr	x6, =0x3f215000
+	mov	w7, #1
+	str	w7, [x6, #4]
+	str	wzr, [x6, #0x60]
+	mov	w7, #3
+	str	w7, [x6, #0x4c]
+	mov	w7, #270			/* 250 MHz / (8 * 271) */
+	str	w7, [x6, #0x68]
+	mov	w7, #3
+	str	w7, [x6, #0x60]
+#else
 	ldr	x6, =UART
 	mov	w7, #0x70			/* 8 bits, FIFO */
 	str	w7, [x6, #0x2c]
 	mov	w7, #0x301			/* the UART, its transmitter and receiver */
 	str	w7, [x6, #0x30]
+#endif
 	ldr	x0, =DEVICETREE
 	ldr	x4, =KERNEL
 	br	x4
