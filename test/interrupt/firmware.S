@@ -1,6 +1,6 @@
 /*
  * What the Raspberry Pi 4's firmware does at EL3 where there is an EL3 (QEMU
- * with secure=on). Then, as without EL3, _start at EL2.
+ * with secure=on; NO_GIC: a board without a GIC). Then, as without EL3, _start at EL2.
  */
 	.equ	GICD, 0x08000000
 	.equ	GICC, 0x08010000
@@ -11,6 +11,7 @@ _firmware:
 	mrs	x0, CurrentEL
 	cmp	x0, #(3 << 2)
 	b.ne	_start
+#ifndef NO_GIC
 	ldr	x1, =GICD			/* every interrupt is in Group 1: Non-secure */
 	str	wzr, [x1]
 	mov	w2, #-1
@@ -23,6 +24,7 @@ _firmware:
 	ldr	x1, =GICC
 	mov	w2, #0xff
 	str	w2, [x1, #4]
+#endif
 	mov	x0, #0x531			/* RW, HCE, NS */
 	msr	scr_el3, x0
 	msr	cptr_el3, xzr

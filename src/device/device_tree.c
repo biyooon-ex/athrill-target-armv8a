@@ -1,5 +1,7 @@
 #include "device_tree.h"
 #include "device_host.h"
+#include "armv8a_system.h"
+#include "bcm2837_interrupts.h"
 #include "gic.h"
 #include "athrill_device_if.h"
 #include "console_input_buffer.h"
@@ -14,6 +16,8 @@
 #define PPI 1U
 #define PPI_BASE 16U
 #define PPI_NUM 16U
+#define ARMV8A_REASON_OFF 1U		/* of a reset: the machine stays off (athrill-device's bcm2835_pm.c) */
+#define ARMV8A_EXIT_RESTART 3
 
 static std_bool console_read(void *target, uint32 channel, uint64 since, uint8 *data)
 {
@@ -35,6 +39,20 @@ void target_console_input_arrived(void)
 	(void)athrill_device_console_arrived(virtual_cpu.target_state.device.runtime, 0U);
 }
 
+/*
+ * A restart needs what only the start of a program does: the image in the memory. So the machine ends, and the exit
+ * status says whether it wants to be started again. One of several machines only tells it: the others go on.
+ */
+static void request_system_reset(void *target, uint32 reason)
+{
+	(void)target;
+	printf("\nEXIT: the machine %s\n", (reason == ARMV8A_REASON_OFF) ? "is switched off" : "restarts");
+	(void)fflush(stdout);
+	if (armv8a_is_process()) {
+		exit((reason == ARMV8A_REASON_OFF) ? 0 : ARMV8A_EXIT_RESTART);
+	}
+}
+
 static const AthrillDeviceTargetOps target_ops = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -52,6 +70,7 @@ static const AthrillDeviceTargetOps target_ops = {
 	.host_value = armv8a_host_value,
 	.console_write = armv8a_host_console_write,
 	.end_batch = armv8a_host_end_batch,
+	.request_system_reset = request_system_reset,
 	.console_read = console_read,
 };
 
@@ -83,18 +102,27 @@ static uint32 cell(Armv8aDeviceState *device, const char *const *compatibles, co
 			return value;
 		}
 	}
-	fail(device, "needs an arm,gic-400 node with reg (2 address and 2 size cells) and an arm,armv8-timer node with interrupts");
+	fail(device, "needs an arm,gic-400 node with reg (2 address and 2 size cells) and an arm,armv8-timer node with interrupts, "
+		"or the nodes brcm,bcm2836-l1-intc and brcm,bcm2836-armctrl-ic with reg");
 	return 0U;
 }
 
-/* An address of reg: with 2 address and 2 size cells, and not translated by a bus's ranges */
-static uint64 gic_address(Armv8aDeviceState *device, uint32 index)
+static std_bool board_has(Armv8aDeviceState *device, const char *compatible, const char *property)
 {
-	static const char *const gics[] = { "arm,gic-400", "arm,cortex-a15-gic", NULL };
-	uint64 address = ((uint64)cell(device, gics, "reg", 4U * index) << 32U) | cell(device, gics, "reg", (4U * index) + 1U);
+	uint32 value;
 
-	if ((cell(device, gics, "reg", (4U * index) + 2U) != 0U) || (cell(device, gics, "reg", (4U * index) + 3U) < 0x1000U)) {
-		fail(device, "the GIC's reg needs 2 address and 2 size cells");
+	return athrill_device_target_node_u32(device->runtime, compatible, property, 0U, &value) == 0;
+}
+
+/* An address of reg: with 2 address and 2 size cells, and not translated by a bus's ranges */
+static uint64 controller_address(Armv8aDeviceState *device, const char *const *compatibles, uint32 index, uint32 size)
+{
+	uint64 address = ((uint64)cell(device, compatibles, "reg", 4U * index) << 32U)
+		| cell(device, compatibles, "reg", (4U * index) + 1U);
+
+	if ((cell(device, compatibles, "reg", (4U * index) + 2U) != 0U)
+		|| (cell(device, compatibles, "reg", (4U * index) + 3U) < size)) {
+		fail(device, "the interrupt controller's reg needs 2 address and 2 size cells");
 	}
 	return address;
 }
@@ -114,15 +142,50 @@ static uint32 timer_interrupt(Armv8aDeviceState *device, uint32 index)
 
 static void attach_gic(Armv8aDeviceState *device)
 {
+	static const char *const gics[] = { "arm,gic-400", "arm,cortex-a15-gic", NULL };
 	Armv8aGicConfig config;
 
-	config.distributor = gic_address(device, 0U);
-	config.cpu_interface = gic_address(device, 1U);
+	config.distributor = controller_address(device, gics, 0U, 0x1000U);
+	config.cpu_interface = controller_address(device, gics, 1U, 0x1000U);
 	config.timers[0] = timer_interrupt(device, 1U);
 	config.timers[1] = timer_interrupt(device, 2U);
 	config.timers[2] = timer_interrupt(device, 3U);
 	if (!device->failed && (armv8a_gic_attach(&config) != STD_E_OK)) {
 		fail(device, "no room for the GIC");
+	}
+}
+
+/* The timers' interrupts are wired to it: the Devicetree has nothing to choose. */
+static void attach_bcm2837(Armv8aDeviceState *device)
+{
+	static const char *const locals[] = { "brcm,bcm2836-l1-intc", NULL };
+	static const char *const devices[] = { "brcm,bcm2836-armctrl-ic", NULL };
+	uint64 local = controller_address(device, locals, 0U, 0x100U);
+	uint64 armctrl = controller_address(device, devices, 0U, 0x200U);
+
+	if (!device->failed && (armv8a_bcm2837_attach(local, armctrl) != STD_E_OK)) {
+		fail(device, "no room for the interrupt controllers");
+	}
+}
+
+/* The cores were reset as the Raspberry Pi 4's: what this board has instead */
+static void identify_cores(Armv8aDeviceState *device)
+{
+	static const char *const timers[] = { "arm,armv8-timer", "arm,armv7-timer" };
+	CpuType *cpu = &virtual_cpu;
+	uint32 frequency = 0U;
+	uint32 i;
+
+	for (i = 0U; (i < 2U) && (frequency == 0U); i++) {
+		(void)athrill_device_target_node_u32(device->runtime, timers[i], "clock-frequency", 0U, &frequency);
+	}
+	for (i = 0U; i < cpu->core_id_num; i++) {
+		if (board_has(device, "arm,cortex-a53", "reg")) {
+			armv8a_system_be_cortex_a53(&cpu->cores[i].core);
+		}
+		if (frequency != 0U) {
+			armv8a_system_set_counter_frequency(&cpu->cores[i].core, frequency);
+		}
 	}
 }
 
@@ -195,9 +258,10 @@ static uint32 find_plugins(Armv8aDeviceState *device, AthrillDevicePluginPath *p
 
 void armv8a_device_tree_build(Armv8aDeviceState *device)
 {
-	/* The cores, the GIC and the timer are this target's. */
+	/* The cores, the interrupt controllers and the timer are this target's. */
 	static const char *const target_compatibles[] = {
-		"arm,cortex-a72", "arm,gic-400", "arm,cortex-a15-gic", "arm,armv8-timer"
+		"arm,cortex-a72", "arm,gic-400", "arm,cortex-a15-gic", "arm,armv8-timer",
+		"arm,cortex-a53", "brcm,bcm2836-l1-intc", "brcm,bcm2836-armctrl-ic", "arm,armv7-timer"
 	};
 	AthrillDevicePluginPath plugins[ARMV8A_PLUGINS_MAX];
 	AthrillDeviceHostValue tick_skip = { ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, NULL };
@@ -231,7 +295,12 @@ void armv8a_device_tree_build(Armv8aDeviceState *device)
 		fail(device, "the board could not be built");
 		return;
 	}
-	attach_gic(device);
+	identify_cores(device);
+	if (board_has(device, "brcm,bcm2836-l1-intc", "reg")) {
+		attach_bcm2837(device);
+	} else {
+		attach_gic(device);
+	}
 	if (!device->exit_registered && armv8a_is_process()) {
 		device->exit_registered = (atexit(destroy_at_exit) == 0);
 	}

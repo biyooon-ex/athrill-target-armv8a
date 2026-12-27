@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""tools/raspberry_pi_os without a card: images, Devicetrees and settings that are made here.
+
+Expected values come from the formats' documents. What the tool does with the overlays of the
+real Raspberry Pi OS was compared with its own dtmerge (docs/testing.md).
+
+SPDX-License-Identifier: MIT
+"""
+import contextlib
+import io
+import lzma
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "raspberry_pi_os"))
+
+import boot					# noqa: E402
+import card					# noqa: E402
+import first_user				# noqa: E402
+from devicetree import Devicetree, DevicetreeError, Node	# noqa: E402
+from settings import Settings			# noqa: E402
+
+START = 64					# the partition's first sector
+
+
+def long_entries(name, short, attributes, cluster, size):
+    checksum = 0
+    for byte in short:
+        checksum = ((checksum >> 1) | (checksum << 7)) & 0xFF
+        checksum = (checksum + byte) & 0xFF
+    units = [ord(c) for c in name] + [0]
+    units += [0xFFFF] * (-len(units) % 13)
+    pieces = [units[i:i + 13] for i in range(0, len(units), 13)]
+    entries = b""
+    for i, piece in reversed(list(enumerate(pieces, 1))):
+        data = struct.pack("<13H", *piece)
+        entries += bytes((i | (0x40 if i == len(pieces) else 0),)) + data[:10] + bytes((15, 0, checksum)) + data[10:22] \
+            + b"\0\0" + data[22:]
+    return entries + short + struct.pack("<B8xHHHHI", attributes, cluster >> 16, 0, 0, cluster & 0xFFFF, size)
+
+
+def make_image(path, wide, files, overlays=()):
+    """A card with FAT32 (1 sector a cluster) or FAT16 (2); the clusters of a file are every second one."""
+    per_cluster, clusters, reserved = (1, 66000, 32) if wide else (2, 5000, 4)
+    fat_size = -(-(clusters + 2) * (4 if wide else 2) // 512)
+    root_entries = 0 if wide else 64
+    data = reserved + 2 * fat_size + root_entries * 32 // 512
+    size = data + clusters * per_cluster
+    fat, disk, following = [0] * (clusters + 2), {}, 3
+    end = 0x0FFFFFFF if wide else 0xFFFF
+
+    def store(content):
+        nonlocal following
+        places = []
+        for at in range(0, len(content), per_cluster * 512):
+            places.append(following)
+            disk[following] = content[at:at + per_cluster * 512]
+            following += 2
+        for one, other in zip(places, places[1:] + [end]):
+            fat[one] = other
+        return places[0] if places else 0
+
+    directory = b"".join(long_entries(name, f"F{i:07}BIN".encode(), 0x20, store(content), len(content))
+                         for i, (name, content) in enumerate(overlays))
+    root = b"BOOT       " + bytes((8,)) + bytes(20)
+    root += b"\xe5" + bytes(31)
+    root += b"OVERLAYS   " + struct.pack("<B8xHHHHI", 0x10, 0, 0, 0, store(directory.ljust(512, b"\0")), 0)
+    for i, (name, content) in enumerate(files):
+        root += long_entries(name, f"G{i:07}BIN".encode(), 0x20, store(content), len(content))
+    head = struct.pack("<3s8sHBHBHHBHHHII", b"\xeb\0\x90", b"TEST", 512, per_cluster, reserved, 2, root_entries, 0, 0xF8,
+                       0 if wide else fat_size, 63, 255, START, size)
+    if wide:
+        root_cluster = store(root.ljust((len(root) // 512 + 2) * 512, b"\0"))
+        head += struct.pack("<IHHI", fat_size, 0, 0, root_cluster)
+    image = bytearray((START + size) * 512)
+    image[446:462] = struct.pack("<B3sB3sII", 0, b"", 0x0C if wide else 0x0E, b"", START, size)
+    image[510:512] = b"\x55\xaa"
+    partition = memoryview(image)[START * 512:]
+    partition[:len(head)] = head
+    partition[510:512] = b"\x55\xaa"
+    table = struct.pack(f"<{len(fat)}{'I' if wide else 'H'}", *fat)
+    for i in range(2):
+        partition[(reserved + i * fat_size) * 512:][:len(table)] = table
+    if not wide:
+        partition[(reserved + 2 * fat_size) * 512:][:len(root)] = root
+    for cluster, content in disk.items():
+        partition[(data + (cluster - 2) * per_cluster) * 512:][:len(content)] = content
+    partition.release()
+    with open(path, "wb") as file:
+        file.write(image)
+
+
+def cells(*values):
+    return struct.pack(f">{len(values)}I", *values)
+
+
+def tree(name, properties=None, *children):
+    node = Node(name)
+    node.properties = dict(properties or {})
+    node.children = list(children)
+    return node
+
+
+def blob(root):
+    made = Devicetree.__new__(Devicetree)
+    made.root, made.reserved, made.boot_cpu = root, [(0, 0x1000)], 0
+    return made.to_bytes()
+
+
+def base_blob():
+    return blob(tree("", {"#address-cells": cells(1), "#size-cells": cells(1)},
+        tree("aliases", {"serial0": b"/soc/serial@7e201000\0"}),
+        tree("chosen", {"bootargs": b"from=dtb\0"}),
+        tree("memory@0", {"reg": cells(0, 0)}),
+        tree("soc", {"ranges": cells(0x7E000000, 0x3F000000, 0x1000000)},
+            tree("serial@7e201000", {"reg": cells(0x7E201000, 0x200), "status": b"okay\0"}),
+            tree("spi@7e204000", {"reg": cells(0x7E204000, 0x200), "status": b"disabled\0", "phandle": cells(5)}),
+            tree("mmcnr@7e300000", {"reg": cells(0x7E300000, 0x100)}),
+            tree("usb@7e980000", {"reg": cells(0x7E980000, 0x10000), "phandle": cells(6)}),
+            tree("fb", {"status": b"okay\0"}),
+            tree("gpio@7e200000", {"reg": cells(0x7E200000, 0xB4), "phandle": cells(7)})),
+        tree("user", {"for": cells(7)}),
+        tree("__symbols__", {"spi0": b"/soc/spi@7e204000\0", "gpio": b"/soc/gpio@7e200000\0", "uart": b"/soc/serial@7e201000\0",
+                             "usb": b"/soc/usb@7e980000\0"}),
+        tree("__overrides__", {"spi": cells(5) + b"status\0", "speed": cells(5) + b"spi-max-frequency:0\0"})))
+
+
+def w5500_blob():
+    """An Ethernet chip below spi0, and its pins below gpio"""
+    return blob(tree("", {},
+        tree("fragment@0", {"target": cells(0xFFFFFFFF)},
+            tree("__overlay__", {"status": b"okay\0"},
+                tree("eth1@0", {"compatible": b"wiznet,w5500\0", "reg": cells(0), "pinctrl-0": cells(1), "phandle": cells(2),
+                                "interrupt-parent": cells(0xFFFFFFFF), "interrupts": cells(25, 8)}))),
+        tree("fragment@1", {"target": cells(0xFFFFFFFF)},
+            tree("__overlay__", {"phandle": cells(3)},
+                tree("eth1_pins", {"brcm,pins": cells(25), "phandle": cells(1)}))),
+        tree("fragment@2", {"target": cells(2)}, tree("__dormant__", {"extra": b""})),
+        tree("__symbols__", {"eth1": b"/fragment@0/__overlay__/eth1@0\0"}),
+        tree("__fixups__", {"spi0": b"/fragment@0:target:0\0",
+                            "gpio": b"/fragment@1:target:0\0/fragment@0/__overlay__/eth1@0:interrupt-parent:0\0"}),
+        tree("__local_fixups__", {},
+            tree("fragment@0", {}, tree("__overlay__", {}, tree("eth1@0", {"pinctrl-0": cells(0)}))),
+            tree("fragment@2", {"target": cells(0)}),
+            tree("__overrides__", {"int_pin": cells(0, 17), "cs": cells(0), "name": cells(0), "other": cells(0, 13)})),
+        tree("__overrides__", {
+            "int_pin": cells(2) + b"interrupts:0\0" + cells(1) + b"brcm,pins:0\0",
+            "cs": cells(2) + b"reg:0\0",
+            "extra": cells(0) + b"+2\0",
+            "off": cells(0) + b"-1\0",
+            "name": cells(2) + b"label\0",
+            "other": cells(2) + b"other:0=\0" + cells(1)})))
+
+
+def dwc2_blob():
+    return blob(tree("", {},
+        tree("fragment@0", {"target": cells(0xFFFFFFFF)},
+            tree("__overlay__", {"dr_mode": b"otg\0", "phandle": cells(1)})),
+        tree("__fixups__", {"usb": b"/fragment@0:target:0\0"}),
+        tree("__local_fixups__", {}, tree("__overrides__", {"dr_mode": cells(0)})),
+        tree("__overrides__", {"dr_mode": cells(1) + b"dr_mode\0"})))
+
+
+class DevicetreeTest(unittest.TestCase):
+    def merged(self, *parameters):
+        base = Devicetree(base_blob())
+        base.apply(Devicetree(w5500_blob()), parameters)
+        return Devicetree(base.to_bytes())
+
+    def test_blob(self):
+        first = Devicetree(base_blob())
+        self.assertEqual(first.reserved, [(0, 0x1000)])
+        self.assertEqual(first.to_bytes(), base_blob())
+        self.assertEqual(first.node("serial0").cells("reg"), [0x7E201000, 0x200])
+        for damaged in (b"", b"no Devicetree at all", base_blob()[:200]):
+            self.assertRaises(DevicetreeError, Devicetree, damaged)
+
+    def test_overlay(self):
+        result = self.merged()
+        chip = result.node("/soc/spi@7e204000/eth1@0")
+        self.assertEqual(result.node("/soc/spi@7e204000").text("status"), "okay")
+        self.assertEqual(chip.cells("interrupt-parent"), [7])		# gpio keeps its phandle
+        self.assertEqual(result.node("/user").cells("for"), [result.node("/soc/gpio@7e200000").phandle])
+        self.assertEqual(chip.cells("pinctrl-0"), [result.node("/soc/gpio@7e200000/eth1_pins").phandle])
+        self.assertNotIn("extra", chip.properties)
+        self.assertEqual(result.symbol("eth1"), "/soc/spi@7e204000/eth1@0")
+
+    def test_parameters(self):
+        result = self.merged(("int_pin", "24"), ("cs", "1"), ("extra", "true"), ("name", "a"), ("other", "on"))
+        chip = result.node("/soc/spi@7e204000/eth1@1")			# the address in the name follows
+        pins = result.node("/soc/gpio@7e200000/eth1_pins")
+        self.assertEqual((chip.cells("reg"), chip.cells("interrupts"), pins.cells("brcm,pins")), ([1], [24, 8], [24]))
+        self.assertIn("extra", chip.properties)
+        self.assertEqual((chip.text("label"), chip.cells("other")), ("a", [pins.phandle]))
+        self.assertIsNone(self.merged(("off", "on")).node("/soc/gpio@7e200000/eth1_pins"))
+        self.assertRaises(DevicetreeError, self.merged, ("int_pin", "x"))
+        self.assertRaises(DevicetreeError, self.merged, ("unknown", "1"))
+
+    def test_rules(self):
+        from devicetree import set_by_rule
+        node = tree("x@1", {"a": cells(1, 2), "reg": cells(1), "on": b""})
+        for rule, value in (("a:4", "0x10"), ("p:0", "up"), ("b;2", "258"), ("c.1", "7"), ("d#0", "-1"), ("on?", "off"), ("new?", "yes"),
+                            ("not!", "off"), ("e[", "0a0b"), ("f:0=9", "on"), ("g:0{low=1,'high'=2,3}", "high"),
+                            ("h:0{low=1,3}", "other"), ("status", "on"), ("vendor,x.y:0", "4"), ("reg:0", "26")):
+            set_by_rule(node, rule, value)
+        self.assertEqual(node.name, "x@1a")
+        expected = {"a": cells(1, 16), "reg": cells(26), "p": cells(2), "b": b"\0\0\1\2", "c": b"\0\7", "d": b"\xff" * 8, "new": b"",
+                    "not": b"", "e": b"\x0a\x0b", "f": cells(9), "g": cells(2), "h": cells(3), "status": b"okay\0",
+                    "vendor,x.y": cells(4)}
+        self.assertEqual(node.properties, expected)
+
+    def test_missing_label(self):
+        base = Devicetree(base_blob())
+        del base.root.child("__symbols__").properties["spi0"]
+        with self.assertRaisesRegex(DevicetreeError, "spi0"):
+            base.apply(Devicetree(w5500_blob()))
+
+
+class CardTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = os.path.join(directory.name, "card.img")
+        self.long = bytes(range(256)) * 11 + b"end"
+
+    def test_reading(self):
+        for wide in (True, False):
+            make_image(self.path, wide, [("config.txt", b"a=1\n"), ("Initramfs-with-a-long-name.gz", self.long), ("ssh", b"")],
+                       [("disable-bt.dtbo", self.long)])
+            with card.BootPartition(self.path) as partition:
+                self.assertEqual(partition.wide, wide)
+                self.assertEqual(partition.read("CONFIG.TXT"), b"a=1\n")
+                self.assertEqual(partition.read("initramfs-with-a-long-name.gz"), self.long)
+                self.assertEqual(partition.read("overlays/disable-bt.dtbo"), self.long)
+                self.assertEqual(partition.read("ssh"), b"")
+                self.assertFalse(partition.exists("overlays") or partition.exists("none/x") or partition.exists("boot"))
+                self.assertRaises(card.CardError, partition.read, "nothing")
+
+    def test_adding(self):
+        for wide in (True, False):
+            make_image(self.path, wide, [("config.txt", b"a=1\n")])
+            with card.BootPartition(self.path, writable=True) as partition:
+                partition.add_file("userconf.txt", self.long)
+                partition.add_file("ssh", b"")
+                self.assertRaises(card.CardError, partition.add_file, "SSH", b"")
+            with card.BootPartition(self.path) as partition:
+                self.assertEqual(partition.read("userconf.txt"), self.long)
+                self.assertEqual((partition.read("ssh"), partition.read("config.txt")), (b"", b"a=1\n"))
+                both = partition._read(partition.fat_at, 2 * partition.fat_size)
+                self.assertEqual(both[:partition.fat_size], both[partition.fat_size:])
+
+    def test_wrong_images(self):
+        for content in (b"", bytes(1 << 20), bytes(510) + b"\x55\xaa" + bytes(4096)):
+            with open(self.path, "wb") as file:
+                file.write(content)
+            self.assertRaises(card.CardError, card.BootPartition, self.path)
+
+    def test_copy(self):
+        content = bytes(card.CHUNK) + b"x" * 100 + bytes(2 * card.CHUNK)
+        for name in ("a.img", "a.img.xz"):
+            source, target = (os.path.join(os.path.dirname(self.path), n) for n in (name, "copy"))
+            with (lzma.open if name.endswith("xz") else open)(source, "wb") as file:
+                file.write(content)
+            card.copy_image(source, target, len(content) + 512)
+            with open(target, "rb") as file:
+                self.assertEqual(file.read(), content + bytes(512))
+            with open(target, "r+b") as file:			# the copy is another file
+                file.write(b"changed")
+            with (lzma.open if name.endswith("xz") else open)(source, "rb") as file:
+                self.assertEqual(file.read(), content)
+
+
+class Files:
+    """A partition with these files"""
+
+    def __init__(self, **files):
+        self.files = {name.replace("_", "."): content for name, content in files.items()}
+
+    def exists(self, name):
+        return name in self.files
+
+    def read_text(self, name):
+        return self.files[name]
+
+
+class SettingsTest(unittest.TestCase):
+    def test_config(self):
+        settings = Settings(Files(config_txt="""
+            # a comment
+            dtparam=audio=on,i2c_arm
+            dtoverlay=gpio-fan,gpiopin=14,label="a,b"   # and one here
+            dtparam=temp=60000
+            dtoverlay=
+            dtparam=spi=on
+            [pi4]
+            kernel=other.img
+            [PI02]
+            os_prefix=new/
+            [cm4]
+            dtoverlay=dwc2
+            [all]
+            include more.txt
+            auto_initramfs=1
+            """, more_txt="[none]\ndtoverlay=x\n[all]\ndtoverlay=y\n", **{"new/initramfs8": ""}))
+        self.assertEqual((settings.kernel, settings.devicetree), ("new/kernel8.img", "new/bcm2710-rpi-zero-2-w.dtb"))
+        self.assertEqual(settings.overlay_file("y"), "new/overlays/y.dtbo")
+        self.assertEqual(settings.initramfs_file, "new/initramfs8")
+        self.assertEqual([o.name for o in settings.overlays], ["gpio-fan", "y"])
+        fan = settings.overlays[0]
+        self.assertEqual(fan.parameters, [("gpiopin", "14"), ("label", "a,b")])
+        self.assertEqual(settings.parameters, [(None, "audio", "on"), (None, "i2c_arm", "true"), (fan, "temp", "60000"),
+                                               (None, "spi", "on")])
+
+    def test_command_line(self):
+        for text, expected in (("console=serial0,115200 root=x\nnot this", "console=ttyAMA0,115200 root=x"),
+                               ("console=tty1 quiet", "console=ttyAMA0,115200 console=tty1 quiet")):
+            self.assertEqual(Settings(Files(cmdline_txt=text)).command_line, expected)
+
+
+class PasswordTest(unittest.TestCase):
+    def test_hash(self):
+        # the first is one of the specification's; all are what the C library's crypt() gives
+        for word, salt, expected in (
+                ("Hello world!", "saltstring",
+                 "svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1"),
+                ("x" * 100, "0123456789abcdef",
+                 "hdKQR3U1ofzUBt70lpJrj9gRNuOHUPP5vMHbJtWeAVw9d3x7kUXPRZHmXi8rquaE8P8IDbMUrlAn6yB.w0e9w1")):
+            self.assertEqual(first_user.sha512_crypt(word, salt), f"$6${salt}${expected}")
+
+    def test_names(self):
+        self.assertTrue(first_user.is_name("pi") and first_user.is_name("a-1"))
+        self.assertFalse(any(first_user.is_name(name) for name in ("", "root", "Pi", "1a", "a b", "a:b", "x" * 40)))
+
+
+def kernel(size=0x1000):
+    return struct.pack("<IIQQQ", 0, 0, 0, size, 0).ljust(56, b"\0") + b"ARM\x64" + bytes(64)
+
+
+class BootTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = directory.name
+        self.image = os.path.join(self.directory, "my.img")
+
+    def make_card(self, **changes):
+        files = {"config.txt": b"dtoverlay=vc4-kms-v3d\ndtparam=speed=5\ndtoverlay=absent\ninitramfs i followkernel\n",
+                 "cmdline.txt": b"console=serial0,115200 root=x\n", "kernel8.img": kernel(), "i": b"initramfs",
+                 "bcm2710-rpi-zero-2-w.dtb": base_blob()}
+        files.update(changes)
+        make_image(self.image, True, [(name, data) for name, data in files.items() if data is not None],
+                   [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob())])
+
+    def program(self, screen=False):
+        with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
+            data = boot.make_program(partition, screen)
+        entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
+        segments = {}
+        for i in range(count):
+            at, address, size = struct.unpack("<8xQ8xQQ", data[offset + 56 * i:][:40])
+            segments[address] = data[at:at + size]
+        return entry, segments, output.getvalue()
+
+    def test_program(self):
+        self.make_card()
+        entry, segments, output = self.program()
+        self.assertEqual((entry, sorted(segments)), (0, [0, 0x100000, 0x200000, 0x8000000]))
+        self.assertEqual((segments[0x200000], segments[0x8000000]), (kernel(), b"initramfs"))
+        self.assertEqual(segments[0][0xD8:0xF8], bytes(32))			# where the other cores wait
+        result = Devicetree(segments[0x100000])
+        chosen = result.node("/chosen")
+        self.assertEqual(chosen.text("bootargs"), "from=dtb console=ttyAMA0,115200 root=x")
+        self.assertEqual(chosen.cells("linux,initrd-start") + chosen.cells("linux,initrd-end"), [0x8000000, 0x8000009])
+        self.assertEqual(result.node("/memory@0").cells("reg"), [0, 448 << 20])
+        self.assertEqual(result.node("/system").cells("linux,revision"), [0x902120])
+        self.assertEqual(result.node("/soc/mmcnr@7e300000").text("status"), "disabled")	# Wi-Fi is not there
+        self.assertEqual(result.node("/soc/serial@7e201000").text("status"), "okay")
+        self.assertNotIn("status", result.node("/soc/gpio@7e200000").properties)
+        self.assertEqual(result.node("/soc/spi@7e204000").cells("spi-max-frequency"), [5])
+        self.assertEqual(len(result.node("/soc/spi@7e204000/eth1@0").properties["local-mac-address"]), 6)
+        self.assertIn("vc4-kms-v3d is left out", output)
+        self.assertIn("absent has no effect", output)
+        self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
+
+    def test_screen(self):
+        self.make_card()
+        for screen, usb, status in ((False, "", "disabled"), (True, "host", "okay")):
+            result = Devicetree(self.program(screen)[1][0x100000])
+            self.assertEqual(result.node("/soc/fb").text("status"), status)
+            self.assertEqual(result.node("/soc/usb@7e980000").text("dr_mode"), usb)
+
+    def test_other_systems(self):
+        for changes, message in (({"kernel8.img": None}, "64-bit"), ({"kernel8.img": b"MZ" + bytes(100)}, "64-bit"),
+                                 ({"config.txt": b"arm_64bit=0"}, "32-bit"), ({"bcm2710-rpi-zero-2-w.dtb": None}, "Zero 2 W"),
+                                 ({"kernel8.img": kernel(1 << 30)}, "too large")):
+            self.make_card(**changes)
+            with self.assertRaisesRegex(boot.BootError, message):
+                self.program()
+
+    @unittest.skipIf(sys.platform == "win32", "the program in the place of Athrill is a script")
+    def test_machine(self):
+        """Restarts, then is switched off; the image stays as it was, and the copy goes on."""
+        self.make_card()
+        with open(self.image, "rb") as file:
+            before = file.read()
+        athrill = os.path.join(self.directory, "athrill3")
+        with open(athrill, "w") as file:
+            file.write("#!/bin/sh\necho x >> runs\nprintf used | dd of=card.img bs=1 seek=100 conv=notrunc 2>&-\n"
+                       "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
+        os.chmod(athrill, 0o700)
+        options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
+                                        cable_port=1, no_network=True, athrill=athrill, screen=None)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
+            self.assertEqual(boot.Machine(options).run(), 0)
+            self.assertRaises(boot.BootError, boot.Machine(options).run)	# --user is for a new copy
+            options.user, options.image = None, None
+            self.assertEqual(boot.Machine(options).run(), 0)
+            with mock.patch.dict(os.environ, STATUS="1"):
+                self.assertEqual(boot.Machine(options).run(), 1)
+        self.assertEqual(output.getvalue().count("starts again"), 1)
+        with open(self.image, "rb") as file:
+            self.assertEqual(file.read(), before)
+        with card.BootPartition(os.path.join(options.dir, "card.img")) as partition:
+            self.assertEqual(partition._read(0, 0), b"")
+            self.assertTrue(partition.read("userconf.txt").startswith(b"me:$6$") and partition.exists("ssh"))
+        with open(os.path.join(options.dir, "card.img"), "rb") as file:
+            self.assertEqual(file.read(104)[100:], b"used")
+
+    @unittest.skipUnless(os.environ.get("ATHRILL3"), "ATHRILL3 names no athrill3")
+    def test_athrill(self):
+        """The first code, the Devicetree's address and both ends of a system, on Athrill itself"""
+        for stay_off, status in ((0x555, boot.STATUS_OFF), (0, boot.STATUS_RESTART)):
+            self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
+            directory = os.path.join(self.directory, "pi")
+            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None,
+                                            athrill=os.environ["ATHRILL3"])
+            machine = boot.Machine(options)
+            with contextlib.redirect_stdout(io.StringIO()):
+                machine.prepare()
+                machine.write_files(boot.free_port())
+            with open(os.path.join(directory, "device.txt")) as file:	# no translation: not every athrill3 has it
+                lines = [line for line in file if "JIT" not in line]
+            with open(os.path.join(directory, "device.txt"), "w") as file:
+                file.writelines(lines)
+            result = subprocess.run([options.athrill, "-c4", "-m", "memory.txt", "-d", "device.txt", "-t", "100000000000",
+                                     "system.elf"], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=50)
+            self.assertEqual(result.returncode, status, result.stdout.decode(errors="replace"))
+            self.assertIn(b"\xd0\x0d", result.stdout)
+
+    @staticmethod
+    def small_kernel(stay_off):
+        """Writes the first two bytes of the Devicetree at x0 to the UART and has the watchdog reset the board."""
+        code = (0xD2A7E406,			# mov	x6, #0x3f200000
+                0x914004C6,			# add	x6, x6, #0x1000
+                0xB9400001, 0xB90000C1,		# ldr	w1, [x0];  str	w1, [x6]
+                0x53087C21, 0xB90000C1,		# lsr	w1, w1, #8;  str	w1, [x6]
+                0xD2A7E207,			# mov	x7, #0x3f100000
+                0x52AB4001,			# mov	w1, #0x5a000000
+                0x11000022 | stay_off << 10, 0xB90020E2,	# add	w2, w1, #stay_off;  str	w2, [x7, #0x20]
+                0x11000422, 0xB90024E2,		# add	w2, w1, #1;  str	w2, [x7, #0x24]
+                0x11008022, 0xB9001CE2,		# add	w2, w1, #0x20;  str	w2, [x7, #0x1c]
+                0x14000000)			# b	.
+        head = struct.pack("<II", 0x14000010, 0) + kernel()[8:64]	# b	.+64
+        return head + struct.pack(f"<{len(code)}I", *code)
+
+
+if __name__ == "__main__":
+    unittest.main()

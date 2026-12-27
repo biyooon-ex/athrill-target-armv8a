@@ -1,0 +1,112 @@
+"""What the firmware of a Raspberry Pi Zero 2 W reads from the boot partition: config.txt and cmdline.txt.
+
+As Raspberry Pi's documentation describes config.txt; only what starts a 64-bit system.
+
+Copyright 2026 Hakoniwa Laboratory
+SPDX-License-Identifier: MIT
+"""
+import re
+
+DEVICETREE = "bcm2710-rpi-zero-2-w.dtb"
+MODELS = ("all", "pi0", "pi0w", "pi02", "board-type=0x12")
+CONSOLE = "ttyAMA0"
+INCLUDE_DEPTH = 8
+
+
+class Overlay:
+    def __init__(self, name, parameters=()):
+        self.name = name
+        self.parameters = list(parameters)
+
+
+class Settings:
+    def __init__(self, partition):
+        self.partition = partition
+        self.values = {}
+        self.initramfs = None
+        self.overlays = []
+        self.parameters = []			# in their order: (the overlay before them or None, name, value)
+        self._current = None
+        if partition.exists("config.txt"):
+            self._read("config.txt", 0)
+
+    def _read(self, name, depth):
+        applies = True
+        for line in self.partition.read_text(name).splitlines():
+            line = line.split("#")[0].strip()
+            section = re.fullmatch(r"\[(.*)\]", line)
+            if section:
+                applies = section[1].strip().lower() in MODELS
+            elif line and applies:
+                self._take(line, depth)
+
+    def _take(self, line, depth):
+        words = line.split()
+        if words[0] == "include" and len(words) == 2 and depth < INCLUDE_DEPTH:
+            if self.partition.exists(words[1]):
+                self._read(words[1], depth + 1)
+            return
+        if words[0] == "initramfs" and len(words) >= 2:
+            self.initramfs = words[1]
+            return
+        name, equals, value = (part.strip() for part in line.partition("="))
+        if not equals:
+            return
+        name = name.lower()
+        if name in ("dtoverlay", "device_tree_overlay"):
+            self._current = None
+            overlay, *parameters = split_parameters(value)
+            if overlay[0]:
+                self._current = Overlay(overlay[0], parameters)
+                self.overlays.append(self._current)
+        elif name in ("dtparam", "device_tree_param"):
+            self.parameters += [(self._current, *parameter) for parameter in split_parameters(value)]
+        else:
+            self.values[name] = value
+
+    def _file(self, name):
+        return self.values.get("os_prefix", "") + name
+
+    @property
+    def is_64_bit(self):
+        return self.values.get("arm_64bit", "1") != "0"
+
+    @property
+    def kernel(self):
+        return self._file(self.values.get("kernel", "kernel8.img"))
+
+    @property
+    def devicetree(self):
+        return self._file(self.values.get("device_tree") or DEVICETREE)
+
+    def overlay_file(self, name):
+        return f"{self._file(self.values.get('overlay_prefix', 'overlays/'))}{name}.dtbo"
+
+    @property
+    def initramfs_file(self):
+        if self.initramfs:
+            return self._file(self.initramfs)
+        if self.values.get("auto_initramfs") == "1":
+            name = re.sub(r"kernel(.*)\.img$", r"initramfs\1", self.kernel)
+            if name != self.kernel and self.partition.exists(name):
+                return name
+        return None
+
+    @property
+    def command_line(self):
+        name = self._file(self.values.get("cmdline", "cmdline.txt"))
+        text = self.partition.read_text(name) if self.partition.exists(name) else ""
+        words = [word.replace("console=serial0", f"console={CONSOLE}") for word in text.split("\n")[0].split()]
+        if not any(word.startswith(f"console={CONSOLE}") for word in words):
+            words.insert(0, f"console={CONSOLE},115200")
+        return " ".join(words)
+
+
+def split_parameters(text):
+    """name=value,name,... as [(name, value)]; a value in quotes may have commas."""
+    items = re.findall(r"""(?:"[^"]*"|[^,"])+""", text)
+    result = []
+    for item in items or [""]:
+        name, equals, value = item.partition("=")
+        result.append((name.strip(), value.strip().strip('"') if equals else "true"))
+    return result

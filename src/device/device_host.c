@@ -5,7 +5,8 @@
 #include "concrete_executor/target/dbg_target_serial.h"
 #include "cpuemu_ops.h"
 #include "device_access.h"
-#include "gic.h"
+#include "bcm2837_interrupts.h"
+#include "interrupt_controller.h"
 #include "mmio_region.h"
 #include "mpu_ops.h"
 #include "std_errno.h"
@@ -70,10 +71,18 @@ void armv8a_host_mmio_unregister(void *target, AthrillDeviceMmioToken token)
 	devices[token.value].ops = NULL;
 }
 
-/* <0 number flags>: an SPI of the GIC. Its trigger is what software writes to GICD_ICFGR. */
+/*
+ * <0 number flags>: an SPI of the GIC. Its trigger is what software writes to GICD_ICFGR.
+ * <bank number>: a line of the BCM2837's controller, which has levels only
+ */
 sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
 {
 	(void)target;
+	if ((spec->cell_count == 2U) && (spec->cells[1] < BCM2837_BANK_LINES)
+		&& (((spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1]) < BCM2837_LINES)) {
+		line->value = (spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1];
+		return 0;
+	}
 	if ((spec->cell_count != 3U) || (spec->cells[0] != SPI) || (spec->cells[1] >= SPI_NUM)) {
 		return -1;
 	}
@@ -84,14 +93,14 @@ sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec,
 sint32 armv8a_host_irq_set(void *target, AthrillDeviceIrqLine line, std_bool asserted)
 {
 	(void)target;
-	armv8a_gic_set_interrupt((uint32)line.value, asserted);
+	armv8a_interrupt_set((uint32)line.value, asserted);
 	return 0;
 }
 
 std_bool armv8a_host_irq_is_active(void *target, AthrillDeviceIrqLine line)
 {
 	(void)target;
-	return armv8a_gic_is_asserted((uint32)line.value);
+	return armv8a_interrupt_is_asserted((uint32)line.value);
 }
 
 uint64 armv8a_host_time_now(void *target)
@@ -142,6 +151,15 @@ sint32 armv8a_host_memory_read(void *target, uint64 address, void *data, uint32 
 		memcpy(data, memory, size);
 		return 0;
 	}
+	if ((size == 4U) && ((address & 3U) == 0U)) {		/* a device's register */
+		uint32 word = 0U;
+
+		if (bus_get_data32(0U, address, &word) != STD_E_OK) {
+			return -1;
+		}
+		memcpy(data, &word, sizeof(word));
+		return 0;
+	}
 	for (i = 0U; i < size; i++) {
 		if (bus_get_data8(0U, address + i, &bytes[i]) != STD_E_OK) {
 			return -1;
@@ -161,6 +179,12 @@ sint32 armv8a_host_memory_write(void *target, uint64 address, const void *data, 
 		memcpy(memory, data, size);
 		a64_jit_memory_written(address, size);
 		return 0;
+	}
+	if ((size == 4U) && ((address & 3U) == 0U)) {
+		uint32 word;
+
+		memcpy(&word, data, sizeof(word));
+		return (bus_put_data32(0U, address, word) == STD_E_OK) ? 0 : -1;
 	}
 	for (i = 0U; i < size; i++) {
 		if (bus_put_data8(0U, address + i, bytes[i]) != STD_E_OK) {

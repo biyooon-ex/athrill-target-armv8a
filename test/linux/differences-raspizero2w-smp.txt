@@ -1,0 +1,28 @@
+< arch_timer: cp15 timer(s) running at 62.50MHz (phys).
+< clocksource: arch_sys_counter: mask: 0x1ffffffffffffff max_cycles: 0x1cd42e208c, max_idle_ns: 881590405314 ns
+< sched_clock: 57 bits at 63MHz, resolution 16ns, wraps every 4398046511096ns
+> arch_timer: cp15 timer(s) running at 19.20MHz (phys).
+> clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x46d987e47, max_idle_ns: 440795202767 ns
+> sched_clock: 56 bits at 19MHz, resolution 52ns, wraps every 4398046511078ns
+< Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
+> Calibrating delay loop (skipped), value calculated using timer frequency.. 38.40 BogoMIPS (lpj=76800)
+< CPU features: detected: 32-bit EL0 Support
+< Memory: 437752K/458752K available (3776K kernel code, 674K rwdata, 972K rodata, 896K init, 304K bss, 18404K reserved, 0K cma-reserved)
+> Memory: 438252K/458752K available (3776K kernel code, 674K rwdata, 972K rodata, 896K init, 304K bss, 18404K reserved, 0K cma-reserved)
+< virtio-mmio 3f300000.ethernet: Wrong magic value 0x00000000!
+< BogoMIPS	: 125.00
+< Features	: fp asimd aes pmull sha1 sha2 crc32 cpuid
+> BogoMIPS	: 38.40
+> Features	: fp asimd crc32 cpuid
+< BogoMIPS	: 125.00
+< Features	: fp asimd aes pmull sha1 sha2 crc32 cpuid
+> BogoMIPS	: 38.40
+> Features	: fp asimd crc32 cpuid
+< BogoMIPS	: 125.00
+< Features	: fp asimd aes pmull sha1 sha2 crc32 cpuid
+> BogoMIPS	: 38.40
+> Features	: fp asimd crc32 cpuid
+< BogoMIPS	: 125.00
+< Features	: fp asimd aes pmull sha1 sha2 crc32 cpuid
+> BogoMIPS	: 38.40
+> Features	: fp asimd crc32 cpuid
