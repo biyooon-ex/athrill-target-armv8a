@@ -20,8 +20,9 @@ class Overlay:
 
 
 class Settings:
-    def __init__(self, partition):
+    def __init__(self, partition, bluetooth=False):
         self.partition = partition
+        self.bluetooth = bluetooth
         self.values = {}
         self.initramfs = None
         self.overlays = []
@@ -29,6 +30,8 @@ class Settings:
         self._current = None
         if partition.exists("config.txt"):
             self._read("config.txt", 0)
+        if bluetooth:
+            self.values.update(enable_uart="1", core_freq="250", core_freq_min="250")
 
     def _read(self, name, depth):
         applies = True
@@ -96,6 +99,11 @@ class Settings:
     def command_line(self):
         name = self._file(self.values.get("cmdline", "cmdline.txt"))
         text = self.partition.read_text(name) if self.partition.exists(name) else ""
+        if self.bluetooth:
+            words = text.split("\n")[0].split()
+            words = [word for word in words if not word.startswith(("console=serial", "console=ttyAMA",
+                                                                     "console=ttyS", "earlycon", "earlyprintk"))]
+            return " ".join(["console=ttyS0,115200", "earlycon=uart8250,mmio32,0x3f215040", *words])
         words = [word.replace("console=serial0", f"console={CONSOLE}") for word in text.split("\n")[0].split()]
         if not any(word.startswith(f"console={CONSOLE}") for word in words):
             words.insert(0, f"console={CONSOLE},115200")

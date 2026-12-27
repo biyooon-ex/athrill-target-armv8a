@@ -562,7 +562,7 @@ timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, 
 controller, the SD card, the firmware's mailbox, and a virtio network card in the place of
 the Wi-Fi chip's controller. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w5500` has it
 (chip select GPIO 8, interrupt GPIO 25). The USB controller has a keyboard and a pointer, and the
-mailbox a display, both for a VNC viewer. Wi-Fi, Bluetooth and the GPU are not there.
+mailbox a display, both for a VNC viewer. Wi-Fi and the GPU are not there.
 
 [Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
 image of its card. No test here does this, because the image is not part of the repository.
@@ -638,6 +638,22 @@ python3 test/raspberry_pi_os/can.py build/athrill3 ../athrill-device/build/athri
 
 The second command uses a 64-bit Raspberry Pi OS card with Python 3, iproute2 and the MCP2515 driver.
 It copies the card for each machine and starts a shell on the serial console to run the SocketCAN test.
+
+### Bluetooth on the Zero 2 W
+
+With the same build and the bus of athrill-device:
+
+```sh
+python3 test/raspberry_pi_os/bluetooth.py build/athrill3 ../athrill-device/build/athrill_device_bus.so pi/card.img
+```
+
+The card has a 64-bit Raspberry Pi OS with BlueZ, as Raspberry Pi OS Lite has it. Each machine starts its own copy. One
+offers a value of GATT and advertises. The other finds it with `bluetoothctl`, connects, reads 60 bytes, writes 36, gets
+60 by a notification and disconnects. The test does this twice (`--runs` has another number) and compares both consoles
+and the counts of the bus. The last line is a number made from them, to compare runs with a busy and an idle computer.
+
+`bluetoothctl` of the older Raspberry Pi OS (bookworm, BlueZ 5.66) cannot send a notification. With that card the test
+says so and checks the rest.
 
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 
