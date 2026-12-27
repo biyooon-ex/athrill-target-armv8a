@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA = 1, 2, 3, 4, 5, 6, 7, 8	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB = 1, 2, 3, 4, 5, 6, 7, 8, 9	# the phandles
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
 CPUS = {
@@ -319,6 +319,8 @@ def bcm2837_firmware():
             "interrupts": [0, 1],
             "athrill,board-revision": [0x00902120],		# Zero 2 W, revision 1.0, 512 MB
             "athrill,arm-memory": [0, 0x1C000000],
+            "athrill,framebuffer-memory": [0x1C000000, 0x01000000],	# in the GPU's part
+            "athrill,screen-input": [USB],
             "athrill,dma-channels": [0x7F35],
             "athrill,clock-rates": BCM2837_FIRMWARE_CLOCKS,
         },
@@ -347,9 +349,12 @@ def bcm2837_firmware():
             "reg": [0, 0x3F212000, 0, 0x8],
             "athrill,reset-values": [0x4, 0x400 | 682],	# valid; 412 - 0.538 * 682 = 45 degrees
         },
-        "usb@3f980000": {		# nothing there: its identification reads 0
-            "compatible": ("athrill,register-block", "brcm,bcm2835-usb"),
-            "reg": [0, 0x3F980000, 0, 0x10000, 0, 0x3F006000, 0, 0x1000],
+        "usb@3f980000": {		# with a keyboard and a pointer
+            "compatible": ("brcm,bcm2835-usb",),
+            "reg": [0, 0x3F980000, 0, 0x10000],
+            "interrupts": [1, 9],
+            "athrill,usb-input": [],
+            "phandle": [USB],
         },
     }
 

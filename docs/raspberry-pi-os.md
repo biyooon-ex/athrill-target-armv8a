@@ -92,6 +92,19 @@ serial console).
 
 The machine reaches the internet through the computer, so `sudo apt update` works there.
 
+### With a screen
+
+```bash
+python3 tools/raspberry_pi_os/boot.py my-card.img --screen
+```
+
+gives the machine a display of 1280 x 720, a USB keyboard and a USB mouse. Connect a VNC viewer
+to `127.0.0.1:5901`; there is no password, and only programs on this computer reach the port.
+`--screen 5902` takes another port. The keyboard sends what a US keyboard sends. Raspberry Pi OS
+expects a British one until you change it (`sudo raspi-config`, "Localisation Options").
+
+Drawing takes time, so the system is a little slower with a screen.
+
 ## 4. End
 
 ```bash
@@ -115,8 +128,8 @@ at the same time. `--help` shows the rest.
 
 | | |
 | --- | --- |
-| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet |
-| Not there | Wi-Fi, Bluetooth, USB, HDMI and the desktop, the camera, sound, the GPU, and the 32-bit system and 32-bit programs |
+| There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse |
+| Not there | Wi-Fi, Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.
@@ -133,8 +146,6 @@ These messages of the kernel come from what is missing, and are no fault:
 
 | Message | Why |
 | --- | --- |
-| `bcm2708_fb soc:fb: Unable to determine number of FBs` | no display |
-| `dwc_otg 3f980000.usb: Bad value for SNPSID: 0x00000000` | no USB |
 | `bcm2835_vchiq 3f00b840.mailbox: failed to set channelbase` | no GPU |
 | `mmc0: host does not support reading read-only switch` | nor does the real board |
 

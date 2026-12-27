@@ -124,9 +124,12 @@ def base_blob():
             tree("serial@7e201000", {"reg": cells(0x7E201000, 0x200), "status": b"okay\0"}),
             tree("spi@7e204000", {"reg": cells(0x7E204000, 0x200), "status": b"disabled\0", "phandle": cells(5)}),
             tree("mmcnr@7e300000", {"reg": cells(0x7E300000, 0x100)}),
+            tree("usb@7e980000", {"reg": cells(0x7E980000, 0x10000), "phandle": cells(6)}),
+            tree("fb", {"status": b"okay\0"}),
             tree("gpio@7e200000", {"reg": cells(0x7E200000, 0xB4), "phandle": cells(7)})),
         tree("user", {"for": cells(7)}),
-        tree("__symbols__", {"spi0": b"/soc/spi@7e204000\0", "gpio": b"/soc/gpio@7e200000\0", "uart": b"/soc/serial@7e201000\0"}),
+        tree("__symbols__", {"spi0": b"/soc/spi@7e204000\0", "gpio": b"/soc/gpio@7e200000\0", "uart": b"/soc/serial@7e201000\0",
+                             "usb": b"/soc/usb@7e980000\0"}),
         tree("__overrides__", {"spi": cells(5) + b"status\0", "speed": cells(5) + b"spi-max-frequency:0\0"})))
 
 
@@ -155,6 +158,14 @@ def w5500_blob():
             "off": cells(0) + b"-1\0",
             "name": cells(2) + b"label\0",
             "other": cells(2) + b"other:0=\0" + cells(1)})))
+
+
+def dwc2_blob():
+    return blob(tree("", {},
+        tree("fragment@0", {"target": cells(0xFFFFFFFF)},
+            tree("__overlay__", {"dr_mode": b"otg\0", "phandle": cells(1)})),
+        tree("__fixups__", {"usb": b"/fragment@0:target:0\0"}),
+        tree("__overrides__", {"dr_mode": cells(1) + b"dr_mode\0"})))
 
 
 class DevicetreeTest(unittest.TestCase):
@@ -345,11 +356,11 @@ class BootTest(unittest.TestCase):
                  "bcm2710-rpi-zero-2-w.dtb": base_blob()}
         files.update(changes)
         make_image(self.image, True, [(name, data) for name, data in files.items() if data is not None],
-                   [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree("")))])
+                   [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob())])
 
-    def program(self):
+    def program(self, screen=False):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition)
+            data = boot.make_program(partition, screen)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -378,6 +389,13 @@ class BootTest(unittest.TestCase):
         self.assertIn("absent has no effect", output)
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
 
+    def test_screen(self):
+        self.make_card()
+        for screen, usb, status in ((False, "", "disabled"), (True, "host", "okay")):
+            result = Devicetree(self.program(screen)[1][0x100000])
+            self.assertEqual(result.node("/soc/fb").text("status"), status)
+            self.assertEqual(result.node("/soc/usb@7e980000").text("dr_mode"), usb)
+
     def test_other_systems(self):
         for changes, message in (({"kernel8.img": None}, "64-bit"), ({"kernel8.img": b"MZ" + bytes(100)}, "64-bit"),
                                  ({"config.txt": b"arm_64bit=0"}, "32-bit"), ({"bcm2710-rpi-zero-2-w.dtb": None}, "Zero 2 W"),
@@ -398,7 +416,7 @@ class BootTest(unittest.TestCase):
                        "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
         os.chmod(athrill, 0o700)
         options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
-                                        cable_port=1, no_network=True, athrill=athrill)
+                                        cable_port=1, no_network=True, athrill=athrill, screen=None)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
             self.assertEqual(boot.Machine(options).run(), 0)
@@ -422,7 +440,7 @@ class BootTest(unittest.TestCase):
         for stay_off, status in ((0x555, boot.STATUS_OFF), (0, boot.STATUS_RESTART)):
             self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
             directory = os.path.join(self.directory, "pi")
-            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0,
+            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None,
                                             athrill=os.environ["ATHRILL3"])
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):

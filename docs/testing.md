@@ -515,8 +515,8 @@ Athrill's board is `test/raspizero2w/board.dtb`: the BCM2837's interrupt control
 timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, the DMA
 controller, the SD card, the firmware's mailbox, and a virtio network card in the place of
 the Wi-Fi chip's controller. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w5500` has it
-(chip select GPIO 8, interrupt GPIO 25). Wi-Fi, Bluetooth, USB, HDMI and the GPU are not
-there.
+(chip select GPIO 8, interrupt GPIO 25). The USB controller has a keyboard and a pointer, and the
+mailbox a display, both for a VNC viewer. Wi-Fi, Bluetooth and the GPU are not there.
 
 [Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
 image of its card. No test here does this, because the image is not part of the repository.

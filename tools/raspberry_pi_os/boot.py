@@ -39,7 +39,9 @@ SERIAL = 0
 MAC = bytes.fromhex("020000000002")
 DEVICETREE_AT, KERNEL_AT, INITRAMFS_AT = 0x100000, 0x200000, 0x8000000	# start.S
 STATUS_OFF, STATUS_RESTART, STATUS_CUT = 0, 3, None	# None: by Ctrl+C
-ADDED = ("disable-bt", "w5500")			# the UART for the console; the Ethernet chip
+ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
+SCREEN_ADDED = (("dwc2", (("dr_mode", "host"),)),)	# Linux's own USB driver: Raspberry Pi's needs the FIQ
+SCREEN_PARTS = ("fb", "usb")			# drawing and asking the keyboard take time
 GRAPHICS = "vc4-"				# Linux's driver ends in an error where the parts for the display are missing
 
 
@@ -68,7 +70,7 @@ def load_kernel(partition, settings):
     return data
 
 
-def apply_overlays(tree, partition, settings):
+def apply_overlays(tree, partition, settings, added):
     for overlay, name, value in settings.parameters:
         if overlay is None:
             set_base_parameter(tree, name, value)
@@ -77,8 +79,8 @@ def apply_overlays(tree, partition, settings):
     names = [overlay.name for overlay in settings.overlays]
     for overlay in settings.overlays:
         apply_overlay(tree, partition, settings, overlay.name, overlay.parameters)
-    for name in ADDED:
-        if name not in names and not apply_overlay(tree, partition, settings, name, ()):
+    for name, parameters in added:
+        if name not in names and not apply_overlay(tree, partition, settings, name, parameters):
             raise BootError(f"without the overlay {name} there is no way to use this system here")
 
 
@@ -170,7 +172,7 @@ def complete(tree, command_line, initramfs_size):
             node.properties["local-mac-address"] = MAC
 
 
-def make_program(partition):
+def make_program(partition, screen=False):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition)
     kernel = load_kernel(partition, settings)
@@ -180,15 +182,21 @@ def make_program(partition):
     if not partition.exists(settings.devicetree):
         raise BootError(f"there is no {settings.devicetree}: this system is not for a Raspberry Pi Zero 2 W")
     tree = Devicetree(partition.read(settings.devicetree))
-    apply_overlays(tree, partition, settings)
+    added = ADDED + (SCREEN_ADDED if screen else ())
+    apply_overlays(tree, partition, settings, added)
     missing = switch_off_missing(tree)
+    if not screen:
+        for name in SCREEN_PARTS:
+            for node in tree.node("/soc").children:
+                if node.name.split("@")[0] == name:
+                    node.set_text("status", "disabled")
     complete(tree, settings.command_line, len(initramfs))
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
     with open(os.path.join(HERE, "start.bin"), "rb") as file:
         start = file.read()
-    say(f"kernel {settings.kernel}, with {' and '.join(ADDED)} beside what config.txt has")
+    say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
     say(f"not on this board: {', '.join(sorted(set(missing)))}")
     return elf([(0, start), (DEVICETREE_AT, blob), (KERNEL_AT, kernel), (INITRAMFS_AT, initramfs)])
 
@@ -255,7 +263,7 @@ class Machine:
 
     def write_files(self, cable_port):
         with card.BootPartition(self.path("card.img")) as partition:
-            program = make_program(partition)
+            program = make_program(partition, self.options.screen is not None)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
         for name in ("board.dtb", "memory.txt"):
@@ -263,6 +271,8 @@ class Machine:
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
                  "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img",
                  f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}"]
+        if self.options.screen is not None:
+            lines.append(f"DEVICE_CONFIG_SCREEN_VNC_PORT {self.options.screen}")
         with open(self.path("device.txt"), "w") as file:
             file.write("\n".join(lines) + "\n")
 
@@ -345,6 +355,8 @@ def parse():
     parser.add_argument("--size", type=int, default=8, metavar="GB", help="a smaller card gets as large as this (%(default)s)")
     parser.add_argument("--athrill", default=os.path.join(ROOT, "build", PROGRAM), help="the program (%(default)s)")
     parser.add_argument("--ssh-port", type=int, default=2222, help="the port of 127.0.0.1 that leads to ssh (%(default)s)")
+    parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
+                        help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
     parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
     parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
