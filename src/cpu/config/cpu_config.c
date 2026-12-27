@@ -51,6 +51,7 @@ static void clear_decode_cache(TargetCoreType *core)
 	for (i = 0U; i < ARMV8A_DECODE_DIRECTORY_SIZE; i++) {
 		if (core->decode_pages[i] != NULL) {
 			a64_jit_forget_page(core, core->decode_pages[i]);
+			free(core->decode_pages[i]->entries32);
 			free(core->decode_pages[i]);
 			core->decode_pages[i] = NULL;
 		}
@@ -221,13 +222,14 @@ static inline void count_instructions(CpuCoreType *cpu_core, uint64 count)
 static __attribute__((noinline)) Std_ReturnType execute_one_aarch32(CpuCoreType *cpu_core)
 {
 	TargetCoreType *core = &cpu_core->core;
-	uint32 insn = 0U;
-	Std_ReturnType err = aarch32_fetch(core, &insn);
+	Armv8aDecodedInsn32 single = { 0U };
+	const Armv8aDecodedInsn32 *insn = &single;
+	Std_ReturnType err = aarch32_fetch(core, &single, &insn);
 
 	if (err == STD_E_OK) {
 		err = (core->reg.pstate.il == 0U) ? aarch32_execute(core, insn) : a64_illegal_state(core);
 	}
-	err = armv8a_complete_instruction(core, insn, err);
+	err = armv8a_complete_instruction(core, insn->insn, err);
 	if (err == STD_E_OK) {
 		count_instructions(cpu_core, 1U);
 	}
@@ -243,7 +245,7 @@ static inline Std_ReturnType execute_one(CpuCoreType *cpu_core)
 	Std_ReturnType err;
 
 	core->next_pc = core->reg.pc + 4U;
-	if (is_another_page(core) && (core->reg.pstate.mode != 0U)) {	/* AArch32 has no code_address */
+	if (is_another_page(core) && (core->reg.pstate.mode != 0U)) {	/* always another one: armv8a_code_address() */
 		return execute_one_aarch32(cpu_core);
 	}
 	err = fetch(core, &insn, &execute);

@@ -438,6 +438,7 @@ static Armv8aDecodePage *decode_page(TargetCoreType *core, uint64 physical)
 	}
 	else {
 		a64_jit_forget_page(core, page);
+		free(page->entries32);
 	}
 	memset(page, 0, sizeof(*page));
 	page->base = physical;
@@ -510,7 +511,7 @@ Std_ReturnType armv8a_fetch_page(TargetCoreType *core)
 	Armv8aTlbEntry *entry;
 	Std_ReturnType err;
 
-	if ((pc & 3U) != 0U) {
+	if (((pc & 3U) != 0U) && (core->reg.pstate.mode == 0U)) {	/* aarch32_fetch() has its own rule */
 		return a64_pc_alignment_fault(core);
 	}
 	err = fetch_translation(core, pc, &entry);
@@ -522,6 +523,6 @@ Std_ReturnType armv8a_fetch_page(TargetCoreType *core)
 	}
 	core->code_physical = entry->physical;
 	core->code_page = decode_page(core, entry->physical);
-	core->code_address = pc & ~(uint64)ARMV8A_PAGE_MASK;
+	core->code_address = armv8a_code_address(core);
 	return STD_E_OK;
 }

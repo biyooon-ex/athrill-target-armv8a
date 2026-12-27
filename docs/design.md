@@ -5,6 +5,8 @@
 1. `src/cpu/config/cpu_config.c` fetches the word at the pc. A page's
    instructions keep their executor after the first time, as long as the word
    in memory is the same.
+   A32 and T32 have a table of their own in the page, with a place every 2 bytes,
+   made when the first such instruction runs there (`src/cpu/exec/aarch32_exec.c`).
 2. `src/cpu/decoder/` (generated) names the instruction and gives its fields.
 3. `src/cpu/exec/a64_gen.c` (generated from `tools/glue_table.py` and `tools/glue_table_fp.py`) turns the
    fields into the inputs of the instruction's pseudo-code. Every instruction
