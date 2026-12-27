@@ -124,12 +124,17 @@ python3 tools/raspberry_pi_os/boot.py
 has another directory for another system, `--ssh-port` another port than 2222, so that two run
 at the same time. `--help` shows the rest.
 
+`--wifi` enables the non-removable SDIO host for testing the on-board radio's discovery.
+The model covers identification and the firmware request. A wireless network needs the
+later firmware and packet stages. The host is disabled by default. A card with
+`dtoverlay=disable-wifi` conflicts with `--wifi` and the launcher reports the conflict.
+
 ## What is there
 
 | | |
 | --- | --- |
 | There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse |
-| Not there | Wi-Fi, Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
+| Not there | Wireless networking, Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.

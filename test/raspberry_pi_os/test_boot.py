@@ -123,6 +123,7 @@ def base_blob():
         tree("soc", {"ranges": cells(0x7E000000, 0x3F000000, 0x1000000)},
             tree("serial@7e201000", {"reg": cells(0x7E201000, 0x200), "status": b"okay\0"}),
             tree("spi@7e204000", {"reg": cells(0x7E204000, 0x200), "status": b"disabled\0", "phandle": cells(5)}),
+            tree("mmc@7e300000", {"reg": cells(0x7E300000, 0x100)}),
             tree("mmcnr@7e300000", {"reg": cells(0x7E300000, 0x100)}),
             tree("usb@7e980000", {"reg": cells(0x7E980000, 0x10000), "phandle": cells(6)}),
             tree("fb", {"status": b"okay\0"}),
@@ -359,9 +360,9 @@ class BootTest(unittest.TestCase):
         make_image(self.image, True, [(name, data) for name, data in files.items() if data is not None],
                    [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob())])
 
-    def program(self, screen=False):
+    def program(self, screen=False, wifi=False):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition, screen)
+            data = boot.make_program(partition, screen, wifi)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -381,7 +382,7 @@ class BootTest(unittest.TestCase):
         self.assertEqual(chosen.cells("linux,initrd-start") + chosen.cells("linux,initrd-end"), [0x8000000, 0x8000009])
         self.assertEqual(result.node("/memory@0").cells("reg"), [0, 448 << 20])
         self.assertEqual(result.node("/system").cells("linux,revision"), [0x902120])
-        self.assertEqual(result.node("/soc/mmcnr@7e300000").text("status"), "disabled")	# Wi-Fi is not there
+        self.assertEqual(result.node("/soc/mmcnr@7e300000").text("status"), "disabled")	# Wi-Fi is opt-in
         self.assertEqual(result.node("/soc/serial@7e201000").text("status"), "okay")
         self.assertNotIn("status", result.node("/soc/gpio@7e200000").properties)
         self.assertEqual(result.node("/soc/spi@7e204000").cells("spi-max-frequency"), [5])
@@ -389,6 +390,33 @@ class BootTest(unittest.TestCase):
         self.assertIn("vc4-kms-v3d is left out", output)
         self.assertIn("absent has no effect", output)
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
+
+    def test_wifi_board(self):
+        with open(os.path.join(boot.BOARD, "board.dtb"), "rb") as file:
+            board = Devicetree(file.read())
+        host = board.node("/mmcnr@3f300000")
+        self.assertEqual(host.cells("reg"), [0, 0x3F300000, 0, 0x100])
+        self.assertEqual(host.cells("interrupts"), [2, 30])
+        self.assertEqual(host.cells("dmas")[-1], 11)
+        self.assertEqual(board.node("/mmc@3f202000").cells("dmas")[-1], 13)
+        self.assertEqual(host.cells("clocks"), board.node("/emmc-clock").cells("phandle"))
+        self.assertEqual(board.node("/emmc-clock").cells("clock-frequency"), [200000000])
+        ethernet = board.node("/ethernet@3f500000")
+        self.assertEqual(ethernet.cells("reg"), [0, 0x3F500000, 0, 0x200])
+        self.assertEqual(ethernet.cells("interrupts"), [2, 31])
+
+    def test_wifi(self):
+        for args, enabled in (([], False), (["--wifi"], True)):
+            with mock.patch.object(sys, "argv", ["boot.py", *args]):
+                self.assertEqual(boot.parse().wifi, enabled)
+        self.make_card()
+        for wifi in (False, True):
+            soc = Devicetree(self.program(wifi=wifi)[1][0x100000]).node("/soc")
+            self.assertEqual(soc.child("mmc@7e300000").text("status"), "disabled")
+            self.assertEqual(soc.child("mmcnr@7e300000").text("status"), "" if wifi else "disabled")
+        self.make_card(**{"config.txt": b"dtoverlay=disable-wifi\n"})
+        with self.assertRaisesRegex(boot.BootError, "disable-wifi"):
+            self.program(wifi=True)
 
     def test_screen(self):
         self.make_card()
@@ -417,7 +445,7 @@ class BootTest(unittest.TestCase):
                        "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
         os.chmod(athrill, 0o700)
         options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
-                                        cable_port=1, no_network=True, athrill=athrill, screen=None)
+                                        cable_port=1, no_network=True, athrill=athrill, screen=None, wifi=False)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
             self.assertEqual(boot.Machine(options).run(), 0)
@@ -441,7 +469,7 @@ class BootTest(unittest.TestCase):
         for stay_off, status in ((0x555, boot.STATUS_OFF), (0, boot.STATUS_RESTART)):
             self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
             directory = os.path.join(self.directory, "pi")
-            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None,
+            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, wifi=False,
                                             athrill=os.environ["ATHRILL3"])
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):

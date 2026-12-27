@@ -172,7 +172,21 @@ def complete(tree, command_line, initramfs_size):
             node.properties["local-mac-address"] = MAC
 
 
-def make_program(partition, screen=False):
+def configure_wifi(tree, settings, wifi):
+    """Only the non-removable slot shares the on-board radio's wiring."""
+    soc = tree.node("/soc")
+    host = soc.child("mmcnr@7e300000")
+    if wifi:
+        if any(overlay.name == "disable-wifi" for overlay in settings.overlays):
+            raise BootError("--wifi conflicts with dtoverlay=disable-wifi in the card configuration")
+        if not host or host.cells("reg")[:1] != [0x7E300000] or host.text("status") not in ("", "ok", "okay"):
+            raise BootError("--wifi needs an enabled mmcnr@7e300000 in the card's Devicetree")
+    for node in soc.children:
+        if node.cells("reg")[:1] == [0x7E300000] and (not wifi or node is not host):
+            node.set_text("status", "disabled")
+
+
+def make_program(partition, screen=False, wifi=False):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition)
     kernel = load_kernel(partition, settings)
@@ -184,6 +198,7 @@ def make_program(partition, screen=False):
     tree = Devicetree(partition.read(settings.devicetree))
     added = ADDED + (SCREEN_ADDED if screen else ())
     apply_overlays(tree, partition, settings, added)
+    configure_wifi(tree, settings, wifi)
     missing = switch_off_missing(tree)
     if not screen:
         for name in SCREEN_PARTS:
@@ -263,7 +278,7 @@ class Machine:
 
     def write_files(self, cable_port):
         with card.BootPartition(self.path("card.img")) as partition:
-            program = make_program(partition, self.options.screen is not None)
+            program = make_program(partition, self.options.screen is not None, self.options.wifi)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
         for name in ("board.dtb", "memory.txt"):
@@ -357,6 +372,7 @@ def parse():
     parser.add_argument("--ssh-port", type=int, default=2222, help="the port of 127.0.0.1 that leads to ssh (%(default)s)")
     parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
                         help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
+    parser.add_argument("--wifi", action="store_true", help="enable the on-board SDIO Wi-Fi device")
     parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
     parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")

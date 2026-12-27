@@ -17,6 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB = 1, 2, 3, 4, 5, 6, 7, 8, 9	# the phandles
+EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
 CPUS = {
@@ -289,10 +290,20 @@ def raspizero2w_board():
             "compatible": ("athrill,register-block", "brcm,bcm2835-aux"),
             "reg": [0, 0x3F215000, 0, 0x8],
         },
-        "ethernet@3f300000": {		# in the place of the SDIO controller with the Wi-Fi chip
-            "compatible": ("virtio,mmio",),
-            "reg": [0, 0x3F300000, 0, 0x200],
+        "emmc-clock": {**UART_CLOCK, "phandle": [EMMC_CLOCK], "clock-frequency": [200000000]},
+        "mmcnr@3f300000": {
+            "compatible": ("brcm,bcm2835-sdhci",),
+            "reg": [0, 0x3F300000, 0, 0x100],
             "interrupts": [2, 30],
+            "clocks": [EMMC_CLOCK],
+            "dmas": [DMA, 11],
+            "card": {"compatible": ("athrill,sdio-card",)},
+            "dma-names": ("rx-tx",),
+        },
+        "ethernet@3f500000": {
+            "compatible": ("virtio,mmio",),
+            "reg": [0, 0x3F500000, 0, 0x200],
+            "interrupts": [2, 31],
         },
         "clock": UART_BAUD_CLOCK,
         "serial@3f201000": {
