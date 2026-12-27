@@ -17,28 +17,31 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "raspberry_pi_os"))
 import boot
 
-SECONDS = 54
+SECONDS = 100
 SERVICE = "12345678-1234-5678-1234-56789abcde00"
 VALUE = "12345678-1234-5678-1234-56789abcde01"
 OFFERED = bytes(range(0x30, 0x30 + 60))
 WRITTEN = b"WORLD" + bytes(range(1, 32))
+REPEATED = [f"ROUND {n} ".encode() + bytes(range(16 * n, 16 * n + 28)) for n in (1, 2, 3)]	# one for each connection
 
 # The kernel gives what is after -- to init.
 INIT = '/bin/sh -- -c "mount -t devtmpfs d /dev; mount -t vfat -o ro /dev/mmcblk0p1 /mnt; . /mnt/bt.sh"'
+
 # With more than one channel for ATT, the default of BlueZ 5.66, the offering Linux 6.12 mixes up two of them:
 # answers arrive on the wrong one, and the other side closes it before it has the services.
+ONE_CHANNEL = "sed -i '/^.GATT/a Channels = 1' /etc/bluetooth/main.conf"
 START = """export PATH=/usr/sbin:/usr/bin:/sbin:/bin TERM=dumb HOME=/root
 mount -t proc p /proc; mount -t sysfs s /sys; mount -t tmpfs r /run; mount -t tmpfs t /tmp
 mount -o remount,rw /
 modprobe hci_uart
 mkdir -p /run/dbus; dbus-uuidgen --ensure; dbus-daemon --system --fork
-sed -i '/^.GATT/a Channels = 1' /etc/bluetooth/main.conf
+[settings]
 /usr/libexec/bluetooth/bluetoothd -n > /tmp/bluetoothd 2>&1 &
 for i in $(seq 100); do [ -e /sys/class/bluetooth/hci0 ] && break; sleep 0.1; done
 sleep 2
 for f in /sys/class/rfkill/*/soft; do echo 0 > $f; done
 sleep 1
-until_shown() { for i in $(seq $2); do grep -a -q "$1" /tmp/out && return; sleep 0.5; done; echo "not shown: $1"; }
+until_shown() { for i in $(seq $2); do [ $(grep -a -o "$1" /tmp/out | wc -l) -ge $3 ] && return; sleep 0.5; done; echo "not shown: $1"; }
 """
 
 
@@ -48,16 +51,30 @@ def text(data):
 
 def talk(*steps):
     """bluetoothctl with these lines. A number is a time to wait; ("text",) waits until bluetoothctl shows the text,
-    for 30 seconds or for the number after it."""
+    for 30 seconds or for the number after it, once or as often as the third one says."""
     lines = ["rm -f /tmp/in; mkfifo /tmp/in; bluetoothctl < /tmp/in > /tmp/out 2>&1 &", "exec 3> /tmp/in"]
     for step in steps:
         if isinstance(step, tuple):
-            lines.append(f"until_shown '{step[0]}' {2 * (step[1] if len(step) > 1 else 30)}")
+            shown, seconds, times = step + (30, 1)[len(step) - 1:]
+            lines.append(f"until_shown '{shown}' {2 * seconds} {times}")
         elif isinstance(step, str):
             lines.append(f"echo '{step}' >&3; sleep 0.5")
         else:
             lines.append(f"sleep {step}")
     return "\n".join([*lines, "echo quit >&3; exec 3>&-; wait $!; cat /tmp/out", ""])
+
+
+def dump(data):
+    """The first line in which bluetoothctl shows the bytes"""
+    return "  " + data[:16].hex(" ")
+
+
+def again(number, value):
+    """One more connection, in a new bluetoothctl: read what is there, write another value, read it back, disconnect"""
+    return f"echo REPEAT-{number}\n" + talk(
+        "connect '$A'", ("ServicesResolved: yes",), "menu gatt", f"select-attribute {VALUE}",
+        "read", ("  [0-9a-f][0-9a-f] [0-9a-f][0-9a-f] ",), f'write "{text(value)}"', "read", (dump(value),), "back",
+        "disconnect '$A'", ("Connected: no",))
 
 
 # bluetoothctl of BlueZ 5.66 cannot select a value of its own, so there is no notification with it.
@@ -66,20 +83,22 @@ GUESTS = (
          "register-application", ("Application registered",), "back", "advertise.name athrill-one", "advertise on",
          ("otify sock acquired",), "menu gatt",
          f"select-attribute local {VALUE}",
-         f'write "{text(OFFERED[::-1])}"', ("Connected: no",)),
+         f'write "{text(OFFERED[::-1])}"', ("Connected: no", 60, 1 + len(REPEATED))),
     talk("scan on", ("athrill-one",), "scan off") +
     "A=$(bluetoothctl devices | grep athrill-one | cut -d' ' -f2)\n" +
     talk("connect '$A'", ("ServicesResolved: yes",), "menu gatt", f"select-attribute {VALUE}", "read", 1,
          f'write "{text(WRITTEN)}"', 1, "notify on", ("  3b 3a 39", 8), "notify off", 1, "back",
-         "disconnect '$A'", ("Connected: no",)))
+         "disconnect '$A'", ("Connected: no",)) +
+    "".join(again(n, value) for n, value in enumerate(REPEATED, 1)) + "echo REPEAT-END\n")
 
 
-def machine(work, image, number):
+def machine(work, image, number, as_is):
     work.mkdir()
     card = work / "card.img"
     boot.card.copy_image(str(image), str(card), 0)
     with boot.card.BootPartition(card, writable=True) as partition:
-        partition.add_file("bt.sh", (START + GUESTS[number] + "echo BT-END; exec sleep 1000\n").encode())
+        script = START.replace("[settings]", ":" if as_is else ONE_CHANNEL) + GUESTS[number]
+        partition.add_file("bt.sh", (script + "echo BT-END; exec sleep 1000\n").encode())
     board = boot.Devicetree(boot.board_blob(True))
     with boot.card.BootPartition(card) as partition:
         program = boot.make_program(partition, serial_init=INIT, seed=number + 1, bluetooth=True, board=board)
@@ -100,29 +119,49 @@ def values(console):
     return bytes.fromhex("".join(found))
 
 
+def repeated(plain):
+    """Whether each of the connections after the first read the value before and its own, and the other side got them in turn"""
+    parts = re.split(r"REPEAT-\w+", plain[1])[1:-1]
+    before = None
+    for part, value in zip(parts, REPEATED):
+        early, *reads = [values(piece) for piece in part.split("Attempting to read")]
+        if early or len(reads) != 2 or not reads[0] or (before and before not in reads[0]):
+            return False
+        if value in reads[0] or value not in reads[1]:
+            return False
+        if "Connection successful" not in part or not re.search(r"Device .* Connected: no", part):
+            return False
+        before = value
+    places = [values(plain[0]).find(value) for value in REPEATED]
+    return (len(parts) == len(REPEATED) and places[0] >= 0 and places == sorted(places) and
+            len(re.findall(r"Device .* Connected: no", plain[0])) == 1 + len(REPEATED))
+
+
 def run(args, directory):
     config = directory / "buses.json"
     config.write_text(json.dumps({"buses": [{"name": "air", "type": "radio"}]}))
     command = [str(args.athrill), "--device-bus", str(args.bus), "--bus-config", str(config), "--max-delay-usec", "1000"]
     works = [directory / str(n) for n in range(2)]
     for n, work in enumerate(works):
-        command += machine(work, args.image, n)
+        command += machine(work, args.image, n, args.as_is)
     result = subprocess.run(command, cwd=directory, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             text=True, errors="replace", timeout=900)
     record = [(work / "console").read_bytes() for work in works]
     plain = [re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|[\x01\x02]", "", console.decode(errors="replace")).replace("\r", "\n")
              for console in record]
+    first = plain[1].split("REPEAT-")[0]
     counts = [line for line in result.stderr.splitlines() if "device bus: bus air," in line]
     can_notify = "Too many arguments" not in plain[0]
     if not can_notify:
         boot.say("bluetoothctl of this image cannot send a notification: not checked")
     checks = {
         "exit status": result.returncode == 0,
-        "connected": "Connection successful" in plain[1],
-        "read": OFFERED in values(plain[1]),
-        "notified": not can_notify or OFFERED[::-1] in values(plain[1]),
+        "connected": "Connection successful" in first,
+        "read": OFFERED in values(first),
+        "notified": not can_notify or OFFERED[::-1] in values(first),
         "written": WRITTEN in values(plain[0]),
-        "disconnected": all(re.search(r"Device .* Connected: no", console) for console in plain),
+        "disconnected": all(re.search(r"Device .* Connected: no", console) for console in (plain[0], first)),
+        "connected, read, written, disconnected three times more": repeated(plain),
         "to the end": all("BT-END" in console for console in plain),
         "both on the air": len(counts) == 2,
     }
@@ -137,6 +176,7 @@ def main():
     for name in ("athrill", "bus", "image"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     parser.add_argument("--runs", type=int, default=2, help="how often (%(default)s)")
+    parser.add_argument("--as-is", action="store_true", help="leave BlueZ's settings as they are on the card")
     args = parser.parse_args()
     first = None
     for number in range(args.runs):
