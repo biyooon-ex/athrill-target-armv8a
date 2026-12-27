@@ -115,8 +115,9 @@ With the same number and the same state of the card (`--fresh`), the system runs
 in any directory, to the last random number and with the same time of day. **Give each of several
 machines a number of its own:** the random numbers and the Ethernet address come from it alone, so
 two machines with one number have the same ones. A key that you
-press, the network, a screen's viewer or another machine on a bus comes in real time and ends
-that. **Never make keys or passwords in a machine that was started with `--seed`**: who knows
+press, the network's cable and a screen's viewer come in real time and end that. Machines in one
+`athrill3` on a bus of athrill-device (`--device-bus`) share a virtual time, so they run the same
+again together. **Never make keys or passwords in a machine that was started with `--seed`**: who knows
 the number can make them again, and what it has stored on the card came from it too.
 
 ## 4. End
