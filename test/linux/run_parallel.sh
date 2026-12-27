@@ -5,6 +5,8 @@
 # to print what the standard mode prints, from the shell's first prompt on. The
 # commands are commands.txt, commands-smp.txt and commands-stress.txt, whose
 # program (stress.c) has to print stress.expected.
+# One line may be there in any run: "hrtimer: interrupt took <n> ns", which the kernel
+# writes once when timers follow each other closely. It is taken out.
 # With ATHRILL_TEST_JIT=<n> it runs with the JIT, which translates code after n visits.
 set -e
 athrill="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -21,6 +23,10 @@ trap 'rm -rf "$work"' EXIT
 cat "$dir/commands.txt" "$dir/commands-smp.txt" | grep -v /proc/interrupts > "$work/commands.txt"
 cat "$dir/commands-stress.txt" >> "$work/commands.txt"
 
+without_timer_notice() {
+  awk '{ if (match($0, /\[ *[0-9]+\.[0-9]+\] hrtimer: interrupt took [0-9]+ ns$/)) printf "%s", substr($0, 1, RSTART - 1); else print }'
+}
+
 # run <name> <parallel>
 run() {
   mkdir "$work/$1"
@@ -32,7 +38,7 @@ run() {
   cp "$devicetree" board.dtb
   # Athrill's result at the end of its time (-t) is 1.
   "$athrill" -c4 -m memory.txt -d device.txt -t 30000000000 "$dir/build/$elf" > all.txt 2> error.txt || true
-  tr -d '\r' < all.txt | sed -n '/^athrill# /,$p' | sed -e 's/EXIT for timeout.*//' -e '/^ARMV8A: core/d' > output.txt
+  tr -d '\r' < all.txt | without_timer_notice | sed -n '/^athrill# /,$p' | sed -e 's/EXIT for timeout.*//' -e '/^ARMV8A: core/d' > output.txt
 }
 
 run standard 0
