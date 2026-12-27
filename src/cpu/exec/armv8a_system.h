@@ -12,6 +12,10 @@
  */
 void armv8a_system_reset(TargetCoreType *core);
 
+/* What the board says, after the reset: another processor than the Cortex-A72, another frequency of the counter */
+void armv8a_system_be_cortex_a53(TargetCoreType *core);
+void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz);
+
 /* The interrupt lines or HCR_EL2 changed: whether the core has to look for an interrupt. */
 void armv8a_interrupts_changed(TargetCoreType *core);
 

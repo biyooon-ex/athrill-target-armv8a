@@ -13,7 +13,10 @@
 #include "cpu_config_ops.h"
 #include "device_access.h"
 
-#define PMCR_IDENTIFICATION 0x41023000U	/* IMP, IDCODE, N = 6 */
+#define PMCR_IDENTIFICATION 0x41003000U	/* IMP, N = 6; and IDCODE of the processor */
+#define PMCR_IDCODE_CORTEX_A53 (0x03U << 16U)
+#define PMCR_IDCODE_CORTEX_A72 (0x02U << 16U)
+#define PART_CORTEX_A53 0xD03U	/* MIDR_EL1.PartNum */
 #define PMCR_WRITABLE 0x59U		/* LC, X, D, E */
 #define PMCR_C 0x4U
 #define PMCR_P 0x2U
@@ -34,7 +37,7 @@ typedef struct {
 
 /*
  * The registers that are not zero after reset. The identification registers
- * have the Cortex-A72's values (Technical Reference Manual, and what the
+ * have the Cortex-A72's values, which is the processor unless the board has another (Technical Reference Manual, and what the
  * Raspberry Pi 4's lacks), but tell what this simulator does not have: no
  * AArch32 (ID_AA64PFR0_EL1: EL0 to EL2 are 1), no EL3, no big-endian data
  * (ID_AA64MMFR0_EL1.BigEnd is 0), no counted events (PMCEID).
@@ -66,12 +69,20 @@ static const RegisterValueType reset_values[] = {
 	{ A64_SYSREG_CTR_EL0, 0x8444C004U },
 	{ A64_SYSREG_DCZID_EL0, 0x4U },			/* DC ZVA: 64 bytes */
 	{ A64_SYSREG_OSLSR_EL1, OSLSR_OSLM | OSLSR_OSLK },
-	{ A64_SYSREG_CNTFRQ_EL0, 54000000U },		/* written by the firmware */
+	{ A64_SYSREG_CNTFRQ_EL0, ARMV8A_COUNTER_HZ },	/* written by the firmware */
 	{ A64_SYSREG_VPIDR_EL2, 0x410FD083U },
 	{ A64_SYSREG_VMPIDR_EL2, 0x80000000U },
 	{ A64_SYSREG_MDCR_EL2, EVENT_COUNTERS },	/* HPMN */
 	{ A64_SYSREG_CNTHCTL_EL2, 0x3U },
 	{ A64_SYSREG_RMR_EL2, 0x1U },			/* AArch64 */
+};
+
+/* Where the Cortex-A53 differs (Technical Reference Manual, r0p4; as above without what is not here) */
+static const RegisterValueType cortex_a53_values[] = {
+	{ A64_SYSREG_MIDR_EL1, 0x410FD034U },
+	{ A64_SYSREG_VPIDR_EL2, 0x410FD034U },
+	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00001022U },	/* 40 bits of physical address */
+	{ A64_SYSREG_CTR_EL0, 0x84448004U },		/* L1 instruction cache: VIPT */
 };
 
 Std_ReturnType armv8a_sp_alignment_fault(TargetCoreType *core)
@@ -89,13 +100,35 @@ uint64 armv8a_branch_address(const TargetCoreType *core, uint64 address)
 	return a64_branch_address(core, address);
 }
 
-void armv8a_system_reset(TargetCoreType *core)
+static void set_registers(TargetCoreType *core, const RegisterValueType *values, uint32 number)
 {
 	uint32 i;
 
-	for (i = 0U; i < (sizeof(reset_values) / sizeof(reset_values[0])); i++) {
-		core->reg.system[reset_values[i].id] = reset_values[i].value;
+	for (i = 0U; i < number; i++) {
+		core->reg.system[values[i].id] = values[i].value;
 	}
+}
+
+void armv8a_system_be_cortex_a53(TargetCoreType *core)
+{
+	set_registers(core, cortex_a53_values, sizeof(cortex_a53_values) / sizeof(cortex_a53_values[0]));
+}
+
+void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz)
+{
+	core->counter_hz = hz;
+	core->reg.system[A64_SYSREG_CNTFRQ_EL0] = hz;
+}
+
+static std_bool is_cortex_a53(const TargetCoreType *core)
+{
+	return ((core->reg.system[A64_SYSREG_MIDR_EL1] >> 4U) & 0xFFFU) == PART_CORTEX_A53;
+}
+
+void armv8a_system_reset(TargetCoreType *core)
+{
+	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
+	core->counter_hz = ARMV8A_COUNTER_HZ;
 	core->reg.system[A64_SYSREG_MPIDR_EL1] |= core->core_id;	/* Aff0 */
 	core->reg.system[A64_SYSREG_VMPIDR_EL2] |= core->core_id;
 	core->reg.pstate.el = 2U;
@@ -181,13 +214,15 @@ static Std_ReturnType not_supported(TargetCoreType *core, const char *what, uint
 /* CCSIDR_EL1: the cache CSSELR_EL1 selects */
 static uint64 cache_size(const TargetCoreType *core)
 {
+	std_bool a53 = is_cortex_a53(core);
+
 	switch (core->reg.system[A64_SYSREG_CSSELR_EL1]) {
 	case 0U:
-		return 0x701FE00AU;	/* L1 data: 32 KiB, 2 ways */
+		return a53 ? 0x700FE01AU : 0x701FE00AU;	/* L1 data: 32 KiB, 4 or 2 ways */
 	case 1U:
-		return 0x201FE012U;	/* L1 instruction: 48 KiB, 3 ways */
+		return a53 ? 0x201FE00AU : 0x201FE012U;	/* L1 instruction: 32 KiB, 2 ways, or 48 KiB, 3 ways */
 	case 2U:
-		return 0x707FE07AU;	/* L2: 1 MiB, 16 ways */
+		return a53 ? 0x701FE07AU : 0x707FE07AU;	/* L2: 512 KiB or 1 MiB, 16 ways */
 	default:
 		return 0U;
 	}
@@ -234,7 +269,7 @@ Std_ReturnType A64SystemRead(TargetCoreType *core, uint32 id, uint64 *value)
 		*value = system[id] | dc_zva_prohibited(core);
 		return STD_E_OK;
 	case A64_SYSREG_PMCR_EL0:
-		*value = PMCR_IDENTIFICATION | system[id];
+		*value = PMCR_IDENTIFICATION | (is_cortex_a53(core) ? PMCR_IDCODE_CORTEX_A53 : PMCR_IDCODE_CORTEX_A72) | system[id];
 		return STD_E_OK;
 	case A64_SYSREG_PMCNTENCLR_EL0:
 		*value = system[A64_SYSREG_PMCNTENSET_EL0];

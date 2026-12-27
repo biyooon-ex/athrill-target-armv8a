@@ -109,7 +109,9 @@ add_library(athrill_armv8a_device STATIC ${ATHRILL_DEVICE_COMMON_SOURCES} ${ATHR
   src/device/device.c
   src/device/device_host.c
   src/device/device_tree.c
+  src/device/bcm2837_interrupts.c
   src/device/gic.c
+  src/device/interrupt_controller.c
   src/device/mmio_region.c
   src/debugger/executor/concrete_executor/dbg_target_cpu.c
   src/debugger/executor/concrete_executor/dbg_target_serial.c)
@@ -119,6 +121,7 @@ target_include_directories(athrill_armv8a_device PRIVATE
 armv8a_target(athrill_armv8a_device)
 target_link_libraries(athrill_armv8a_device PRIVATE athrill_device)
 set_source_files_properties(src/device/device.c src/device/device_host.c src/device/device_tree.c src/device/gic.c
+  src/device/bcm2837_interrupts.c src/device/interrupt_controller.c
   src/device/mmio_region.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 
 add_library(athrill_bus STATIC ${ATHRILL_BUS_SOURCES})
@@ -152,6 +155,9 @@ if(BUILD_TESTING)
     add_test(NAME ${generator}-up-to-date
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/${generator}.py" --check)
   endforeach()
+  add_test(NAME raspberry-pi-os
+    COMMAND "${CMAKE_COMMAND}" -E env "ATHRILL3=$<TARGET_FILE:athrill3>"
+      "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test/raspberry_pi_os/test_boot.py")
   # A test of athrill3, and with ATHRILL_ENABLE_JIT the same with the JIT: code
   # is translated when it was visited more often than threshold.
   function(add_athrill_test name threshold)
@@ -224,6 +230,10 @@ if(BUILD_TESTING)
       set_tests_properties(parallel-threads-jit order-threads-jit order-threads-jit-visits PROPERTIES PROCESSORS 4)
     endif()
   endif()
+  add_executable(armv8a-bcm2837-interrupts-test test/bcm2837/bcm2837_interrupts_test.c src/device/bcm2837_interrupts.c)
+  armv8a_target(armv8a-bcm2837-interrupts-test)
+  target_link_libraries(armv8a-bcm2837-interrupts-test PRIVATE athrill_armv8a_config)
+  add_test(NAME bcm2837-interrupts COMMAND armv8a-bcm2837-interrupts-test)
   if(ATHRILL_ENABLE_JIT)
     # The JIT against the interpreter: random programs, instruction by instruction.
     add_executable(armv8a-jit-diff-test test/jit/jit_diff_test.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
@@ -237,6 +247,12 @@ if(BUILD_TESTING)
       add_athrill_test(linux-${board} 16
         "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
     endforeach()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspizero2w-smp.elf")
+      foreach(board raspizero2w raspizero2w-smp)
+        add_athrill_test(linux-${board} 16
+          "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
+      endforeach()
+    endif()
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspi4-smp.elf")
       foreach(board virt-smp raspi4-smp)
         add_athrill_test(linux-${board} 16

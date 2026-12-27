@@ -16,6 +16,7 @@
 
 struct AthrillDeviceMmioOps;
 struct AthrillDeviceRuntime;
+struct Armv8aBcm2837Tag;
 struct Armv8aGicTag;
 struct Armv8aMmioOpsTag;
 
@@ -53,6 +54,7 @@ typedef struct TargetDeviceState {
 	std_bool print_instructions;
 	Armv8aGicConfig gic_config;
 	struct Armv8aGicTag *gic;	/* gic.c; NULL: the board has none */
+	struct Armv8aBcm2837Tag *bcm2837;	/* bcm2837_interrupts.c, in the place of a GIC */
 	struct AthrillDeviceRuntime *runtime;
 	struct ConsoleInputBuffer *console_input;
 	std_bool serial_escape;

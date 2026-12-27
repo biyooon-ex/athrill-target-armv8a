@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY = 1, 2, 3, 4, 5, 6	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB = 1, 2, 3, 4, 5, 6, 7, 8, 9	# the phandles
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
 CPUS = {
@@ -201,6 +201,216 @@ CPRMAN_VALUES = [
 ]
 
 
+def raspizero2w_board():
+    """The parts of a Raspberry Pi Zero 2 W that are there so far, by their physical addresses (BCM2837)."""
+    return {
+        "#address-cells": [2],
+        "#size-cells": [2],
+        "compatible": ("raspberrypi,model-zero-2-w", "brcm,bcm2837"),
+        "athrill,structural": [],
+        "interrupt-parent": [GIC],		# of the devices: <bank number>
+        "cpus": {
+            "#address-cells": [1],
+            "#size-cells": [0],
+            "cpu@0": {"device_type": ("cpu",), "compatible": ("arm,cortex-a53",), "reg": [0]},
+        },
+        "interrupt-controller@40000000": {
+            "compatible": ("brcm,bcm2836-l1-intc",),
+            "#interrupt-cells": [2],
+            "interrupt-controller": [],
+            "reg": [0, 0x40000000, 0, 0x100],
+            "phandle": [LOCAL_INTERRUPTS],
+        },
+        "arm-control@3f00b000": {		# the start of the interrupt controller's page: nothing is known to be there
+            "compatible": ("athrill,register-block",),
+            "reg": [0, 0x3F00B000, 0, 0x200],
+        },
+        **bcm2837_firmware(),
+        **bcm2837_sd_card(),
+        "interrupt-controller@3f00b200": {
+            "compatible": ("brcm,bcm2836-armctrl-ic",),
+            "#interrupt-cells": [2],
+            "interrupt-controller": [],
+            "reg": [0, 0x3F00B200, 0, 0x200],
+            "phandle": [GIC],
+        },
+        "cprman@3f101000": {		# the clocks, as the firmware leaves them
+            "compatible": ("athrill,register-block", "brcm,bcm2835-cprman"),
+            "reg": [0, 0x3F101000, 0, 0xA0, 0, 0x3F1010A8, 0, 0x1F58],	# the PWM has its own clock
+            "athrill,reset-values": BCM2837_CPRMAN_VALUES,
+            "athrill,read-set": [0x114, 0x1F00],		# LOCK: the PLLs run
+            "athrill,read-clear": [0x008, 0xFF000000, 0x0F0, 0xFF000000],	# the password
+            "athrill,read-follow": [0x008, 0x008, 0x10, 3, 0x0F0, 0x0F0, 0x10, 3],	# BUSY is ENAB
+        },
+        "gpio@3f200000": {
+            "compatible": ("brcm,bcm2835-gpio",),
+            "reg": [0, 0x3F200000, 0, 0xB4],
+            "interrupts": [2, 17, 2, 18],
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "phandle": [GPIO],
+            "athrill,alternate-gpios": [PWM, 0, 0, PWM, 1, 0, PWM, 0, 0, PWM, 1, 0],
+            "athrill,alternate-pins": [12, 4, 13, 4, 18, 2, 19, 2],
+        },
+        "pwm@3f20c000": {
+            "compatible": ("brcm,bcm2835-pwm",),
+            "reg": [0, 0x3F20C000, 0, 0x28, 0, 0x3F1010A0, 0, 0x8],
+            "athrill,clock-sources": [1, 19200000, 6, 500000000],	# the oscillator and PLLD_PER
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "phandle": [PWM],
+        },
+        "spi@3f204000": {
+            "compatible": ("brcm,bcm2835-spi",),
+            "reg": [0, 0x3F204000, 0, 0x200],
+            "interrupts": [2, 22],
+            "dmas": [DMA, 6, DMA, 7],
+            "dma-names": ("tx", "rx"),
+            "#address-cells": [1],
+            "#size-cells": [0],
+            "cs-gpios": [GPIO, 8, 1],
+            "ethernet@0": {		# as dtoverlay=w5500 of Raspberry Pi OS has it
+                "compatible": ("wiznet,w5500",),
+                "reg": [0],
+                "spi-max-frequency": [30000000],
+                "int-gpios": [GPIO, 25, 1],
+            },
+        },
+        # Linux switches all three on: 0 of the camera's connector, 1 of the pins 2 and 3, 2 of HDMI
+        **{"i2c@%x" % address: {
+            "compatible": ("brcm,bcm2835-i2c",),
+            "reg": [0, address, 0, 0x1000],
+            "interrupts": [2, 21],
+            "clock-frequency": [100000],
+            "#address-cells": [1],
+            "#size-cells": [0],
+        } for address in (0x3F205000, 0x3F804000, 0x3F805000)},
+        "aux@3f215000": {		# which of the mini UART and the SPI 1 and 2 are on: none
+            "compatible": ("athrill,register-block", "brcm,bcm2835-aux"),
+            "reg": [0, 0x3F215000, 0, 0x8],
+        },
+        "ethernet@3f300000": {		# in the place of the SDIO controller with the Wi-Fi chip
+            "compatible": ("virtio,mmio",),
+            "reg": [0, 0x3F300000, 0, 0x200],
+            "interrupts": [2, 30],
+        },
+        "clock": UART_BAUD_CLOCK,
+        "serial@3f201000": {
+            **PL011,
+            "reg": [0, 0x3F201000, 0, 0x200],
+            "interrupts": [2, 25],
+            "arm,primecell-periphid": [0x00241011],
+        },
+        "timer": {
+            "compatible": ("arm,armv7-timer",),
+            "interrupt-parent": [LOCAL_INTERRUPTS],
+            "interrupts": [0, LEVEL_HIGH, 1, LEVEL_HIGH, 3, LEVEL_HIGH, 2, LEVEL_HIGH],
+            "clock-frequency": [19200000],
+        },
+    }
+
+
+def bcm2837_firmware():
+    """The firmware, and what only has to be there when a kernel for all Raspberry Pis starts."""
+    return {
+        "mailbox@3f00b880": {
+            "compatible": ("brcm,bcm2835-mbox",),
+            "reg": [0, 0x3F00B880, 0, 0x40],
+            "interrupts": [0, 1],
+            "athrill,board-revision": [0x00902120],		# Zero 2 W, revision 1.0, 512 MB
+            "athrill,arm-memory": [0, 0x1C000000],
+            "athrill,framebuffer-memory": [0x1C000000, 0x01000000],	# in the GPU's part
+            "athrill,screen-input": [USB],
+            "athrill,dma-channels": [0x7F35],
+            "athrill,clock-rates": BCM2837_FIRMWARE_CLOCKS,
+        },
+        "doorbells@3f00b840": {		# to the GPU, which does not answer
+            "compatible": ("athrill,register-block", "brcm,bcm2836-vchiq"),
+            "reg": [0, 0x3F00B840, 0, 0x40],
+        },
+        "power@3f100000": {		# power domains, the watchdog and the restart
+            "compatible": ("brcm,bcm2835-pm",),
+            "reg": [0, 0x3F100000, 0, 0x114],
+        },
+        "bridges@3f00a000": {		# of the power domains to the rest: they stop and start when asked
+            "compatible": ("athrill,register-block",),
+            "reg": [0, 0x3F00A000, 0, 0x24],
+            "athrill,reset-values": [0x20, 0x62726467],		# "brdg"
+            "athrill,read-follow": [cell for at in range(0x8, 0x20, 4) for cell in (at, at, 1, 1)],	# ACK is REQ
+        },
+        "random@3f104000": {		# the same numbers in each run
+            "compatible": ("athrill,register-block", "brcm,bcm2835-rng"),
+            "reg": [0, 0x3F104000, 0, 0x10],
+            "athrill,read-set": [0x4, 0x01000000],		# a number is there
+            "athrill,read-random": [0x8],
+        },
+        "thermal@3f212000": {
+            "compatible": ("athrill,register-block", "brcm,bcm2837-thermal"),
+            "reg": [0, 0x3F212000, 0, 0x8],
+            "athrill,reset-values": [0x4, 0x400 | 682],	# valid; 412 - 0.538 * 682 = 45 degrees
+        },
+        "usb@3f980000": {		# with a keyboard and a pointer
+            "compatible": ("brcm,bcm2835-usb",),
+            "reg": [0, 0x3F980000, 0, 0x10000],
+            "interrupts": [1, 9],
+            "athrill,usb-input": [],
+            "phandle": [USB],
+        },
+    }
+
+
+def bcm2837_sd_card():
+    """The slot for the SD card, its controller, and the DMA controller."""
+    return {
+        "dma-controller@3f007000": {
+            "compatible": ("brcm,bcm2835-dma",),
+            "reg": [0, 0x3F007000, 0, 0x1000],
+            "interrupts": [cell for line in [*range(16, 27), 27, 27, 27, 27] for cell in (1, line)],
+            "#dma-cells": [1],
+            "phandle": [DMA],
+        },
+        "mmc@3f202000": {
+            "compatible": ("brcm,bcm2835-sdhost",),
+            "reg": [0, 0x3F202000, 0, 0x100],
+            "interrupts": [2, 24],
+            "dmas": [DMA, 13],
+            "dma-names": ("rx-tx",),
+            "card": {"compatible": ("zephyr,sdmmc-disk",)},
+        },
+    }
+
+
+# id, rate, lowest and highest rate: the values without settings in config.txt
+BCM2837_FIRMWARE_CLOCKS = [
+    1, 200000000, 200000000, 200000000,		# EMMC
+    2, 48000000, 0, 1000000000,			# UART
+    3, 1000000000, 600000000, 1000000000,	# ARM
+    4, 400000000, 250000000, 400000000,		# core
+    5, 300000000, 250000000, 300000000,		# V3D
+    6, 300000000, 250000000, 300000000,		# H264
+    7, 300000000, 250000000, 300000000,		# ISP
+    8, 450000000, 400000000, 450000000,		# SDRAM
+    9, 0, 0, 2400000000,			# pixel
+    10, 0, 0, 500000000,			# PWM
+]
+
+
+# PLLD is 19.2 MHz * (104 + 0x2AAAB / 2^20) = 2000 MHz. Divided by 5 it is the
+# VPU's clock of 400 MHz, and by 4 and then by 10.4167 the UART's of 48 MHz.
+BCM2837_CPRMAN_VALUES = [
+    0x008, 0x00000056,	# VPUCTL: on, from PLLD_CORE
+    0x00C, 0x00001000,	# VPUDIV: 1
+    0x0E0, 0x00000011,	# TSENSCTL: on, from the oscillator
+    0x0E4, 0x0000A000,	# TSENSDIV: 10
+    0x0F0, 0x00000216,	# UARTCTL: on, from PLLD_PER, with a fraction
+    0x0F4, 0x0000A6AB,	# UARTDIV: 10.4167
+    0x1140, 0x00021068,	# PLLD_CTRL: runs, 19.2 MHz / 1 * 104
+    0x1240, 0x0002AAAB,	# PLLD_FRAC
+    0x1440, 5,		# PLLD_CORE
+    0x1540, 4,		# PLLD_PER
+]
+
+
 def gpio_board():
     """GPIO and the UART of a Raspberry Pi 3, which QEMU has. The GIC is there because Athrill needs one."""
     return board("athrill,armv8a-test", {
@@ -297,7 +507,8 @@ def main():
         with open(sys.argv[3], "wb") as f:
             f.write(blob({**linux_board(int(sys.argv[2])), "cpus": FOUR_CPUS}, (0x40000000, 0x1000)))
         return
-    for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(), "raspimouse": raspimouse_board()}.items():
+    for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
+                          "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)
         if "--check" in sys.argv[1:]:

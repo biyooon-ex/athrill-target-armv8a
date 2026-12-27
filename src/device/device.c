@@ -6,11 +6,12 @@
 #include "a64_jit.h"
 #include "armv8a_system.h"
 #include "armv8a_timer.h"
+#include "bcm2837_interrupts.h"
 #include "console_input_buffer.h"
 #include "cpu_config_ops.h"
 #include "device_access.h"
 #include "device_tree.h"
-#include "gic.h"
+#include "interrupt_controller.h"
 #include "std_device_ops.h"
 #include "std_errno.h"
 #include "cpuemu_ops.h"
@@ -73,7 +74,7 @@ void target_machine_finish(void)
 void target_machine_destroy(void)
 {
 	armv8a_device_tree_destroy(&virtual_cpu.target_state.device);
-	armv8a_gic_destroy();
+	armv8a_interrupt_controller_destroy();
 	armv8a_cpu_destroy();
 }
 #endif
@@ -127,13 +128,15 @@ void device_raise_int(uint16 intno)
 	(void)intc_raise_intr(intno);
 }
 
-/* The debugger's interrupt command: an edge of an SPI, by its GIC number */
+/* The debugger's interrupt command: an edge of a line, by its number at the GIC or the BCM2837's controller */
 int intc_raise_intr(uint32 intno)
 {
-	if ((intno < 32U) || (intno > 255U)) {
+	uint32 last = (virtual_cpu.target_state.device.bcm2837 != NULL) ? (BCM2837_LINES - 1U) : 255U;
+
+	if ((intno < 32U) || (intno > last)) {
 		return STD_E_INVALID;
 	}
-	armv8a_gic_set_interrupt(intno, TRUE);
-	armv8a_gic_set_interrupt(intno, FALSE);
+	armv8a_interrupt_set(intno, TRUE);
+	armv8a_interrupt_set(intno, FALSE);
 	return STD_E_OK;
 }
