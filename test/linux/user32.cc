@@ -91,6 +91,29 @@ static void atomics(void)
 		(int)(all * 0x100000001ULL != d), (long)all - plain);
 }
 
+/* LDRD and STRD at a multiple of 8: both words are of the same time. */
+static void pairs(void)
+{
+	alignas(8) static uint32_t words[2];
+	std::atomic<int> wrong{0};
+
+	in_threads([&](int n) {
+		for (int i = 0; i < 20000 * rounds; i++) {
+			register uint32_t a __asm__("r2") = n * 1000000 + i;
+			register uint32_t b __asm__("r3") = a;
+
+			if (n < 4) {
+				__asm__ volatile("strd %0, %1, [%2]" :: "r"(a), "r"(b), "r"(words) : "memory");
+			}
+			else {
+				__asm__ volatile("ldrd %0, %1, [%2]" : "=r"(a), "=r"(b) : "r"(words) : "memory");
+				wrong += a != b;
+			}
+		}
+	});
+	std::printf("pairs: %d of two times\n", wrong.load());
+}
+
 static thread_local uint32_t own = 5;
 static thread_local std::string text = "start";
 
@@ -444,6 +467,7 @@ int main(int argc, char **argv)
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	machine();
 	atomics();
+	pairs();
 	thread_local_data();
 	queue();
 	calculations();

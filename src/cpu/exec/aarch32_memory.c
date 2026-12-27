@@ -30,16 +30,14 @@ Std_ReturnType armv8a_user_write(TargetCoreType *core, uint32 address, uint32 si
 	uint32 left = ARMV8A_PAGE_SIZE - (address & ARMV8A_PAGE_MASK);
 	Std_ReturnType err;
 
-	if (!armv8a_in_order(core)) {
-		return ARMV8A_E_ORDER;
-	}
 	if (address > UINT32_MAX - (size - 1U)) {
 		err = armv8a_user_wrap(core, address, size, TRUE, &value);
 	}
 	else {
 		err = armv8a_memory_write(core, address, size, A64AccessType_NORMAL, value);
 	}
-	if (err != STD_E_OK) {
+	/* Beside other threads a store-exclusive compares the memory, as in A64. */
+	if ((err != STD_E_OK) || armv8a_is_parallel(core)) {
 		return err;
 	}
 	if (size > left) {

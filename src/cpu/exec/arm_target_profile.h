@@ -117,9 +117,6 @@ static inline Std_ReturnType ArmMemU_unpriv_W(TargetCoreType *core, uint32 addre
 
 static inline Std_ReturnType ArmMemA_R(TargetCoreType *core, uint32 address, uint32 size, uint32 *value)
 {
-	if (!armv8a_in_order(core)) {
-		return ARMV8A_E_ORDER;
-	}
 	if ((address & (size - 1U)) != 0U) {
 		return A64AlignmentFault(core, address, FALSE);
 	}
@@ -132,6 +129,36 @@ static inline Std_ReturnType ArmMemA_W(TargetCoreType *core, uint32 address, uin
 		return A64AlignmentFault(core, address, TRUE);
 	}
 	return ArmMemU_W(core, address, size, value);
+}
+
+/* One access at a multiple of 8: other cores see both words or none. */
+#define ARM_PROFILE_DUAL_ACCESS
+static inline Std_ReturnType ArmDualRead(TargetCoreType *core, uint32 address, uint32 *data, uint32 *data2)
+{
+	uint64 value;
+	Std_ReturnType err;
+
+	if ((address & 7U) != 0U) {
+		err = ArmMemA_R(core, address, 4U, data);
+		return (err != STD_E_OK) ? err : ArmMemA_R(core, address + 4U, 4U, data2);
+	}
+	err = armv8a_memory_read(core, address, 8U, A64AccessType_NORMAL, &value);
+	if (err == STD_E_OK) {
+		*data = (uint32)ArmDataOrder(core, (uint32)value, 4U);
+		*data2 = (uint32)ArmDataOrder(core, (uint32)(value >> 32U), 4U);
+	}
+	return err;
+}
+
+static inline Std_ReturnType ArmDualWrite(TargetCoreType *core, uint32 address, uint32 data, uint32 data2)
+{
+	Std_ReturnType err;
+
+	if ((address & 7U) != 0U) {
+		err = ArmMemA_W(core, address, 4U, data);
+		return (err != STD_E_OK) ? err : ArmMemA_W(core, address + 4U, 4U, data2);
+	}
+	return armv8a_user_write(core, address, 8U, (ArmDataOrder(core, data2, 4U) << 32U) | ArmDataOrder(core, data, 4U));
 }
 
 #define ARM_PROFILE_EXCLUSIVE_ACCESS

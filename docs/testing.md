@@ -466,6 +466,7 @@ QEMU's Raspberry Pi 3A+ (`user32.expected`):
 | Part | What |
 |---|---|
 | atomics | 8, 16, 32 and 64 bits and a mutex, eight threads |
+| pairs | `LDRD` and `STRD`: never one word of one thread and one of another |
 | thread's own data, queue | the thread register; threads that sleep and wake each other |
 | calculations | VFP, Neon and long division in eight threads, with signals whose handler uses the same registers |
 | page faults | lists of registers, doubles, Neon structures and unaligned words over the edge of a page that is not there yet |

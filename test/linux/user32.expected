@@ -1,6 +1,7 @@
 athrill# /root/arm 1
 machine: aarch64, pointers of 4 bytes, neon 1, vfpv4 1, idiv 1, crc32 1
 atomics: lost 0 0 0 0, with the mutex 0
+pairs: 0 of two times
 thread's own data: 0 wrong
 queue: 0 too much
 calculations: 9ea133fa 9a1b84ac, 0 other results, with signals
@@ -13,6 +14,7 @@ kernel functions: version 5, swap 0 9, thread 1, clock back 0
 athrill# /root/thumb 1
 machine: aarch64, pointers of 4 bytes, neon 1, vfpv4 1, idiv 1, crc32 1
 atomics: lost 0 0 0 0, with the mutex 0
+pairs: 0 of two times
 thread's own data: 0 wrong
 queue: 0 too much
 calculations: 9ea133fa 9a1b84ac, 0 other results, with signals
