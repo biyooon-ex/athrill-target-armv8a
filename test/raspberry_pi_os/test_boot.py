@@ -407,7 +407,7 @@ class BootTest(unittest.TestCase):
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
 
     def test_seed(self):
-        """The number, the directory's name and how often the system has started make the random numbers."""
+        """The number alone makes the Ethernet address, and with the count of the starts the random numbers."""
         self.make_card()
 
         def seeds(seed, name, starts=1):
@@ -420,18 +420,24 @@ class BootTest(unittest.TestCase):
                     machine.write_files(None)
             with open(os.path.join(options.dir, "system.elf"), "rb") as file:
                 data = file.read()
-            chosen = Devicetree(data[data.index(b"\xd0\x0d\xfe\xed"):]).node("/chosen").properties
+            result = Devicetree(data[data.index(b"\xd0\x0d\xfe\xed"):])
+            chosen = result.node("/chosen").properties
             self.assertEqual((len(chosen["rng-seed"]), len(chosen["kaslr-seed"])), (64, 8))
-            return chosen["rng-seed"], chosen["kaslr-seed"]
+            address = result.node("/soc/spi@7e204000/eth1@0").properties["local-mac-address"]
+            return chosen["rng-seed"], chosen["kaslr-seed"], address
 
         first = seeds(7, "a")
         self.assertEqual(seeds(7, "a"), first)
-        self.assertEqual(seeds(7, "x/a"), first)
-        for other in (seeds(8, "a"), seeds(7, "b"), seeds(7, "a", 2), seeds(None, "a"), seeds(None, "a")):
+        self.assertEqual(seeds(7, "x/b"), first)
+        for other in (seeds(8, "a"), seeds(7, "a", 2), seeds(None, "a"), seeds(None, "a")):
             self.assertNotEqual(other[0], first[0])
             self.assertNotEqual(other[1], first[1])
         self.assertEqual(seeds(7, "a", 2), seeds(7, "a", 2))
-        self.assertNotEqual(seeds(None, "a"), seeds(None, "a"))
+        self.assertNotEqual(seeds(None, "a")[:2], seeds(None, "a")[:2])
+        self.assertEqual(seeds(None, "a")[2], boot.MAC)
+        self.assertEqual(seeds(7, "a", 2)[2], first[2])
+        self.assertEqual((len(first[2]), first[2][0]), (6, 2))
+        self.assertEqual(len({first[2], seeds(8, "a")[2], boot.MAC, boot.seed_address(7, "bluetooth")}), 4)
 
     def test_can(self):
         self.make_card()
