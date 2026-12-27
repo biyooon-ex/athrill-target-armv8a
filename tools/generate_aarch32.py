@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 import aarch32_glue
+import aarch32_jit
 import aarch32_neon
 import aarch32_vfp
 import generate_aarch32_insn_tests
@@ -267,6 +268,7 @@ def generate_decoder(decoder, rules, table, banner, narrow_rules=()):
     fields = {name: rule.fields for name, rule in [*narrow_rules, *rules]}
     neon = {name for name, rule in rules if rule.neon}
     yield ROOT / f"src/cpu/exec/{stem}_gen.c", aarch32_glue.generate(decoder, names, set(table), fields, banner, neon)
+    yield ROOT / f"src/cpu/jit/{stem}_jit_gen.c", aarch32_jit.generate(decoder, names, set(table), fields, banner, neon)
 
 
 def generate(path):

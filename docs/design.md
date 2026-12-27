@@ -31,12 +31,20 @@ the pc has come to its first instruction 16 times
   SIMD, exclusive accesses, other MRS), a call after which the run ends (SVC,
   ERET, MSR, TLBI and the like), or the block ends before it (HVC, SMC, BRK,
   WFI, WFE).
+- `arm_jit_gen.c` and `thumb_jit_gen.c` say the same for A32 and T32, from
+  `tools/aarch32_glue.py` (`tools/aarch32_jit.py`); `aarch32_jit_emit.c` makes
+  their host code. Integer instructions, branches, IT, loads and stores have
+  it; floating point, Advanced SIMD, exclusive accesses and rarer ones are
+  calls of the executor. A condition is a jump over the instruction. Within an
+  IT block the conditions are known when the block is translated: it is only
+  for this place in the IT block.
 - `src/cpu/jit/a64_jit_emit.c` makes the host code, a function for each
   pseudo-code function with the same inputs, through the block builder of
   Athrill's core (`src/main/jit/athrill_jit.h`).
 - `src/cpu/jit/a64_jit.c` finds, makes, links and runs the blocks. They belong
   to a page of the decode cache, so to the physical address, and there to a
-  mapping: the virtual address and the exception level they were made for.
+  mapping: the virtual address, the exception level and the instruction set they
+  were made for.
 - A load or store looks into the TLB as `armv8a_memory.h` does and goes
   straight to the host's memory. Where that is not possible (no entry, a
   device, an address that is not aligned) the block calls the executor.
@@ -235,8 +243,7 @@ identification registers. The instructions are the same as the Cortex-A72's here
 With `DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1` in the device configuration, EL0 has AArch32: a
 64-bit Linux then runs programs of 32 bits (`armhf`), in A32 and T32, with VFP and
 Advanced SIMD. The higher levels stay 64-bit, so a 32-bit kernel, as in the 32-bit
-Raspberry Pi OS, does not run. The JIT leaves 32-bit code to the interpreter, and
-translates the kernel and 64-bit programs beside it. The cryptographic instructions are
+Raspberry Pi OS, does not run. The JIT translates 32-bit code, too. The cryptographic instructions are
 left out as in A64. `ID_AA64MMFR0_EL1` does not tell of big-endian data at EL0, so Linux
 does not allow SETEND.
 [The instructions' tests](../test/aarch32/README.md),

@@ -219,9 +219,16 @@ static inline AthrillAddrType cpu_get_pc(const TargetCoreType *core)
 	return core->reg.pc;
 }
 
+/* Where the core keeps R[n] of an AArch32 mode: x[...]. User mode has X0 to X14; it is the only one yet. */
+static inline uint32 armv8a_register_place(uint32 mode, uint32 n)
+{
+	(void)mode;
+	return n;
+}
+
 static inline uint32 armv8a_user_register(const TargetCoreType *core, uint32 n)
 {
-	return (uint32)core->reg.x[n];
+	return (uint32)core->reg.x[armv8a_register_place(core->reg.pstate.mode, n)];
 }
 
 /* The core's interface has a 32-bit stack pointer here. */

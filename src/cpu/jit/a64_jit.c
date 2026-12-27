@@ -29,6 +29,7 @@
 #include "a64_jit.h"
 #include "a64_jit_emit.h"
 #include "a64_exec.h"
+#include "aarch32_jit.h"
 #include "arm_common/a64_pseudo_interrupt.h"
 #include "armv8a_memory.h"
 #include "athrill_idle_spin_halt.h"
@@ -44,7 +45,7 @@
 /* How often the pc has to come to an instruction before it is translated */
 #define DEFAULT_THRESHOLD 16U
 #define THRESHOLD_MAX 60000U
-#define REFUSED 0xFFFFU		/* no block can begin with the instruction in refused[] */
+#define REFUSED 0xFFFFU		/* no block can begin with the instruction in refused */
 #define BLOCK_COMPARED 0x00FFFFFFC0000000ULL	/* VA[55:30] */
 #define SPACES 32U		/* address spaces that are kept */
 #define ASID_COMPARED 0xFFU	/* an ASID may have 8 bits only; more pages go than have to with 16 */
@@ -55,6 +56,8 @@ typedef struct {
 	A64Executor execute;
 	uint32 insn;
 	uint32 number;		/* in the block, from 1 */
+	uint32 size;		/* its bytes */
+	uint32 it;		/* PSTATE.IT before it */
 	uint64 pc;
 } CalledInsn;
 
@@ -64,15 +67,22 @@ typedef struct {
 	CalledInsn *called;
 } Block;
 
-/* A page's blocks for one virtual address and exception level */
+/* An address where an instruction may begin */
+typedef struct {
+	Block *block;
+	uint32 refused;		/* the instruction that no block can begin with */
+	uint16 visits;
+} Place;
+
+/* A page's blocks for one virtual address, exception level and state (a64_jit_state()) */
 typedef struct Armv8aJitMappingTag {
 	struct Armv8aJitMappingTag *next;
 	Armv8aDecodePage *page;
 	uint64 address;
 	uint32 el;
-	uint16 visits[ARMV8A_DECODE_PAGE_ENTRIES];
-	uint32 refused[ARMV8A_DECODE_PAGE_ENTRIES];
-	Block *blocks[ARMV8A_DECODE_PAGE_ENTRIES];
+	uint32 state;
+	uint32 unit;		/* the bytes between two places: 2 for T32, else 4 */
+	Place places[];
 } Mapping;
 
 struct Armv8aJitPageTag {
@@ -183,9 +193,9 @@ static void free_mapping(TargetCoreType *core, Mapping *mapping)
 {
 	uint32 i;
 
-	for (i = 0U; i < ARMV8A_DECODE_PAGE_ENTRIES; i++) {
-		if (mapping->blocks[i] != NULL) {
-			free_block(mapping->blocks[i]);
+	for (i = 0U; i < (ARMV8A_PAGE_SIZE / mapping->unit); i++) {
+		if (mapping->places[i].block != NULL) {
+			free_block(mapping->places[i].block);
 			core->jit->counts.blocks_dropped++;
 		}
 	}
@@ -373,30 +383,26 @@ static struct Armv8aJitCoreTag *core_part(TargetCoreType *core)
 	return core->jit;
 }
 
-static Mapping *existing_mapping(const Armv8aDecodePage *page, uint64 address, uint32 el)
+static Mapping *existing_mapping(const Armv8aDecodePage *page, uint64 address, uint32 el, uint32 state)
 {
 	Mapping *mapping = (page->jit != NULL) ? page->jit->mappings : NULL;
 
-	while ((mapping != NULL) && ((mapping->address != address) || (mapping->el != el))) {
+	while ((mapping != NULL) && ((mapping->address != address) || (mapping->el != el) || (mapping->state != state))) {
 		mapping = mapping->next;
 	}
 	return mapping;
 }
 
-/* The page's mapping for the virtual address and the level, made when it is not there; NULL: no memory */
-static Mapping *find_mapping(TargetCoreType *core, Armv8aDecodePage *page, uint64 address, uint32 el)
+/* The page's mapping for the virtual address, the level and the state, made when it is not there; NULL: no memory */
+static Mapping *find_mapping(TargetCoreType *core, Armv8aDecodePage *page, uint64 address, uint32 el, uint32 state)
 {
-	Mapping *mapping;
+	Mapping *mapping = existing_mapping(page, address, el, state);
+	uint32 unit = ((state & A64_JIT_STATE_THUMB) != 0U) ? 2U : 4U;
 
-	if (armv8a_is_parallel(core)) {		/* only one that is there: see must_be_alone() */
-		return existing_mapping(page, address, el);
+	if ((mapping != NULL) || armv8a_is_parallel(core)) {	/* see must_be_alone() */
+		return mapping;
 	}
 	if ((page->jit != NULL) && (page->jit->mapping_num >= MAPPINGS_MAX)) {
-		for (mapping = page->jit->mappings; mapping != NULL; mapping = mapping->next) {
-			if ((mapping->address == address) && (mapping->el == el)) {
-				return mapping;
-			}
-		}
 		a64_jit_forget_page(core, page);
 	}
 	if (page->jit == NULL) {
@@ -405,21 +411,26 @@ static Mapping *find_mapping(TargetCoreType *core, Armv8aDecodePage *page, uint6
 			return NULL;
 		}
 	}
-	for (mapping = page->jit->mappings; mapping != NULL; mapping = mapping->next) {
-		if ((mapping->address == address) && (mapping->el == el)) {
-			return mapping;
-		}
-	}
-	mapping = calloc(1U, sizeof(*mapping));
+	mapping = calloc(1U, sizeof(*mapping) + ((ARMV8A_PAGE_SIZE / unit) * sizeof(mapping->places[0])));
 	if (mapping != NULL) {
 		mapping->page = page;
 		mapping->address = address;
 		mapping->el = el;
+		mapping->state = state;
+		mapping->unit = unit;
 		mapping->next = page->jit->mappings;
 		page->jit->mappings = mapping;
 		page->jit->mapping_num++;
 	}
 	return mapping;
+}
+
+/* Where jit_map has the page: A32 and T32 code in one page do not drive each other out. */
+static inline uint32 map_index(uint64 address, uint32 state)
+{
+	uint64 page = address >> ARMV8A_PAGE_SHIFT;
+
+	return (uint32)((((state & A64_JIT_STATE_THUMB) != 0U) ? (page + (ARMV8A_TLB_ENTRIES / 2U)) : page) % ARMV8A_TLB_ENTRIES);
 }
 
 /* ------------------------------------------------------------------ */
@@ -513,12 +524,12 @@ static void watch_writes(TargetCoreType *core, uint64 physical)
 }
 
 /* The instructions are in a block now: from the page's first one on, every core's writes to it are watched. */
-static void cover(Armv8aDecodePage *page, uint32 index, uint32 count)
+static void cover(Armv8aDecodePage *page, uint32 offset, uint32 size)
 {
 	uint32 i;
 	int id;
 
-	for (i = index; i < (index + count); i++) {
+	for (i = offset / 4U; i <= ((offset + size - 1U) / 4U); i++) {
 		page->jit->covered[i / 64U] |= 1ULL << (i % 64U);
 	}
 	if (page->jit->has_blocks) {
@@ -557,17 +568,47 @@ static int run_called(void *core_pointer, void *context, const void *argument)
 	return (core->device_accessed || core->jit_code_written) ? 1 : 0;
 }
 
+/* The same for AArch32; the instruction's condition holds. */
+static int run_called_aarch32(void *core_pointer, void *context, const void *argument)
+{
+	TargetCoreType *core = core_pointer;
+	A64JitContext *ctx = context;
+	const CalledInsn *called = argument;
+	uint32 next_pc = (uint32)called->pc + called->size;
+	uint32 thumb = core->reg.pstate.thumb;
+	Std_ReturnType err;
+
+	core->reg.pc = called->pc;
+	core->next_pc = next_pc;
+	core->reg.pstate.it = (uint8)called->it;
+	*ctx->clock = ctx->start_clock + ctx->done + called->number;
+	err = called->execute(core, called->insn);
+	if (err != STD_E_OK) {
+		ctx->err = armv8a_complete_instruction(core, called->insn, (err == STD_E_INVALID) ? STD_E_DECODE : err);
+		return 1;
+	}
+	core->reg.pc = core->next_pc;
+	if (core->device_accessed || core->jit_code_written || (core->next_pc != next_pc) || (core->reg.pstate.thumb != thumb)) {
+		core->reg.pstate.it = (uint8)ArmITAdvance(called->it);
+		return 1;
+	}
+	core->reg.pstate.it = 0U;
+	return 0;
+}
+
 /* Calls the executor of the emitter's instruction. */
 static void emit_call(A64JitEmitter *e, Block *block)
 {
 	CalledInsn *called = &block->called[e->count - 1U];
 
-	called->execute = a64_find_executor(e->insn);
+	called->execute = (e->state == 0U) ? a64_find_executor(e->insn) : aarch32_jit_executor(e);
 	called->insn = e->insn;
 	called->number = e->count;
 	called->pc = e->pc;
+	called->size = e->size;
+	called->it = e->it;
 	athrill_jit_mov(e->b, athrill_jit_ctx((uint32)offsetof(A64JitContext, done), 8U), athrill_jit_done());
-	athrill_jit_call(e->b, run_called, called);
+	athrill_jit_call(e->b, (e->state == 0U) ? run_called : run_called_aarch32, called);
 	athrill_jit_jump_if(e->b, ATHRILL_JIT_NE, athrill_jit_result(), athrill_jit_imm(0), a64_jit_new_exit(e, FALSE, 0U));
 }
 
@@ -582,6 +623,8 @@ static void emit_rare_cases(A64JitEmitter *e, Block *block)
 		e->insn = rare->insn;
 		e->count = rare->count;
 		e->pc = rare->pc;
+		e->size = rare->size;
+		e->it = rare->it;
 		emit_call(e, block);
 		athrill_jit_jump(e->b, rare->resume);
 	}
@@ -596,7 +639,7 @@ static void emit_exits(A64JitEmitter *e)
 		athrill_jit_label_place(e->b, e->exits[i].label);
 		e->count = e->exits[i].count;
 		if (e->exits[i].to_target) {
-			a64_jit_exit_to(e, e->exits[i].target);
+			a64_jit_exit_to(e, e->state, e->exits[i].target);
 		}
 		else {
 			athrill_jit_count(e->b, e->count);
@@ -646,7 +689,7 @@ static uint32 block_length(const uint8 *code, uint32 available, uint64 pc)
 static AthrillJitLabel *emit_entry(A64JitEmitter *e, const Mapping *mapping, uint32 length)
 {
 	uint32 cell = (uint32)(offsetof(TargetCoreType, jit_map) + (sizeof(e->core->jit_map[0]) * mapping->el)
-		+ (sizeof(Mapping *) * ((mapping->address >> ARMV8A_PAGE_SHIFT) % ARMV8A_TLB_ENTRIES)));
+		+ (sizeof(Mapping *) * map_index(mapping->address, mapping->state)));
 	AthrillJitOperand scratch = athrill_jit_temp(0U, 8U);
 	AthrillJitLabel *elsewhere = athrill_jit_label_new(e->b);
 
@@ -667,13 +710,53 @@ static void emit_elsewhere(A64JitEmitter *e, AthrillJitLabel *elsewhere, uint64 
 	athrill_jit_exit(e->b);
 }
 
-/* Translates length instructions from code on; the result is how many it became, 0 for no block. */
-static uint32 translate(TargetCoreType *core, Block *block, const Mapping *mapping, uint64 pc, const uint8 *code, uint32 length)
+static A64JitResult translate_a64(A64JitEmitter *e, Block *block)
 {
+	A64JitResult result = a64_jit_translators[a64_decode(e->insn)](e, e->insn);
+
+	if ((result == A64_JIT_CALL) || (result == A64_JIT_CALL_LAST)) {
+		emit_call(e, block);
+	}
+	if (result == A64_JIT_CALL_LAST) {
+		athrill_jit_count(e->b, e->count);
+		athrill_jit_exit(e->b);
+		result = A64_JIT_END;
+	}
+	return result;
+}
+
+/* An instruction whose condition fails is jumped over. */
+static A64JitResult translate_aarch32(A64JitEmitter *e, Block *block)
+{
+	uint32 cond = aarch32_jit_condition(e);
+	AthrillJitLabel *skipped = NULL;
+	A64JitResult result;
+
+	if (cond < ARM_COND_AL) {
+		skipped = athrill_jit_label_new(e->b);
+		a64_jit_jump_if_holds(e, cond ^ 1U, skipped);
+	}
+	result = aarch32_jit_translate(e);
+	if (result == A64_JIT_CALL) {
+		emit_call(e, block);
+	}
+	if (skipped != NULL) {
+		athrill_jit_label_place(e->b, skipped);
+		if (result == A64_JIT_END) {
+			result = A64_JIT_DONE;
+		}
+	}
+	return result;
+}
+
+/* Translates length instructions from the page's code on; the result is how many bytes it became, 0 for no block. */
+static uint32 translate(TargetCoreType *core, Block *block, const Mapping *mapping, uint64 pc, uint32 length)
+{
+	const uint8 *page = mapping->page->code;
 	AthrillJitLabel *elsewhere;
 	A64JitEmitter e;
 	A64JitResult result = A64_JIT_DONE;
-	uint32 count;
+	uint32 size;
 
 	memset(&e, 0, sizeof(e));
 	e.b = athrill_jit_builder_create_in(core->jit->links[mapping->el]);
@@ -682,34 +765,38 @@ static uint32 translate(TargetCoreType *core, Block *block, const Mapping *mappi
 	}
 	e.core = core;
 	e.el = mapping->el;
+	e.state = mapping->state;
 	e.page = mapping->address;
 	e.pc = pc;
+	e.size = 4U;
 	elsewhere = emit_entry(&e, mapping, length);
 	while ((result != A64_JIT_END) && (e.count < length)) {
-		memcpy(&e.insn, &code[4U * e.count], 4U);
 		e.count++;
-		result = a64_jit_translators[a64_decode(e.insn)](&e, e.insn);
+		if (e.state == 0U) {
+			memcpy(&e.insn, &page[e.pc & ARMV8A_PAGE_MASK], 4U);
+			result = translate_a64(&e, block);
+		}
+		else {
+			aarch32_jit_read(&e, page);
+			result = translate_aarch32(&e, block);
+		}
 		if (result == A64_JIT_STOP) {
 			e.count--;
 			break;
 		}
-		if ((result == A64_JIT_CALL) || (result == A64_JIT_CALL_LAST)) {
-			emit_call(&e, block);
-		}
-		if (result == A64_JIT_CALL_LAST) {
-			athrill_jit_count(e.b, e.count);
-			athrill_jit_exit(e.b);
-			result = A64_JIT_END;
-		}
-		e.pc += 4U;
+		e.it = e.next_it;
+		e.pc += e.size;
 	}
-	count = e.count;
-	if (count == 0U) {
+	size = (uint32)(e.pc - pc);
+	if (size == 0U) {
 		athrill_jit_builder_abort(e.b);
 		return 0U;
 	}
-	if (result != A64_JIT_END) {
-		a64_jit_exit_to(&e, e.pc);
+	if (e.it != 0U) {
+		aarch32_jit_leave_in_it(&e);
+	}
+	else if (result != A64_JIT_END) {
+		a64_jit_exit_to(&e, e.state, e.pc);
 	}
 	emit_rare_cases(&e, block);
 	emit_exits(&e);
@@ -721,15 +808,16 @@ static uint32 translate(TargetCoreType *core, Block *block, const Mapping *mappi
 		core->jit->counts.blocks_failed++;
 		return 0U;
 	}
-	return count;
+	return size;
 }
 
-static Block *make_block(TargetCoreType *core, const Mapping *mapping, uint64 pc, uint32 index)
+/* It has much on its stack, which a64_jit_run() should not have each time. */
+static __attribute__((noinline)) Block *make_block(TargetCoreType *core, const Mapping *mapping, uint64 pc)
 {
-	const uint8 *code = &mapping->page->code[4U * index];
-	uint32 available = ARMV8A_DECODE_PAGE_ENTRIES - index;
+	uint32 offset = (uint32)pc & ARMV8A_PAGE_MASK;
+	uint32 available = (ARMV8A_PAGE_SIZE - offset) / mapping->unit;
 	Block *block = calloc(1U, sizeof(*block));
-	uint32 count = 0U;
+	uint32 size = 0U;
 
 	if (block == NULL) {
 		return NULL;
@@ -738,16 +826,17 @@ static Block *make_block(TargetCoreType *core, const Mapping *mapping, uint64 pc
 		available = A64_JIT_BLOCK_MAX;
 	}
 	block->called = calloc(available, sizeof(*block->called));
-	block->count = block_length(code, available, pc);
+	block->count = (mapping->state == 0U) ? block_length(&mapping->page->code[offset], available, pc)
+		: aarch32_jit_block_length(mapping->page->code, mapping->state, (uint32)pc, available);
 	if (block->called != NULL) {
-		count = translate(core, block, mapping, pc, code, block->count);
+		size = translate(core, block, mapping, pc, block->count);
 	}
-	if (count == 0U) {
+	if (size == 0U) {
 		free(block->called);
 		free(block);
 		return NULL;
 	}
-	cover(mapping->page, index, count);
+	cover(mapping->page, offset, size);
 	core->jit->counts.blocks_made++;
 	core->jit->counts.code_bytes += athrill_jit_code_size(block->code);
 	return block;
@@ -756,30 +845,44 @@ static Block *make_block(TargetCoreType *core, const Mapping *mapping, uint64 pc
 /* ------------------------------------------------------------------ */
 /* Running */
 
-/* No block here yet: count the visit, and translate when there were enough. */
-static Block *visit(TargetCoreType *core, Mapping *mapping, uint64 pc, uint32 index, std_bool *start)
+/* Four bytes to know the instruction again; T32 has 2 at the page's end. */
+static uint32 insn_at(const Mapping *mapping, uint64 pc)
 {
+	uint32 offset = (uint32)pc & ARMV8A_PAGE_MASK;
 	uint32 insn;
+	uint16 last;
 
-	memcpy(&insn, &mapping->page->code[4U * index], 4U);
-	if (mapping->visits[index] == REFUSED) {
-		if (mapping->refused[index] == insn) {
+	if (offset > (ARMV8A_PAGE_SIZE - 4U)) {
+		memcpy(&last, &mapping->page->code[offset], 2U);
+		return last;
+	}
+	memcpy(&insn, &mapping->page->code[offset], 4U);
+	return insn;
+}
+
+/* No block here yet: count the visit, and translate when there were enough. */
+static Block *visit(TargetCoreType *core, Mapping *mapping, uint64 pc, Place *place, std_bool *start)
+{
+	uint32 insn = insn_at(mapping, pc);
+
+	if (place->visits == REFUSED) {
+		if (place->refused == insn) {
 			*start = TRUE;		/* the interpreter runs this one; a block may follow it */
 			return NULL;
 		}
-		mapping->visits[index] = 0U;	/* other code by now */
+		place->visits = 0U;		/* other code by now */
 	}
-	mapping->visits[index]++;
-	if (mapping->visits[index] <= core->jit->threshold) {
+	place->visits++;
+	if (place->visits <= core->jit->threshold) {
 		return NULL;
 	}
-	mapping->blocks[index] = make_block(core, mapping, pc, index);
-	if (mapping->blocks[index] == NULL) {
-		mapping->visits[index] = REFUSED;
-		mapping->refused[index] = insn;
+	place->block = make_block(core, mapping, pc);
+	if (place->block == NULL) {
+		place->visits = REFUSED;
+		place->refused = insn;
 		*start = TRUE;
 	}
-	return mapping->blocks[index];
+	return place->block;
 }
 
 /* When the entry has gone for another page, nobody knows: kept with the space is wrong for EL0, kept without for EL1. */
@@ -795,17 +898,18 @@ static std_bool is_global(const Armv8aTlbEntry *entry, uint64 address, uint32 el
  * The mapping of the pc's page, when the TLB has the page: the interpreter
  * sees to the others, with their exceptions.
  */
-static Mapping *mapping_of_pc(TargetCoreType *core, uint64 pc)
+static Mapping *mapping_of_pc(TargetCoreType *core, uint64 pc, uint32 state)
 {
 	uint32 el = core->reg.pstate.el;
 	uint64 address = pc & ~(uint64)ARMV8A_PAGE_MASK;
+	uint32 index = map_index(pc, state);
 	const Armv8aTlbEntry *entry;
-	Mapping **cell = &core->jit_map[el][(pc >> ARMV8A_PAGE_SHIFT) % ARMV8A_TLB_ENTRIES];
+	Mapping **cell = &core->jit_map[el][index];
 
-	if ((*cell != NULL) && ((*cell)->address == address)) {
+	if ((*cell != NULL) && ((*cell)->address == address) && ((*cell)->state == state)) {
 		return *cell;
 	}
-	if (core->code_address != address) {
+	if (core->code_address != armv8a_code_address(core)) {
 		if ((armv8a_tlb_entry(core, el, pc)->execute_tag != address) || (armv8a_fetch_page(core) != STD_E_OK)) {
 			return NULL;
 		}
@@ -814,8 +918,8 @@ static Mapping *mapping_of_pc(TargetCoreType *core, uint64 pc)
 		return NULL;
 	}
 	entry = armv8a_tlb_entry(core, el, pc);
-	core->jit_map_global[el][(pc >> ARMV8A_PAGE_SHIFT) % ARMV8A_TLB_ENTRIES] = is_global(entry, address, el);
-	*cell = find_mapping(core, core->code_page, address, el);
+	core->jit_map_global[el][index] = is_global(entry, address, el);
+	*cell = find_mapping(core, core->code_page, address, el, state);
 	return *cell;
 }
 
@@ -827,6 +931,7 @@ static std_bool interrupt_taken(const TargetCoreType *core)
 	return (a64_physical_interrupts_taken(core) | virtual_interrupts) != 0U;
 }
 
+/* a64_jit_key() of the target */
 static uint64 target_of(const AthrillJitChainSlot *link)
 {
 	return athrill_jit_chain_tag(link) & ~(uint64)A64_JIT_SAME_PAGE;
@@ -835,7 +940,9 @@ static uint64 target_of(const AthrillJitChainSlot *link)
 /* The way that led here has the block at its end from now on. */
 static void link_to(struct Armv8aJitCoreTag *jit, uint64 pc, const Mapping *mapping, const Block *block)
 {
-	if ((jit->open_link != NULL) && (target_of(jit->open_link) == pc)) {
+	uint64 key = a64_jit_key(mapping->state, pc);
+
+	if ((jit->open_link != NULL) && (target_of(jit->open_link) == key)) {
 		if (jit->open_link_mapping == mapping) {
 			athrill_jit_chain_link_near(jit->open_link, block->code);
 		}
@@ -844,7 +951,7 @@ static void link_to(struct Armv8aJitCoreTag *jit, uint64 pc, const Mapping *mapp
 		}
 	}
 	if (jit->open_look_up) {
-		athrill_jit_chain_indirect_set(a64_jit_look_up_key(pc), block->code);
+		athrill_jit_chain_indirect_set((mapping->state == 0U) ? a64_jit_look_up_key(pc) : key, block->code);
 	}
 }
 
@@ -867,9 +974,12 @@ static uint64 run_block(TargetCoreType *core, const Block *block, uint64 max_clo
 	core->jit->open_look_up = (ctx.look_up != 0U);
 	if (core->jit->open_link != NULL) {
 		core->reg.pc = target_of(core->jit->open_link);
+		if (core->reg.pstate.mode != 0U) {
+			core->reg.pc = (uint32)core->reg.pc;
+		}
 		core->jit->open_link_mapping = NULL;
 		if ((athrill_jit_chain_tag(core->jit->open_link) & A64_JIT_SAME_PAGE) != 0U) {
-			core->jit->open_link_mapping = core->jit_map[core->reg.pstate.el][(core->reg.pc >> ARMV8A_PAGE_SHIFT) % ARMV8A_TLB_ENTRIES];
+			core->jit->open_link_mapping = core->jit_map[core->reg.pstate.el][map_index(core->reg.pc, a64_jit_state(core))];
 		}
 	}
 	core->jit->counts.runs++;
@@ -889,24 +999,32 @@ static uint64 must_be_alone(uint64 *clock, Std_ReturnType *err)
 	return 1U;
 }
 
-static std_bool will_translate(const Mapping *mapping, uint32 index, uint32 threshold)
+static std_bool will_translate(const Mapping *mapping, uint64 pc, const Place *place, uint32 threshold)
 {
-	uint32 insn;
-
-	if (mapping->visits[index] == REFUSED) {
-		memcpy(&insn, &mapping->page->code[4U * index], 4U);
-		return (mapping->refused[index] != insn) && (threshold == 0U);
+	if (place->visits == REFUSED) {
+		return (place->refused != insn_at(mapping, pc)) && (threshold == 0U);
 	}
-	return mapping->visits[index] >= threshold;
+	return place->visits >= threshold;
+}
+
+/* A block never begins with an illegal state, inside an IT block or with big-endian data. */
+static inline std_bool may_begin(const TargetCoreType *core, uint64 pc, uint32 state)
+{
+	if (state == 0U) {
+		return (pc & 3U) == 0U;
+	}
+	return ((state & (0xFFU | A64_JIT_STATE_IT(0xFFU))) == 0U) && (core->reg.pstate.mode != 0U) && (core->reg.pstate.big_endian == 0U)
+		&& ((pc & (core->reg.pstate.thumb ? 1U : 3U)) == 0U);
 }
 
 uint64 a64_jit_run(TargetCoreType *core, uint64 max_clocks, uint64 *clock, std_bool *start, Std_ReturnType *err)
 {
 	struct Armv8aJitCoreTag *jit = core_part(core);
 	uint64 pc = core->reg.pc;
-	uint32 index = (uint32)(pc & ARMV8A_PAGE_MASK) / 4U;
+	uint32 state = a64_jit_state(core);
 	std_bool may_start = *start;
 	Mapping *mapping;
+	Place *place;
 	Block *block;
 
 	*start = FALSE;
@@ -919,25 +1037,26 @@ uint64 a64_jit_run(TargetCoreType *core, uint64 max_clocks, uint64 *clock, std_b
 		}
 		forget_written_pages(core);
 	}
-	if ((core->interrupts && interrupt_taken(core)) || (core->reg.pstate.il_or_aarch32 != 0U) || ((pc & 3U) != 0U)) {
+	if ((core->interrupts && interrupt_taken(core)) || !may_begin(core, pc, state)) {
 		jit->open_link = NULL;
 		jit->open_look_up = FALSE;
 		*start = TRUE;
 		return 0U;
 	}
-	mapping = mapping_of_pc(core, pc);
+	mapping = mapping_of_pc(core, pc, state);
 	if (mapping == NULL) {
-		if (armv8a_is_parallel(core) && (core->code_page != NULL) && (core->code_address == (pc & ~(uint64)ARMV8A_PAGE_MASK))) {
+		if (armv8a_is_parallel(core) && (core->code_page != NULL) && (core->code_address == armv8a_code_address(core))) {
 			return must_be_alone(clock, err);
 		}
 		return 0U;
 	}
-	block = mapping->blocks[index];
+	place = &mapping->places[((uint32)pc & ARMV8A_PAGE_MASK) / mapping->unit];
+	block = place->block;
 	if ((block == NULL) && may_start) {
-		if (armv8a_is_parallel(core) && will_translate(mapping, index, jit->threshold)) {
+		if (armv8a_is_parallel(core) && will_translate(mapping, pc, place, jit->threshold)) {
 			return must_be_alone(clock, err);
 		}
-		block = visit(core, mapping, pc, index, start);
+		block = visit(core, mapping, pc, place, start);
 	}
 	if (block == NULL) {
 		return 0U;

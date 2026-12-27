@@ -317,7 +317,7 @@ static Std_ReturnType supply_clocks_jit(CpuType *cpu, CoreIdType core_id, uint64
 			(*clock)++;
 			count = 1U;
 			err = supply_clock(cpu, core_id);
-			if (core->reg.pc != (pc + 4U)) {
+			if ((core->reg.pc - pc - 1U) >= 4U) {	/* it was not the next one: a T32 instruction may have 2 bytes */
 				start = TRUE;
 			}
 		}

@@ -14,6 +14,7 @@
 #include "arm_common/a64_pseudo_dp.h"
 #include "arm_common/a64_pseudo_branch.h"
 #include "arm_common/a64_pseudo_ls.h"
+#include <string.h>
 
 #define A64_JIT_BLOCK_MAX 64U		/* instructions */
 
@@ -56,6 +57,8 @@ typedef struct {
 	uint32 insn;
 	uint32 count;
 	uint64 pc;
+	uint32 size;
+	uint32 it;
 } A64JitRareCase;
 
 /* The block that is being translated */
@@ -63,9 +66,13 @@ typedef struct {
 	AthrillJitBuilder *b;
 	TargetCoreType *core;
 	uint32 el;		/* the exception level it is for */
+	uint32 state;		/* and the state: 0 for AArch64, see a64_jit_state() */
 	uint64 page;		/* the virtual address of its page */
 	uint32 insn;
 	uint64 pc;		/* the instruction's virtual address */
+	uint32 size;		/* its bytes */
+	uint32 it;		/* PSTATE.IT before it, known here: the core has it only for an executor */
+	uint32 next_it;		/* and after it */
 	uint32 count;		/* the block's instructions, this one included */
 	A64JitExit exits[A64_JIT_BLOCK_MAX];
 	uint32 exit_num;
@@ -79,17 +86,40 @@ typedef A64JitResult (*A64JitTranslator)(A64JitEmitter *e, uint32 insn);
 /* a64_jit_gen.c; NULL: not in a block */
 extern const A64JitTranslator a64_jit_translators[A64_ID_NUM];
 
+/*
+ * What decides about a block besides the exception level and the address: the
+ * bytes il, mode, thumb and it of PSTATE as a word. A block runs with il and it
+ * 0; the whole word is 0 for AArch64.
+ */
+#define A64_JIT_STATE_MODE(mode) ((uint32)(mode) << 8U)
+#define A64_JIT_STATE_THUMB 0x10000U
+#define A64_JIT_STATE_IT(it) ((uint32)(it) << 24U)
+
+static inline uint32 a64_jit_state(const TargetCoreType *core)
+{
+	uint32 state;
+
+	memcpy(&state, &core->reg.pstate.il, sizeof(state));
+	return state;
+}
+
+/* The address and the state of a link's target. Bits 63 to 55 of an A64 address are all the same: is_plain_target(). */
+static inline uint64 a64_jit_key(uint32 state, uint64 pc)
+{
+	return (state == 0U) ? pc : ((1ULL << 63U) | ((uint64)(state >> 8U) << 32U) | (uint32)pc);
+}
+
 /* The number by which a branch to a register looks up its target: half of an address that is a multiple of 4 */
 static inline uint64 a64_jit_look_up_key(uint64 pc)
 {
 	return pc >> 1U;
 }
 
-/* In the tag of a link, whose rest is the target's address: the target is in the page of the block that leaves. */
+/* In the tag of a link, whose rest is a64_jit_key() of the target: the target is in the page of the block that leaves. */
 #define A64_JIT_SAME_PAGE 1U
 
 /* Leaves the block for a known address: the next block there follows at once when the two are linked. */
-void a64_jit_exit_to(A64JitEmitter *e, uint64 target);
+void a64_jit_exit_to(A64JitEmitter *e, uint32 state, uint64 target);
 
 /* Leaves the block in its middle: the label to jump to for it. */
 AthrillJitLabel *a64_jit_new_exit(A64JitEmitter *e, std_bool to_target, uint64 target);

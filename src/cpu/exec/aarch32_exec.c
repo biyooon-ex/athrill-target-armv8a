@@ -18,7 +18,7 @@ static Std_ReturnType undefined(TargetCoreType *core, uint32 insn)
 	return STD_E_DECODE;
 }
 
-static void decode(uint32 insn, Armv8aInsnKind kind, Armv8aDecodedInsn32 *decoded)
+void aarch32_decode(uint32 insn, Armv8aInsnKind kind, Armv8aDecodedInsn32 *decoded)
 {
 	ArmId arm;
 	ThumbId thumb;
@@ -69,7 +69,7 @@ static __attribute__((noinline)) Std_ReturnType fetch_single(TargetCoreType *cor
 		kind = Armv8aInsn_T32_WIDE;
 	}
 	core->next_pc = pc + size;
-	decode(insn, kind, decoded);
+	aarch32_decode(insn, kind, decoded);
 	return STD_E_OK;
 }
 
@@ -82,43 +82,38 @@ static Armv8aDecodedInsn32 *entries_of(Armv8aDecodePage *page)
 	return page->entries32;
 }
 
-/* The instruction in the memory now, and its place; NULL: it has none */
-static inline Armv8aDecodedInsn32 *find_entry(TargetCoreType *core, uint32 *insn, Armv8aInsnKind *kind)
+static inline Armv8aInsnKind read_insn(const uint8 *page, uint32 offset, uint32 thumb, uint32 *insn)
 {
-	uint32 offset = (uint32)core->reg.pc & ARMV8A_PAGE_MASK;
-	Armv8aDecodedInsn32 *entry = entries_of(core->code_page);
-	const uint8 *code = &core->code_page->code[offset];
 	uint16 half;
 
-	if (entry == NULL) {
-		return NULL;
+	if (thumb == 0U) {
+		memcpy(insn, &page[offset], 4U);
+		return Armv8aInsn_A32;
 	}
-	entry += offset / 2U;
-	if (core->reg.pstate.thumb == 0U) {
-		*kind = Armv8aInsn_A32;
-		memcpy(insn, code, 4U);
-		return entry;
-	}
-	*kind = Armv8aInsn_T32;
-	memcpy(&half, code, 2U);
+	memcpy(&half, &page[offset], 2U);
 	*insn = half;
 	if (half < THUMB_FIRST_WIDE) {
-		return entry;
+		return Armv8aInsn_T32;
 	}
 	if (offset == (ARMV8A_PAGE_SIZE - 2U)) {
-		return NULL;
+		return Armv8aInsn_NONE;
 	}
-	*kind = Armv8aInsn_T32_WIDE;
-	memcpy(&half, &code[2], 2U);
+	memcpy(&half, &page[offset + 2U], 2U);
 	*insn = (*insn << 16U) | half;
-	return entry;
+	return Armv8aInsn_T32_WIDE;
+}
+
+Armv8aInsnKind aarch32_read_insn(const uint8 *page, uint32 offset, uint32 thumb, uint32 *insn)
+{
+	return read_insn(page, offset, thumb, insn);
 }
 
 Std_ReturnType aarch32_fetch(TargetCoreType *core, Armv8aDecodedInsn32 *single, const Armv8aDecodedInsn32 **found)
 {
 	Armv8aDecodedInsn32 *entry = NULL;
-	Armv8aInsnKind kind;
-	uint32 insn;
+	Armv8aInsnKind kind = Armv8aInsn_NONE;
+	uint32 offset = (uint32)core->reg.pc & ARMV8A_PAGE_MASK;
+	uint32 insn = 0U;
 	Std_ReturnType err;
 
 	if ((core->reg.pc & (core->reg.pstate.thumb ? 1U : 3U)) != 0U) {
@@ -131,14 +126,16 @@ Std_ReturnType aarch32_fetch(TargetCoreType *core, Armv8aDecodedInsn32 *single, 
 		}
 	}
 	if (core->code_page != NULL) {
-		entry = find_entry(core, &insn, &kind);
+		entry = entries_of(core->code_page);
+		kind = read_insn(core->code_page->code, offset, core->reg.pstate.thumb, &insn);
 	}
-	if (entry == NULL) {
+	if ((entry == NULL) || (kind == Armv8aInsn_NONE)) {
 		*found = single;
 		return fetch_single(core, single);
 	}
+	entry += offset / 2U;
 	if ((entry->insn != insn) || (entry->kind != kind)) {
-		decode(insn, kind, entry);
+		aarch32_decode(insn, kind, entry);
 	}
 	core->next_pc = (uint32)core->reg.pc + ((kind == Armv8aInsn_T32) ? 2U : 4U);
 	*found = entry;

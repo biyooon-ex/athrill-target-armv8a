@@ -2,32 +2,13 @@
  * The translation of single instructions. The comments of the pseudo-code are
  * in athrill-arm-common (a64_pseudo_dp.h, a64_pseudo_branch.h, a64_pseudo_ls.h).
  *
- * The registers stay in the core's structure. T0 and T1 are host registers,
- * S0 and S1 fields of the context; none of them keeps a value from one
- * instruction to the next. Combinations that are undefined, or that make no
- * sense in a program, are left to the executor (A64_JIT_CALL).
+ * Combinations that are undefined, or that make no sense in a program, are
+ * left to the executor (A64_JIT_CALL).
  */
-#include "a64_jit_emit.h"
+#include "a64_jit_parts.h"
 #include "a64_exec.h"
 #include "armv8a_memory.h"
 #include <stddef.h>
-
-#define T0(size) athrill_jit_temp(0U, (uint8)(size))
-#define T1(size) athrill_jit_temp(1U, (uint8)(size))
-#define S0(size) athrill_jit_ctx((uint32)offsetof(A64JitContext, scratch), (uint8)(size))
-#define S1(size) athrill_jit_ctx((uint32)offsetof(A64JitContext, scratch2), (uint8)(size))
-#define IMM(value) athrill_jit_imm((sint64)(value))
-#define PC athrill_jit_core((uint32)offsetof(TargetCoreType, reg.pc), 8U)
-
-/* PSTATE.<N,Z,C,V> as one word: a byte for each flag */
-#define FLAGS athrill_jit_core((uint32)offsetof(TargetCoreType, reg.flags), 4U)
-#define FLAG_N 0x00000001U
-#define FLAG_Z 0x00000100U
-#define FLAG_C 0x00010000U
-#define FLAG_V 0x01000000U
-#define SHIFT_Z 8U
-#define SHIFT_C 16U
-#define SHIFT_V 24U
 
 typedef char a64_flags_are_a_word[(sizeof(A64FlagsType) == 4U) ? 1 : -1];
 
@@ -55,11 +36,6 @@ static AthrillJitOperand source_or_sp(uint32 n, uint32 size)
 		return stack_pointer(size);
 	}
 	return source(n, size);
-}
-
-static std_bool is_immediate(AthrillJitOperand operand)
-{
-	return operand.kind == ATHRILL_JIT_OPERAND_IMM;
 }
 
 /* X[d, size * 8] = value: the upper half of the register becomes zero for 4 bytes. */
@@ -134,8 +110,7 @@ static AthrillJitOperand extended_register(A64JitEmitter *e, uint32 m, uint32 si
 	return T1(size);
 }
 
-/* The labels for this instruction's rare cases: jump there, or go on at resume, which the caller places. */
-static const A64JitRareCase *new_rare_case(A64JitEmitter *e)
+const A64JitRareCase *a64_jit_new_rare_case(A64JitEmitter *e)
 {
 	A64JitRareCase *rare = &e->rare_cases[e->rare_case_num];
 
@@ -145,14 +120,15 @@ static const A64JitRareCase *new_rare_case(A64JitEmitter *e)
 	rare->insn = e->insn;
 	rare->count = e->count;
 	rare->pc = e->pc;
+	rare->size = e->size;
+	rare->it = e->it;
 	return rare;
 }
 
 /* ------------------------------------------------------------------ */
 /* Flags */
 
-/* FLAGS |= S0<0> << shift */
-static void add_flag(A64JitEmitter *e, uint32 shift)
+void a64_jit_add_flag(A64JitEmitter *e, uint32 shift)
 {
 	athrill_jit_alu(e->b, ATHRILL_JIT_SHL, S0(4U), S0(4U), IMM(shift));
 	athrill_jit_alu(e->b, ATHRILL_JIT_OR, FLAGS, FLAGS, S0(4U));
@@ -164,15 +140,10 @@ static void write_logical_flags(A64JitEmitter *e, uint32 size)
 	athrill_jit_alu(e->b, ATHRILL_JIT_SHR, S0(size), T0(size), IMM((size * 8U) - 1U));
 	athrill_jit_mov(e->b, FLAGS, S0(4U));
 	athrill_jit_set_if(e->b, ATHRILL_JIT_EQ, S0(4U), T0(size), IMM(0));
-	add_flag(e, SHIFT_Z);
+	a64_jit_add_flag(e, SHIFT_Z);
 }
 
-/*
- * The flags of T0 = operand1 + operand2 or operand1 - operand2:
- *     C: the sum is below an operand; the difference does not borrow
- *     V: the operands' signs would not give this result's sign
- */
-static void write_sum_flags(A64JitEmitter *e, uint32 size, std_bool sub_op, AthrillJitOperand operand1, AthrillJitOperand operand2)
+void a64_jit_write_sum_flags(A64JitEmitter *e, uint32 size, std_bool sub_op, AthrillJitOperand operand1, AthrillJitOperand operand2)
 {
 	write_logical_flags(e, size);
 	if (sub_op) {
@@ -181,7 +152,7 @@ static void write_sum_flags(A64JitEmitter *e, uint32 size, std_bool sub_op, Athr
 	else {
 		athrill_jit_set_if(e->b, ATHRILL_JIT_LTU, S0(4U), T0(size), operand1);
 	}
-	add_flag(e, SHIFT_C);
+	a64_jit_add_flag(e, SHIFT_C);
 	athrill_jit_alu(e->b, ATHRILL_JIT_XOR, S0(size), T0(size), operand1);
 	if (sub_op) {
 		athrill_jit_alu(e->b, ATHRILL_JIT_XOR, S1(size), operand1, operand2);
@@ -191,14 +162,10 @@ static void write_sum_flags(A64JitEmitter *e, uint32 size, std_bool sub_op, Athr
 	}
 	athrill_jit_alu(e->b, ATHRILL_JIT_AND, S0(size), S0(size), S1(size));
 	athrill_jit_alu(e->b, ATHRILL_JIT_SHR, S0(size), S0(size), IMM((size * 8U) - 1U));
-	add_flag(e, SHIFT_V);
+	a64_jit_add_flag(e, SHIFT_V);
 }
 
-/*
- * if ConditionHolds(cond) then goto label. The conditions come in pairs, the
- * second the opposite of the first (not so AL and NV, which both hold).
- */
-static void jump_if_holds(A64JitEmitter *e, uint32 cond, AthrillJitLabel *label)
+void a64_jit_jump_if_holds(A64JitEmitter *e, uint32 cond, AthrillJitLabel *label)
 {
 	std_bool opposite = ((cond & 1U) != 0U);
 	uint32 mask = 0U;
@@ -259,7 +226,7 @@ static A64JitResult add_or_subtract(A64JitEmitter *e, uint32 d, uint32 size, Ath
 	}
 	athrill_jit_alu(e->b, op, T0(size), operand1, operand2);
 	if (setflags) {
-		write_sum_flags(e, size, sub_op, operand1, operand2);
+		a64_jit_write_sum_flags(e, size, sub_op, operand1, operand2);
 	}
 	if (d_is_sp) {
 		write_register_or_sp(e, d, T0(size));
@@ -592,7 +559,7 @@ A64JitResult a64_jit_condsel(A64JitEmitter *e, const a64_condsel_input_type *in)
 	AthrillJitLabel *holds = athrill_jit_label_new(e->b);
 	AthrillJitLabel *end = athrill_jit_label_new(e->b);
 
-	jump_if_holds(e, in->cond, holds);
+	a64_jit_jump_if_holds(e, in->cond, holds);
 	athrill_jit_mov(e->b, T0(size), source(in->m, size));
 	if (in->else_inv) {
 		athrill_jit_alu(e->b, ATHRILL_JIT_XOR, T0(size), T0(size), IMM(-1));
@@ -612,11 +579,11 @@ A64JitResult a64_jit_condsel(A64JitEmitter *e, const a64_condsel_input_type *in)
 /* Branches */
 
 /* A run that ends here has no pc yet: the link's tag is it (a64_jit_run()). */
-void a64_jit_exit_to(A64JitEmitter *e, uint64 target)
+void a64_jit_exit_to(A64JitEmitter *e, uint32 state, uint64 target)
 {
-	uint64 tag = target;
+	uint64 tag = a64_jit_key(state, target);
 
-	if ((target & ~(uint64)ARMV8A_PAGE_MASK) == e->page) {
+	if (((target & ~(uint64)ARMV8A_PAGE_MASK) == e->page) && (state == e->state)) {
 		tag |= A64_JIT_SAME_PAGE;
 	}
 	athrill_jit_count(e->b, e->count);
@@ -653,7 +620,7 @@ A64JitResult a64_jit_b(A64JitEmitter *e, const a64_b_input_type *in)
 	if ((in->offset == 0U) || !is_plain_target(e, e->pc + in->offset)) {
 		return A64_JIT_STOP;
 	}
-	a64_jit_exit_to(e, e->pc + in->offset);
+	a64_jit_exit_to(e, 0U, e->pc + in->offset);
 	return A64_JIT_END;
 }
 
@@ -663,7 +630,7 @@ A64JitResult a64_jit_bl(A64JitEmitter *e, const a64_b_input_type *in)
 		return A64_JIT_STOP;
 	}
 	write_register(e, A64_REG_LR, IMM(e->pc + 4U));
-	a64_jit_exit_to(e, e->pc + in->offset);
+	a64_jit_exit_to(e, 0U, e->pc + in->offset);
 	return A64_JIT_END;
 }
 
@@ -672,7 +639,7 @@ A64JitResult a64_jit_bcond(A64JitEmitter *e, const a64_bcond_input_type *in)
 	if (!is_plain_target(e, e->pc + in->offset)) {
 		return A64_JIT_STOP;
 	}
-	jump_if_holds(e, in->cond, a64_jit_new_exit(e, TRUE, e->pc + in->offset));
+	a64_jit_jump_if_holds(e, in->cond, a64_jit_new_exit(e, TRUE, e->pc + in->offset));
 	return A64_JIT_DONE;
 }
 
@@ -706,7 +673,7 @@ A64JitResult a64_jit_tb(A64JitEmitter *e, const a64_tb_input_type *in)
  */
 static A64JitResult branch_to_register(A64JitEmitter *e, uint32 n, std_bool link)
 {
-	const A64JitRareCase *rare = new_rare_case(e);
+	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 
 	athrill_jit_mov(e->b, T0(8U), source(n, 8U));
 	if (e->el == 2U) {
@@ -751,14 +718,7 @@ A64JitResult a64_jit_blr(A64JitEmitter *e, const a64_br_input_type *in)
 typedef char a64_pstate_sp_is_the_second_byte[(offsetof(A64PstateType, sp) == 1U) ? 1 : -1];
 typedef char a64_tlb_entry_is_64_bytes[(sizeof(Armv8aTlbEntry) == 64U) ? 1 : -1];
 
-/*
- * armv8a_memory_pointer(): T1 = what to add to the address in T0 to get the
- * host's. An access of count times size bytes lies in one page, or it is a
- * rare case, as what is not aligned, not in the TLB, or a device.
- *
- * The exclusive or of the address and the tag of its page is the offset in the page.
- */
-static void find_host_memory(A64JitEmitter *e, uint32 size, uint32 count, A64AccessType type, std_bool write,
+void a64_jit_find_host_memory(A64JitEmitter *e, uint32 size, uint32 count, A64AccessType type, std_bool write,
 	const A64JitRareCase *rare)
 {
 	uint32 level = ((type == A64AccessType_UNPRIV) && (e->el == 1U)) ? 0U : e->el;
@@ -840,10 +800,10 @@ static void emit_barrier_of(A64JitEmitter *e, A64AccessType access)
 
 A64JitResult a64_jit_ldr_imm(A64JitEmitter *e, const a64_ls_imm_input_type *in)
 {
-	const A64JitRareCase *rare = new_rare_case(e);
+	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 
 	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
-	find_host_memory(e, in->datasize / 8U, 1U, in->access, FALSE, rare);
+	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, in->access, FALSE, rare);
 	load_register(e, in->t, in->datasize / 8U, in->regsize, in->is_signed);
 	emit_barrier_of(e, in->access);
 	write_back(e, in->n, in->offset, in->index);
@@ -853,10 +813,10 @@ A64JitResult a64_jit_ldr_imm(A64JitEmitter *e, const a64_ls_imm_input_type *in)
 
 A64JitResult a64_jit_str_imm(A64JitEmitter *e, const a64_ls_imm_input_type *in)
 {
-	const A64JitRareCase *rare = new_rare_case(e);
+	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 
 	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
-	find_host_memory(e, in->datasize / 8U, 1U, in->access, TRUE, rare);
+	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, in->access, TRUE, rare);
 	emit_barrier_of(e, in->access);
 	athrill_jit_store_host(e->b, source(in->t, 8U), T0(8U), T1(8U), (uint8)(in->datasize / 8U));
 	emit_barrier_of(e, in->access);
@@ -888,9 +848,9 @@ A64JitResult a64_jit_ldr_reg(A64JitEmitter *e, const a64_ls_reg_input_type *in)
 	if (index_is_undefined(in)) {
 		return A64_JIT_CALL;
 	}
-	rare = new_rare_case(e);
+	rare = a64_jit_new_rare_case(e);
 	register_address(e, in, rare);
-	find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, FALSE, rare);
+	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, FALSE, rare);
 	load_register(e, in->t, in->datasize / 8U, in->regsize, in->is_signed);
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
@@ -903,9 +863,9 @@ A64JitResult a64_jit_str_reg(A64JitEmitter *e, const a64_ls_reg_input_type *in)
 	if (index_is_undefined(in)) {
 		return A64_JIT_CALL;
 	}
-	rare = new_rare_case(e);
+	rare = a64_jit_new_rare_case(e);
 	register_address(e, in, rare);
-	find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, TRUE, rare);
+	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, TRUE, rare);
 	athrill_jit_store_host(e->b, source(in->t, 8U), T0(8U), T1(8U), (uint8)(in->datasize / 8U));
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
@@ -913,10 +873,10 @@ A64JitResult a64_jit_str_reg(A64JitEmitter *e, const a64_ls_reg_input_type *in)
 
 A64JitResult a64_jit_ldr_lit(A64JitEmitter *e, const a64_ls_lit_input_type *in)
 {
-	const A64JitRareCase *rare = new_rare_case(e);
+	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 
 	athrill_jit_mov(e->b, T0(8U), IMM(e->pc + in->offset));
-	find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, FALSE, rare);
+	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, FALSE, rare);
 	load_register(e, in->t, in->datasize / 8U, 64U, in->is_signed);
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
@@ -924,11 +884,11 @@ A64JitResult a64_jit_ldr_lit(A64JitEmitter *e, const a64_ls_lit_input_type *in)
 
 A64JitResult a64_jit_ldp(A64JitEmitter *e, const a64_ls_pair_input_type *in)
 {
-	const A64JitRareCase *rare = new_rare_case(e);
+	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 	uint32 size = in->datasize / 8U;
 
 	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
-	find_host_memory(e, size, 2U, A64AccessType_NORMAL, FALSE, rare);
+	a64_jit_find_host_memory(e, size, 2U, A64AccessType_NORMAL, FALSE, rare);
 	load_register(e, in->t, size, 64U, in->is_signed);
 	athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
 	load_register(e, in->t2, size, 64U, in->is_signed);
@@ -939,11 +899,11 @@ A64JitResult a64_jit_ldp(A64JitEmitter *e, const a64_ls_pair_input_type *in)
 
 A64JitResult a64_jit_stp(A64JitEmitter *e, const a64_ls_pair_input_type *in)
 {
-	const A64JitRareCase *rare = new_rare_case(e);
+	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 	uint32 size = in->datasize / 8U;
 
 	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
-	find_host_memory(e, size, 2U, A64AccessType_NORMAL, TRUE, rare);
+	a64_jit_find_host_memory(e, size, 2U, A64AccessType_NORMAL, TRUE, rare);
 	athrill_jit_store_host(e->b, source(in->t, 8U), T0(8U), T1(8U), (uint8)size);
 	athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
 	athrill_jit_store_host(e->b, source(in->t2, 8U), T0(8U), T1(8U), (uint8)size);
@@ -963,7 +923,7 @@ A64JitResult a64_jit_mrs(A64JitEmitter *e, const a64_system_input_type *in)
 		&& ((e->el == 0U) || ((entry->id != A64_SYSREG_TPIDR_EL1) && (entry->id != A64_SYSREG_SP_EL0))))) {
 		return A64_JIT_CALL;
 	}
-	rare = new_rare_case(e);
+	rare = a64_jit_new_rare_case(e);
 	if (entry->id == A64_SYSREG_SP_EL0) {
 		athrill_jit_alu(e->b, ATHRILL_JIT_AND, T1(4U), athrill_jit_core((uint32)offsetof(TargetCoreType, reg.pstate), 4U), IMM(selected));
 		athrill_jit_jump_if(e->b, ATHRILL_JIT_EQ, T1(4U), IMM(0), rare->label);
@@ -991,7 +951,7 @@ A64JitResult a64_jit_synchronize(A64JitEmitter *e, uint32 insn)
 {
 	(void)insn;
 	emit_barrier(e);
-	a64_jit_exit_to(e, e->pc + 4U);
+	a64_jit_exit_to(e, 0U, e->pc + 4U);
 	return A64_JIT_END;
 }
 

@@ -705,6 +705,22 @@ static void test_exclusive_mapping(void)
 }
 
 #ifdef ATHRILL_ENABLE_PARALLEL_CORES
+/* The decode cache gets a new page, and the JIT makes a block, only while the core is alone. */
+static void prepare_code(uint32 address)
+{
+	uint64 pc = core->reg.pc;
+
+	core->reg.pc = address;
+	CHECK(armv8a_fetch_page(core), STD_E_OK);
+#ifdef ATHRILL_ENABLE_JIT
+	std_bool begin = TRUE;
+	Std_ReturnType err;
+
+	CHECK(a64_jit_run(core, 0U, &test_clock, &begin, &err), 0U);
+#endif
+	core->reg.pc = pc;
+}
+
 static void test_parallel_exclusive(void)
 {
 	uint64 executed;
@@ -717,6 +733,8 @@ static void test_parallel_exclusive(void)
 	core->reg.x[1] = 0x5000U;
 	core->reg.x[2] = 10U;
 	step();
+	prepare_code(USER);
+	prepare_code(USER + 4U);
 	CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
 	CHECK(executed, 1U);
 	CHECK(core->reg.x[3], 0U);
@@ -938,12 +956,12 @@ static void test_cp_access(bool thumb)
 		uint64 executed;
 		CpuBatchEndType end;
 
-		if (!thumb) {	/* the page is new: the decode cache gets it while the core is alone */
+		if (!thumb) {	/* the page is new */
 			CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
 			CHECK(end, CpuBatchEnd_ORDER);
 			CHECK(executed, 0U);
-			CHECK(armv8a_fetch_page(core), STD_E_OK);
 		}
+		prepare_code((uint32)core->reg.pc);
 		CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
 		CHECK(executed, 1U);
 		CHECK(core->reg.pstate.el, 0U);
@@ -1326,10 +1344,24 @@ static void test_order(void)
 }
 
 #ifdef ATHRILL_ENABLE_JIT
+/* From the handler to the code at USER as A32, with Z set */
+static void return_to_a32(void)
+{
+	if (core->reg.pstate.el == 0U) {
+		a64_take_exception(core, 1U, USER, 0U);
+	}
+	core->reg.pc = CODE;
+	REG(ELR_EL1) = USER;
+	REG(SPSR_EL1) = 0x40000010U;
+	core->instructions = 0U;
+	virtual_cpu.cores[0].elaps = 0U;
+	test_clock = 0U;
+	step();
+}
+
 static void test_jit(void)
 {
 	uint64 executed;
-	uint64 aarch32_blocks = 0U;
 	uint32 batch;
 	std_bool begin = TRUE;
 	Std_ReturnType err = STD_E_OK;
@@ -1343,17 +1375,13 @@ static void test_jit(void)
 	CHECK(a64_jit_run(core, 8U, &test_clock, &begin, &err), 1U);
 	CHECK(core->reg.pc, USER + 8U);
 	CHECK(core->jit_map[0][3] != NULL, TRUE);
-	a64_take_exception(core, 1U, USER, 0U);
-	core->reg.pc = CODE;
-	REG(SPSR_EL1) = 0x40000010U;
-	core->instructions = 0U;
-	virtual_cpu.cores[0].elaps = 0U;
-	test_clock = 0U;
-	step();
-	aarch32_blocks += a64_jit_run(core, 8U, &test_clock, &begin, &err);
-	CHECK(aarch32_blocks, 0U);
-	CHECK(core->reg.pc, USER);
-	CHECK(test_clock, 1U);
+	return_to_a32();
+	begin = TRUE;
+	CHECK(a64_jit_run(core, 8U, &test_clock, &begin, &err), 2U);	/* not the A64 block, but one of its own */
+	CHECK(core->reg.pc, VBAR + 0x600U);
+	CHECK(REG(ESR_EL1), 0x46000055U);
+	CHECK(test_clock, 3U);
+	return_to_a32();
 	core->reg.x[16] = USER;
 	for (batch = 1U; batch <= 16U; batch++) {
 		uint32 left = 40U;
