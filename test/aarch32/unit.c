@@ -7,6 +7,7 @@
 #include "armv8a_system.h"
 #include "armv8a_tlb.h"
 #include "a64_jit.h"
+#include "thumb_exec.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -131,8 +132,8 @@ static void test_return(void)
 	REG(SCTLR_EL1) = 0x80U;
 	CHECK(a32_restored_it(core, 0x06009C30U), 0U);
 	CHECK(a32_restored_it(core, 0x00000830U), 8U);
-	start(0x01000230U, USER);	/* J and E are RES0 */
-	CHECK(a64_spsr_from_pstate(core), THUMB);
+	start(0x01000230U, USER);	/* J is RES0 */
+	CHECK(a64_spsr_from_pstate(core), THUMB | 0x200U);
 	start(THUMB | 0x200000U, USER);
 	CHECK(core->reg.pstate.ss, 0U);
 	start(THUMB | 0x100000U, USER);
@@ -236,11 +237,10 @@ static void test_instructions(void)
 	start(A32, USER);
 	step();
 	exception(0x02000000U, USER, A32);
-	word(USER, 0xE1A00000U);	/* MOV r0, r0, outside the probe */
+	word(USER, 0xE1A00000U);	/* MOV r0, r0 */
 	start(A32, USER);
-	CHECK(cpu_supply_clock(0U), STD_E_EXEC);
-	CHECK(core->reg.pc, USER);
-	CHECK(core->instructions, 1U);
+	step();
+	CHECK(core->reg.pc, USER + 4U);
 }
 
 static void map(uint32 page, uint32 physical, uint64 attributes)
@@ -326,6 +326,485 @@ static void test_faults(void)
 	core->reg.x[1] = 0xFFFFFFFEU;
 	step();
 	CHECK(core->reg.x[0], 0x56781234U);
+	CHECK(ArmMemU_W(core, 0xFFFFFFFEU, 4U, 0xAABBCCDDU), STD_E_OK);
+	CHECK(memory[0x7FFEU], 0xDDU);
+	CHECK(memory[0x8001U], 0xAAU);
+}
+
+static void thumb_word(uint32 address, uint32 insn)
+{
+	half(address, (uint16)(insn >> 16U));
+	half(address + 2U, (uint16)insn);
+}
+
+static uint32 read_word(uint32 address)
+{
+	uint32 value;
+
+	memcpy(&value, &memory[address], sizeof(value));
+	return value;
+}
+
+static void test_arithmetic(void)
+{
+	static const struct {
+		uint32 insn, x, y, flags, result, apsr;
+	} cases[] = {
+		{ 0x3001U, 0x7FFFFFFFU, 0U, 0U, 0x80000000U, 0x90000000U },
+		{ 0x3001U, 0xFFFFFFFFU, 0U, 0U, 0U, 0x60000000U },
+		{ 0x3801U, 0U, 0U, 0U, 0xFFFFFFFFU, 0x80000000U },
+		{ 0x4148U, 0xFFFFFFFFU, 0U, 0x20000000U, 0U, 0x60000000U },
+		{ 0x4188U, 0U, 0U, 0U, 0xFFFFFFFFU, 0x80000000U },
+		{ 0x4088U, 1U, 31U, 0U, 0x80000000U, 0x80000000U },
+		{ 0x4088U, 1U, 32U, 0U, 0U, 0x60000000U },
+		{ 0x4088U, 1U, 255U, 0U, 0U, 0x40000000U },
+		{ 0x40C8U, 0x80000000U, 32U, 0U, 0U, 0x60000000U },
+		{ 0x4108U, 0x80000000U, 255U, 0U, 0xFFFFFFFFU, 0xA0000000U },
+		{ 0x41C8U, 0x80000001U, 0U, 0U, 0x80000001U, 0x80000000U },
+		{ 0x41C8U, 0x80000001U, 32U, 0U, 0x80000001U, 0xA0000000U },
+		{ 0xEA5F0031U, 0U, 3U, 0x30000000U, 0x80000001U, 0xB0000000U },
+		{ 0xF05F4000U, 0U, 0U, 0x10000000U, 0x80000000U, 0xB0000000U },
+		{ 0xF05010ABU, 0U, 0U, 0x20000000U, 0x00AB00ABU, 0x20000000U },
+		{ 0xEB500001U, 0x7FFFFFFFU, 0U, 0x20000000U, 0x80000000U, 0x90000000U },
+		{ 0xFB90F0F1U, 0x80000000U, 0xFFFFFFFFU, 0U, 0x80000000U, 0U },
+		{ 0xFBB0F0F1U, 42U, 0U, 0x80000000U, 0U, 0x80000000U },
+		{ 0xFA80F081U, 0x7FFFFFFFU, 1U, 0U, 0x7FFFFFFFU, 0x08000000U },
+		{ 0xFA80F001U, 0x7F01FF80U, 0x0101FF80U, 0U, 0x8002FE00U, 0x000C0000U },
+		{ 0xF3000007U, 0x100U, 0U, 0U, 127U, 0x08000000U },
+		{ 0xF360200FU, 0x12345678U, 0U, 0U, 0x12347878U, 0U },
+		{ 0xFA91F0A1U, 0U, 0x80000001U, 0U, 0x80000001U, 0U },
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		uint32 insn = cases[i].insn;
+
+		if (insn > 0xFFFFU) {
+			thumb_word(USER, insn);
+		}
+		else {
+			half(USER, (uint16)insn);
+		}
+		start(THUMB | cases[i].flags, USER);
+		core->reg.x[0] = cases[i].x;
+		core->reg.x[1] = cases[i].y;
+		step();
+		CHECK(core->reg.x[0], cases[i].result);
+		CHECK(ArmAPSR(core), cases[i].apsr);
+	}
+}
+
+static void test_arm_arithmetic(void)
+{
+	static const struct {
+		uint32 insn, x, y, flags, result, apsr;
+	} cases[] = {
+		{ 0xE2900001U, 0x7FFFFFFFU, 0U, 0U, 0x80000000U, 0x90000000U },
+		{ 0xE2B00000U, 0xFFFFFFFFU, 0U, ARM_APSR_C, 0U, 0x60000000U },
+		{ 0xE2F00000U, 0U, 0U, 0U, 0xFFFFFFFFU, 0x80000000U },
+		{ 0xE2F00000U, 0x80000000U, 0U, ARM_APSR_C, 0x80000000U, 0x90000000U },
+		{ 0xE1B00110U, 1U, 32U, 0U, 0U, 0x60000000U },
+		{ 0xE1B00110U, 1U, 33U, 0U, 0U, 0x40000000U },
+		{ 0xE1B00170U, 0x80000001U, 0U, 0U, 0x80000001U, 0x80000000U },
+		{ 0xE1B00170U, 0x80000001U, 32U, 0U, 0x80000001U, 0xA0000000U },
+		{ 0xE1B00060U, 3U, 0U, ARM_APSR_C, 0x80000001U, 0xA0000000U },
+		{ 0xE3B00102U, 0U, 0U, 0U, 0x80000000U, 0xA0000000U },
+		{ 0xE1420043U, 0U, 0U, 0U, 0x641C1F5CU, 0U },
+		{ 0xE1420243U, 0U, 0U, 0U, 0x09C50B11U, 0U },
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		word(USER, cases[i].insn);
+		start(A32 | cases[i].flags, USER);
+		core->reg.x[0] = cases[i].x;
+		core->reg.x[1] = cases[i].y;
+		core->reg.x[2] = 0xFFFFFFFFU;
+		core->reg.x[3] = 0x34333231U;
+		step();
+		CHECK(core->reg.x[0], cases[i].result);
+		CHECK(ArmAPSR(core), cases[i].apsr);
+	}
+}
+
+static void test_arm_control(void)
+{
+	static const uint32 unsupported[] = {
+		0xEE1D0F70U, 0xEE300A00U, 0xF2000840U, 0xE8D10005U, 0xE8F18005U,
+		0xE8C10005U, 0xE1B0F000U, 0xE14F0000U, 0x01200070U,
+	};
+	uint32 i;
+
+	for (i = 0U; i < sizeof(unsupported) / sizeof(unsupported[0]); i++) {
+		word(USER, unsupported[i]);
+		start(A32, USER);
+		step();
+		exception(0x02000000U, USER, A32);
+	}
+	word(USER, 0x0E1D0F70U);	/* Failed EQ on CP15. */
+	start(A32, USER);
+	step();
+	CHECK(core->reg.pc, USER + 4U);
+	word(USER, 0xE1A0000FU);	/* MOV r0, pc */
+	word(USER + 4U, 0xE581F000U);	/* STR pc, [r1] */
+	word(USER + 8U, 0xE591F004U);	/* LDR pc, [r1, #4] */
+	word(0x5004U, USER + 17U);
+	start(A32, USER);
+	core->reg.x[1] = 0x5000U;
+	step();
+	CHECK(core->reg.x[0], USER + 8U);
+	step();
+	CHECK(read_word(0x5000U), USER + 12U);
+	step();
+	CHECK(core->reg.pc, USER + 16U);
+	CHECK(core->reg.pstate.thumb, 1U);
+
+	word(USER, 0xFB000000U);	/* BLX to Thumb at PC + 2 */
+	thumb_word(USER + 10U, 0xF000E802U);	/* BLX from a halfword boundary */
+	start(A32, USER);
+	step();
+	CHECK(core->reg.pc, USER + 10U);
+	CHECK(core->reg.x[14], USER + 4U);
+	CHECK(core->reg.pstate.thumb, 1U);
+	step();
+	CHECK(core->reg.pc, USER + 16U);
+	CHECK(core->reg.x[14], USER + 15U);
+	CHECK(core->reg.pstate.thumb, 0U);
+
+	word(USER, 0xE32CF20AU);	/* MSR APSR_nzcvqg, #0xa0000000 */
+	word(USER + 4U, 0xE10F0000U);	/* MRS r0, CPSR */
+	start(A32 | 0x580F0000U, USER);
+	step();
+	step();
+	CHECK(core->reg.x[0], 0xA0000010U);
+	half(USER, 0xBF30U);
+	start(THUMB | ARM_APSR_Z | 0x800U, USER);
+	step();
+	CHECK(REG(SPSR_EL1), THUMB | ARM_APSR_Z | 0x800U);
+	CHECK(REG(ELR_EL1), USER);
+	CHECK(REG(ESR_EL1) >> 26U, A64_EC_WFX);
+}
+
+static void test_endian(void)
+{
+	uint64 value;
+	uint32 data;
+
+	word(USER, 0xF1010200U);	/* SETEND BE */
+	word(USER + 4U, 0xE5910000U);	/* LDR r0, [r1] */
+	word(USER + 8U, 0xE5810004U);	/* STR r0, [r1, #4] */
+	word(USER + 12U, 0xEF000000U);
+	word(0x5000U, 0x12345678U);
+	start(A32, USER);
+	core->reg.x[1] = 0x5000U;
+	step();
+	step();
+	CHECK(core->reg.x[0], 0x78563412U);
+	step();
+	CHECK(read_word(0x5004U), 0x12345678U);
+	step();
+	exception(0x46000000U, USER + 16U, A32 | 0x200U);
+
+	half(USER, 0xB650U);	/* SETEND LE */
+	start(THUMB | 0x200U, USER);
+	step();
+	CHECK(core->reg.pstate.big_endian, FALSE);
+	CHECK(ArmMemU_R(core, 0x5000U, 4U, &data), STD_E_OK);
+	CHECK(data, 0x12345678U);
+
+	start(THUMB, USER);
+	half(USER, 0xDF00U);
+	step();
+	CHECK(A64SystemWrite(core, A64_SYSREG_SCTLR_EL1, A64_SCTLR_SED | A64_SCTLR_E0E), STD_E_OK);
+	CHECK(A64SystemRead(core, A64_SYSREG_SCTLR_EL1, &value), STD_E_OK);
+	CHECK(value & (A64_SCTLR_SED | A64_SCTLR_E0E), A64_SCTLR_SED | A64_SCTLR_E0E);
+	half(USER, 0xB650U);
+	REG(ELR_EL1) = USER;
+	core->reg.pc = CODE;
+	step();
+	CHECK(core->reg.pstate.big_endian, FALSE);	/* SED stops SETEND; ERET restores what a handler saved */
+	step();
+	exception(0x02000000U, USER, THUMB);
+	REG(SPSR_EL1) = THUMB | 0x200U;
+	core->reg.pc = CODE;
+	step();
+	CHECK(core->reg.pstate.big_endian, TRUE);
+}
+
+static void test_pair(bool thumb, bool big_endian)
+{
+	uint32 status = (thumb ? THUMB : A32) | (big_endian ? 0x200U : 0U);
+
+	if (thumb) {
+		thumb_word(USER, 0xE8D102FFU);		/* LDAEXD r0, r2, [r1] */
+		thumb_word(USER + 4U, 0xE8C102F4U);	/* STLEXD r4, r0, r2, [r1] */
+	}
+	else {
+		word(USER, 0xE1B20E9FU);		/* LDAEXD r0, r1, [r2] */
+		word(USER + 4U, 0xE1A24E90U);		/* STLEXD r4, r0, r1, [r2] */
+	}
+	word(0x5000U, 0x01234567U);
+	word(0x5004U, 0x89ABCDEFU);
+	start(status, USER);
+	core->reg.x[thumb ? 1 : 2] = 0x5000U;
+	step();
+	CHECK(core->reg.x[0], big_endian ? 0x67452301U : 0x01234567U);
+	CHECK(core->reg.x[thumb ? 2 : 1], big_endian ? 0xEFCDAB89U : 0x89ABCDEFU);
+	CHECK(core->exclusive.size, 8U);
+	core->reg.x[0] = 0x11223344U;
+	core->reg.x[thumb ? 2 : 1] = 0x55667788U;
+	step();
+	CHECK(core->reg.x[4], 0U);
+	CHECK(read_word(0x5000U), big_endian ? 0x44332211U : 0x11223344U);
+	CHECK(read_word(0x5004U), big_endian ? 0x88776655U : 0x55667788U);
+	start(status, USER);
+	core->reg.x[thumb ? 1 : 2] = 0x5004U;
+	step();
+	exception(0x92000021U, USER, status);
+}
+
+static void test_thumb_control(void)
+{
+	half(USER, 0xBF0CU);		/* ITE EQ */
+	half(USER + 2U, 0x3001U);
+	half(USER + 4U, 0x3801U);
+	start(THUMB | ARM_APSR_Z, USER);
+	step();
+	step();
+	CHECK(core->reg.x[0], 1U);
+	CHECK(ArmAPSR(core), ARM_APSR_Z);
+	CHECK(core->reg.pstate.it, 0x18U);
+	step();
+	CHECK(core->reg.x[0], 1U);
+	CHECK(core->reg.pstate.it, 0U);
+
+	thumb_word(USER, 0xF3808C00U);	/* MSR APSR_nzcvqg, r0 */
+	thumb_word(USER + 4U, 0xF3EF8100U);
+	start(THUMB, USER);
+	core->reg.x[0] = 0xFFFFFFFFU;
+	step();
+	step();
+	CHECK(core->reg.x[1], 0xF80F0010U);
+	thumb_word(USER, 0xF000F802U);	/* BL to +8 */
+	start(THUMB, USER);
+	step();
+	CHECK(core->reg.pc, USER + 8U);
+	CHECK(core->reg.x[14], USER + 5U);
+	thumb_word(USER, 0xF0008002U);	/* BEQ.W to +8 */
+	start(THUMB, USER);
+	step();
+	CHECK(core->reg.pc, USER + 4U);
+	start(THUMB | ARM_APSR_Z, USER);
+	step();
+	CHECK(core->reg.pc, USER + 8U);
+	thumb_word(USER, 0xE8D1F002U);	/* TBB [r1, r2] */
+	start(THUMB, USER);
+	core->reg.x[1] = 0x5000U;
+	core->reg.x[2] = 2U;
+	memory[0x5002U] = 3U;
+	step();
+	CHECK(core->reg.pc, USER + 10U);
+	half(USER, 0xBF50U);		/* SEVL */
+	half(USER + 2U, 0xBF20U);	/* WFE */
+	start(THUMB, USER);
+	core->event = FALSE;
+	step();
+	CHECK(core->event, TRUE);
+	step();
+	CHECK(core->event, FALSE);
+	half(USER, 0xBF30U);		/* WFI */
+	start(THUMB, USER);
+	REG(SCTLR_EL1) = A64_SCTLR_NTWI;
+	step();
+	CHECK(core->is_halt, TRUE);
+}
+
+static void test_exclusive(void)
+{
+	thumb_word(USER, 0xE8510F00U);		/* LDREX r0, [r1] */
+	thumb_word(USER + 4U, 0xE8412300U);	/* STREX r3, r2, [r1] */
+	thumb_word(USER + 8U, 0xE8412300U);
+	word(0x5000U, 0x12345678U);
+	start(THUMB, USER);
+	core->reg.x[1] = 0x5000U;
+	core->reg.x[2] = 0xABCDEF01U;
+	step();
+	CHECK(core->reg.x[0], 0x12345678U);
+	CHECK(core->exclusive.valid, TRUE);
+	step();
+	CHECK(core->reg.x[3], 0U);
+	CHECK(read_word(0x5000U), 0xABCDEF01U);
+	step();
+	CHECK(core->reg.x[3], 1U);
+	CHECK(core->exclusive.valid, FALSE);
+
+	start(THUMB, USER);
+	core->reg.x[1] = 0x5000U;
+	step();
+	thumb_word(USER + 4U, 0xF3BF8F2FU);	/* CLREX */
+	step();
+	step();
+	CHECK(core->reg.x[3], 1U);
+	CHECK(read_word(0x5000U), 0xABCDEF01U);
+
+	start(THUMB, USER);
+	core->reg.x[1] = 0x5000U;
+	step();
+	core_num = 2;
+	cpu_reset(1U);
+	virtual_cpu.cores[1].core.reg.pstate.el = 0U;
+	virtual_cpu.cores[1].core.reg.pstate.mode = A32;
+	CHECK(ArmMemU_W(&virtual_cpu.cores[1].core, 0x5000U, 4U, 0xABCDEF01U), STD_E_OK);
+	core_num = 1;
+	CHECK(core->exclusive.valid, FALSE);
+	thumb_word(USER + 4U, 0xE8412300U);
+	step();
+	CHECK(core->reg.x[3], 1U);
+
+	start(THUMB, USER);
+	core->reg.x[1] = 0x5001U;
+	step();
+	exception(0x92000021U, USER, THUMB);
+	CHECK(core->exclusive.valid, FALSE);
+	start(THUMB, USER + 4U);
+	core->reg.x[1] = 0x5001U;
+	step();
+	exception(0x92000061U, USER + 4U, THUMB);
+}
+
+static void test_exclusive_mapping(void)
+{
+	thumb_word(USER, 0xE8510F00U);
+	thumb_word(USER + 4U, 0xE8412300U);
+	word(0x7000U, 7U);
+	word(0x9000U, 7U);
+	start(THUMB, USER);
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	core->reg.x[1] = 0x4000U;
+	core->reg.x[2] = 8U;
+	step();
+	map(4U, 0x9000U, A64_DESC_AP1);
+	armv8a_tlb_flush(core);
+	step();
+	CHECK(core->reg.x[3], 1U);
+	CHECK(read_word(0x9000U), 7U);
+
+	start(THUMB, USER);
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1 | A64_DESC_AP2);
+	core->reg.x[1] = 0x4000U;
+	core->reg.x[3] = 99U;
+	step();
+	step();
+	exception(0x9200004FU, USER + 4U, THUMB);
+	CHECK(REG(FAR_EL1), 0x4000U);
+	CHECK(core->reg.x[3], 99U);
+	CHECK(core->exclusive.valid, FALSE);
+}
+
+#ifdef ATHRILL_ENABLE_PARALLEL_CORES
+static void test_parallel_exclusive(void)
+{
+	uint64 executed;
+	CpuBatchEndType end;
+
+	thumb_word(USER, 0xE8510F00U);
+	thumb_word(USER + 4U, 0xE8412300U);
+	word(0x5000U, 9U);
+	start(THUMB, USER);
+	core->reg.x[1] = 0x5000U;
+	core->reg.x[2] = 10U;
+	step();
+	CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
+	CHECK(executed, 1U);
+	CHECK(core->reg.x[3], 0U);
+	CHECK(read_word(0x5000U), 10U);
+	core->reg.pc = USER;
+	CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
+	CHECK(executed, 1U);
+	CHECK(core->reg.x[0], 10U);
+	word(0x5000U, 11U);
+	CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
+	CHECK(executed, 1U);
+	CHECK(core->reg.x[3], 1U);
+	CHECK(read_word(0x5000U), 11U);
+}
+#endif
+
+static void test_crossing(void)
+{
+	half(USER, 0x6008U);	/* STR r0, [r1] */
+	half(USER + 2U, 0x680AU);
+	start(THUMB, USER);
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	map(5U, 0x9000U, A64_DESC_AP1);
+	core->reg.x[0] = 0x12345678U;
+	core->reg.x[1] = 0x4FFFU;
+	step();
+	CHECK(memory[0x7FFFU], 0x78U);
+	CHECK(memory[0x9000U], 0x56U);
+	CHECK(memory[0x9002U], 0x12U);
+	step();
+	CHECK(core->reg.x[2], 0x12345678U);
+
+	start(THUMB, USER);
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	map(5U, 0x9000U, A64_DESC_AP1 | A64_DESC_AP2);
+	core->reg.x[0] = 0xABCDEF01U;
+	core->reg.x[1] = 0x4FFFU;
+	step();
+	exception(0x9200004FU, USER, THUMB);
+	CHECK(REG(FAR_EL1), 0x5000U);
+	CHECK(memory[0x7FFFU], 0x78U);
+	CHECK(memory[0x9000U], 0x56U);
+}
+
+static void test_multiple_retry(bool load, bool wide, bool arm)
+{
+	uint32 status = arm ? A32 | ARM_APSR_Z : THUMB | ARM_APSR_Z | 0x800U;
+
+	if (arm) {
+		word(USER, load ? 0x09310005U : 0x09210005U);	/* LDMDBEQ/STMDBEQ r1!, {r0,r2} */
+	}
+	else if (wide) {
+		thumb_word(USER, load ? 0xE9310005U : 0xE9210005U);	/* LDMDB/STMDB r1!, {r0,r2} */
+	}
+	else {
+		half(USER, load ? 0xC905U : 0xC105U);	/* LDM/STM r1!, {r0,r2} */
+	}
+	start(status, USER);
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	core->reg.x[0] = 0x11111111U;
+	core->reg.x[1] = wide ? 0x5004U : 0x4FFCU;
+	core->reg.x[2] = 0x22222222U;
+	word(0x7FFCU, 0x33333333U);
+	word(0x9000U, 0x44444444U);
+	step();
+	exception(load ? 0x92000007U : 0x92000047U, USER, status);
+	CHECK(REG(FAR_EL1), 0x5000U);
+	CHECK(core->reg.x[0], 0x11111111U);
+	CHECK(core->reg.x[1], wide ? 0x5004U : 0x4FFCU);
+	CHECK(core->reg.x[2], 0x22222222U);
+	CHECK(read_word(0x7FFCU), load ? 0x33333333U : 0x11111111U);
+	CHECK(read_word(0x9000U), 0x44444444U);
+
+	map(5U, 0x9000U, A64_DESC_AP1);
+	armv8a_tlb_flush(core);
+	word(VBAR + 0x600U, 0xD69F03E0U);
+	map(2U, VBAR, 0U);
+	step();
+	CHECK(core->reg.pc, USER);
+	CHECK(core->reg.pstate.it, arm ? 0U : 8U);
+	step();
+	CHECK(core->reg.pstate.it, 0U);
+	CHECK(core->reg.x[1], wide ? 0x4FFCU : 0x5004U);
+	CHECK(core->reg.x[0], load ? 0x33333333U : 0x11111111U);
+	CHECK(core->reg.x[2], load ? 0x44444444U : 0x22222222U);
+	CHECK(read_word(0x9000U), load ? 0x44444444U : 0x22222222U);
 }
 
 static void test_interrupts(void)
@@ -449,16 +928,153 @@ static void test_jit(void)
 }
 #endif
 
+#include "thumb_cases.inc"
+#include "arm_cases.inc"
+
+static void test_decode(void)
+{
+	uint32 word = 0U;
+	uint32 i;
+	bool seen[THUMB_ID_NUM] = { FALSE };
+	bool arm_seen[ARM_ID_NUM] = { FALSE };
+
+	for (i = 0U; i < sizeof(narrow_cases) / sizeof(narrow_cases[0]); i++) {
+		CHECK(word, narrow_cases[i].first);
+		for (; word <= narrow_cases[i].last; word++) {
+			CHECK(thumb_decode16((uint16)word), narrow_cases[i].id);
+		}
+		seen[narrow_cases[i].id] = TRUE;
+	}
+	CHECK(word, 65536U);
+	for (i = 0U; i < sizeof(thumb_cases) / sizeof(thumb_cases[0]); i++) {
+		CHECK(thumb_decode32(thumb_cases[i].word), thumb_cases[i].id);
+		seen[thumb_cases[i].id] = TRUE;
+	}
+	for (i = 0U; i < THUMB_ID_NUM; i++) {
+		CHECK(seen[i], TRUE);
+		CHECK(thumb_executors[i] != NULL, i != THUMB_UNDEFINED && i != THUMB_WIDE);
+	}
+	for (i = 0U; i < sizeof(arm_cases) / sizeof(arm_cases[0]); i++) {
+		CHECK(arm_decode32(arm_cases[i].word), arm_cases[i].id);
+		arm_seen[arm_cases[i].id] = TRUE;
+	}
+	for (i = 1U; i < ARM_ID_NUM; i++) {
+		CHECK(arm_seen[i], TRUE);
+		CHECK(arm_executors[i] != NULL, TRUE);
+	}
+	CHECK(thumb_decode32(0xEE300A00U), THUMB_UNDEFINED);	/* VADD */
+	CHECK(thumb_decode32(0xEF000840U), THUMB_UNDEFINED);	/* NEON */
+	CHECK(thumb_decode32(0xEE1D0F70U), THUMB_UNDEFINED);	/* CP15 */
+}
+
+static const struct {
+	const char *name;
+	uint32 status;
+	uint32 r[4];
+	uint32 code[5];
+} programs[] = {
+#define CASE(name, status, r0, r1, r2, r3, a, b, c, d, e) { #name, status, { r0, r1, r2, r3 }, { a, b, c, d, e } },
+#include "insn_cases.inc"
+#undef CASE
+};
+
+static void run_program(uint32 index)
+{
+	uint32 i;
+	uint32 ec;
+	uint32 expected = A64_EC_SVC32;
+	const char *name = programs[index].name;
+	bool skipped;
+
+	memcpy(&memory[USER], programs[index].code, sizeof(programs[index].code));
+	start(programs[index].status, USER);
+	for (i = 0U; i < 32U; i++) {
+		word(0x5000U + 4U * i, 32U - i);
+	}
+	word(0x5040U, 2U);
+	for (i = 0U; i < 4U; i++) {
+		core->reg.x[i] = programs[index].r[i];
+	}
+	if (core->reg.x[1] >= 0x40220000U) {
+		core->reg.x[1] -= 0x4021B000U;
+	}
+	if (core->reg.x[3] == 15U || core->reg.x[3] == 16U) {
+		core->reg.x[3] += USER;
+	}
+	core->reg.x[4] = 0x5040U;
+	for (i = 5U; i <= 12U; i++) {
+		core->reg.x[i] = 0x7CU + i;
+	}
+	core->reg.x[13] = 0x5080U;
+	core->reg.x[14] = USER + 15U;
+	for (i = 0U; (i < 8U) && (core->reg.pstate.el == 0U); i++) {
+		step();
+	}
+	skipped = (programs[index].status & 0x20U) ? (programs[index].code[1] & 0xFFFFU) == 0xBF18U
+		: (programs[index].code[1] >> 28U) == 1U;
+
+	if (!skipped && (strstr(name, "UDF") || strstr(name, "HLT") || strstr(name, "HVC")
+		|| strstr(name, "SMC") || strstr(name, "ERET") || strstr(name, "DCPS")
+		|| strstr(name, "SRS") || strstr(name, "RFE") || strstr(name, "SUBS_PC")
+		|| strstr(name, "_u_") || strstr(name, "_e_") || strstr(name, "_br_"))) {
+		expected = A64_EC_UNKNOWN;
+	}
+	else if (strstr(name, "BKPT")) {
+		expected = A64_EC_BKPT32;
+	}
+	else if (!skipped && strstr(name, "WFI")) {
+		expected = A64_EC_WFX;
+	}
+	ec = (uint32)(REG(ESR_EL1) >> 26U);
+	if (core->reg.pstate.el != 1U || ec != expected) {
+		fprintf(stderr, "case %u %s: PC %llx, ESR %llx, expected EC %x\n",
+			index, name, core->reg.pc, REG(ESR_EL1), expected);
+		failures++;
+	}
+}
+
+static void test_programs(void)
+{
+	uint32 i;
+
+	for (i = 0U; i < sizeof(programs) / sizeof(programs[0]); i++) {
+		run_program(i);
+	}
+}
+
 int main(void)
 {
 	virtual_cpu.core_id_num = 1U;
 	cpu_init();
 	core = &virtual_cpu.cores[0].core;
+	test_decode();
 	test_return();
 	test_instructions();
 	test_faults();
+	test_arithmetic();
+	test_arm_arithmetic();
+	test_arm_control();
+	test_endian();
+	test_pair(FALSE, FALSE);
+	test_pair(FALSE, TRUE);
+	test_pair(TRUE, FALSE);
+	test_pair(TRUE, TRUE);
+	test_thumb_control();
+	test_exclusive();
+	test_exclusive_mapping();
+#ifdef ATHRILL_ENABLE_PARALLEL_CORES
+	test_parallel_exclusive();
+#endif
+	test_crossing();
+	test_multiple_retry(TRUE, FALSE, FALSE);
+	test_multiple_retry(FALSE, FALSE, FALSE);
+	test_multiple_retry(TRUE, TRUE, FALSE);
+	test_multiple_retry(FALSE, TRUE, FALSE);
+	test_multiple_retry(TRUE, TRUE, TRUE);
+	test_multiple_retry(FALSE, TRUE, TRUE);
 	test_interrupts();
 	test_order();
+	test_programs();
 #ifdef ATHRILL_ENABLE_JIT
 	test_jit();
 #endif

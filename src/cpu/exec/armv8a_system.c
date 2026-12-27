@@ -392,8 +392,9 @@ static void write_translation_control(TargetCoreType *core, uint32 id, uint64 va
 	armv8a_tlb_flush(core);
 }
 
-Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 value)
+Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 raw)
 {
+	uint64 value = raw;
 	uint64 *system = core->reg.system;
 	A64TimerRegisterType reg;
 	A64TimerType timer;
@@ -407,6 +408,11 @@ Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 value)
 	value &= a64_system_entry(id)->defined;
 	switch (id) {
 	case A64_SYSREG_SCTLR_EL1:
+		if (core->aarch32_el0) {
+			value |= raw & (A64_SCTLR_E0E | A64_SCTLR_SED);
+		}
+		write_translation_control(core, id, value);
+		return STD_E_OK;
 	case A64_SYSREG_SCTLR_EL2:
 	case A64_SYSREG_TCR_EL1:
 	case A64_SYSREG_TCR_EL2:

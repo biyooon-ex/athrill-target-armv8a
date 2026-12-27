@@ -23,6 +23,7 @@
  */
 #include "a64_exec.h"
 #include "armv8a_memory.h"
+#include "armv8a_atomic.h"
 #include "arm_common/a64_pseudo_ls.h"
 #include <string.h>
 
@@ -58,42 +59,6 @@ static Std_ReturnType run_usual(TargetCoreType *core, uint32 insn)
 
 /* ------------------------------------------------------------------ */
 /* The host's memory */
-
-static uint64 load(const uint8 *host, uint32 size)
-{
-	switch (size) {
-	case 1U:
-		return __atomic_load_n(host, __ATOMIC_SEQ_CST);
-	case 2U:
-		return __atomic_load_n((const uint16 *)(const void *)host, __ATOMIC_SEQ_CST);
-	case 4U:
-		return __atomic_load_n((const uint32 *)(const void *)host, __ATOMIC_SEQ_CST);
-	default:
-		return __atomic_load_n((const uint64 *)(const void *)host, __ATOMIC_SEQ_CST);
-	}
-}
-
-/* Writes when the memory has what is expected; FALSE: it does not. */
-static std_bool compare_and_swap(uint8 *host, uint32 size, uint64 expected, uint64 value)
-{
-	uint8 expected8 = (uint8)expected;
-	uint16 expected16 = (uint16)expected;
-	uint32 expected32 = (uint32)expected;
-
-	switch (size) {
-	case 1U:
-		return __atomic_compare_exchange_n(host, &expected8, (uint8)value, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-	case 2U:
-		return __atomic_compare_exchange_n((uint16 *)(void *)host, &expected16, (uint16)value, 0,
-			__ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-	case 4U:
-		return __atomic_compare_exchange_n((uint32 *)(void *)host, &expected32, (uint32)value, 0,
-			__ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-	default:
-		return __atomic_compare_exchange_n((uint64 *)(void *)host, &expected, value, 0,
-			__ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-	}
-}
 
 /*
  * The same for 16 bytes, with the host's own instructions: compilers call a
@@ -170,7 +135,7 @@ static Std_ReturnType exec_load_exclusive(TargetCoreType *core, uint32 insn)
 	}
 	/* The halves of a pair may be of two times: then the store fails, as the architecture says. */
 	for (i = 0U; i < (in.pair ? 2U : 1U); i++) {
-		data[i] = load(&host[i * in.bytes], in.bytes);
+		data[i] = armv8a_atomic_load(&host[i * in.bytes], in.bytes);
 		memcpy(&core->exclusive.data[i * in.bytes], &data[i], in.bytes);
 	}
 	core->exclusive.valid = TRUE;
@@ -198,7 +163,7 @@ static std_bool store(const TargetCoreType *core, const ExclusiveType *in, uint8
 	if (in->pair) {
 		value[0] = (value[1] << 32U) | value[0];
 	}
-	return compare_and_swap(host, in->size, expected[0], value[0]);
+	return armv8a_compare_and_swap(host, in->size, expected[0], value[0]);
 }
 
 /* STXR, STXRB, STXRH, STXP and the ones with L: a64_pseudo_stxr() */

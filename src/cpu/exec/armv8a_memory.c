@@ -188,8 +188,8 @@ typedef struct {
  * translation of each page, the alignment Device memory needs. Both pages
  * are checked before the first is accessed.
  */
-static Std_ReturnType prepare(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, std_bool write,
-	PartType parts[2], uint32 *count)
+static inline __attribute__((always_inline)) Std_ReturnType prepare(TargetCoreType *core, uint64 address, uint32 size,
+	A64AccessType type, std_bool write, PartType parts[2], uint32 *count, uint64 address_mask)
 {
 	uint32 el = armv8a_access_level(core, type);
 	uint64 sctlr = core->reg.system[(core->reg.pstate.el == 2U) ? A64_SYSREG_SCTLR_EL2 : A64_SYSREG_SCTLR_EL1];
@@ -204,12 +204,9 @@ static Std_ReturnType prepare(TargetCoreType *core, uint64 address, uint32 size,
 	}
 	parts[0].address = address;
 	parts[0].size = (size < left) ? size : left;
-	parts[1].address = address + left;
+	parts[1].address = (address + left) & address_mask;
 	parts[1].size = size - parts[0].size;
 	*count = (parts[1].size == 0U) ? 1U : 2U;
-	if ((*count == 2U) && (core->reg.pstate.mode != 0U)) {
-		parts[1].address = (uint32)parts[1].address;
-	}
 	for (i = 0U; i < *count; i++) {
 		fault = look_up(core, el, parts[i].address, write ? A64Permission_WRITE : A64Permission_READ, &entry);
 		if (fault != A64_FSC_NONE) {
@@ -239,6 +236,24 @@ static Std_ReturnType prepare(TargetCoreType *core, uint64 address, uint32 size,
 	return STD_E_OK;
 }
 
+/* STREX must check the current write mapping before using the saved reservation. */
+Std_ReturnType armv8a_exclusive_destination(TargetCoreType *core, uint32 address, uint32 size, uint8 **host)
+{
+	PartType parts[2];
+	uint32 count;
+	Std_ReturnType err;
+
+	*host = armv8a_memory_pointer(core, address, size, A64AccessType_EXCLUSIVE, TRUE);
+	if (*host != NULL) {
+		return STD_E_OK;
+	}
+	err = prepare(core, address, size, A64AccessType_EXCLUSIVE, TRUE, parts, &count, UINT64_MAX);
+	if (err == STD_E_OK) {
+		*host = parts[0].data;
+	}
+	return err;
+}
+
 /* What the bus does at once: the whole access when it is aligned (64 bits as two words), bytes when it is not */
 static uint32 bus_unit(uint64 address, uint32 size, uint32 part_size)
 {
@@ -249,22 +264,16 @@ static uint32 bus_unit(uint64 address, uint32 size, uint32 part_size)
 }
 
 /* Where there is no memory or device, the access is a synchronous External abort. */
-Std_ReturnType armv8a_memory_read_slow(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 *value)
+static inline __attribute__((always_inline)) Std_ReturnType read_parts(TargetCoreType *core, uint64 address, uint32 size, PartType parts[2],
+	uint32 count, uint64 *value)
 {
-	PartType parts[2];
 	uint64 result = 0U;
 	uint32 done = 0U;
-	uint32 count;
 	uint32 unit;
 	uint32 data;
 	uint32 i;
 	uint32 k;
-	Std_ReturnType err;
 
-	err = prepare(core, address, size, type, FALSE, parts, &count);
-	if (err != STD_E_OK) {
-		return err;
-	}
 	if ((count == 1U) && (parts[0].data != NULL)) {
 		*value = armv8a_host_read(parts[0].data, size);
 		return STD_E_OK;
@@ -286,20 +295,26 @@ Std_ReturnType armv8a_memory_read_slow(TargetCoreType *core, uint64 address, uin
 	return STD_E_OK;
 }
 
-Std_ReturnType armv8a_memory_write_slow(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value)
+Std_ReturnType armv8a_memory_read_slow(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 *value)
 {
 	PartType parts[2];
-	uint32 done = 0U;
 	uint32 count;
-	uint32 unit;
-	uint32 i;
-	uint32 k;
-	Std_ReturnType err;
+	Std_ReturnType err = prepare(core, address, size, type, FALSE, parts, &count, UINT64_MAX);
 
-	err = prepare(core, address, size, type, TRUE, parts, &count);
 	if (err != STD_E_OK) {
 		return err;
 	}
+	return read_parts(core, address, size, parts, count, value);
+}
+
+static inline __attribute__((always_inline)) Std_ReturnType write_parts(TargetCoreType *core, uint64 address, uint32 size, PartType parts[2],
+	uint32 count, uint64 value)
+{
+	uint32 done = 0U;
+	uint32 unit;
+	uint32 i;
+	uint32 k;
+
 	for (i = 0U; i < count; i++) {
 		a64_jit_memory_written(parts[i].physical, parts[i].size);
 	}
@@ -320,6 +335,34 @@ Std_ReturnType armv8a_memory_write_slow(TargetCoreType *core, uint64 address, ui
 		}
 	}
 	return STD_E_OK;
+}
+
+Std_ReturnType armv8a_memory_write_slow(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value)
+{
+	PartType parts[2];
+	uint32 count;
+	Std_ReturnType err = prepare(core, address, size, type, TRUE, parts, &count, UINT64_MAX);
+
+	if (err != STD_E_OK) {
+		return err;
+	}
+	return write_parts(core, address, size, parts, count, value);
+}
+
+/* An unaligned AArch32 access can wrap from the last page to page zero. */
+Std_ReturnType armv8a_user_wrap(TargetCoreType *core, uint32 address, uint32 size, bool write, uint64 *value)
+{
+	PartType parts[2];
+	uint32 count;
+	Std_ReturnType err = prepare(core, address, size, A64AccessType_NORMAL, write, parts, &count, UINT32_MAX);
+
+	if (err != STD_E_OK) {
+		return err;
+	}
+	if (write) {
+		return write_parts(core, address, size, parts, count, *value);
+	}
+	return read_parts(core, address, size, parts, count, value);
 }
 
 /*

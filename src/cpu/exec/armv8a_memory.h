@@ -24,6 +24,9 @@ Std_ReturnType A64PhysicalRead64(TargetCoreType *core, uint64 address, uint64 *v
  */
 Std_ReturnType armv8a_fetch_page(TargetCoreType *core);
 Std_ReturnType armv8a_fetch_aarch32(TargetCoreType *core, uint32 address, uint32 size, uint32 *value);
+Std_ReturnType armv8a_user_wrap(TargetCoreType *core, uint32 address, uint32 size, bool write, uint64 *value);
+Std_ReturnType armv8a_user_write(TargetCoreType *core, uint32 address, uint32 size, uint64 value);
+Std_ReturnType armv8a_exclusive_destination(TargetCoreType *core, uint32 address, uint32 size, uint8 **host);
 
 /* An Instruction Abort at the pc */
 Std_ReturnType armv8a_fetch_abort(TargetCoreType *core, uint32 fault);
