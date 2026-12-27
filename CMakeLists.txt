@@ -169,6 +169,9 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_aarch32.py"
         --check --common "${ATHRILL_ARM_COMMON_DIR}" "${ATHRILL_INSTRUCTIONS_JSON}")
   endif()
+  add_test(NAME raspberry-pi-os
+    COMMAND "${CMAKE_COMMAND}" -E env "ATHRILL3=$<TARGET_FILE:athrill3>"
+      "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test/raspberry_pi_os/test_boot.py")
   # A test of athrill3, and with ATHRILL_ENABLE_JIT the same with the JIT: code
   # is translated when it was visited more often than threshold.
   function(add_athrill_test name threshold)

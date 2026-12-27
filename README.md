@@ -40,6 +40,19 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
+`tools/hako.py` does the same with Python alone, for the Recipe `athrill-armv8a-build` of the
+[Hakoniwa Business Pack](https://github.com/hakoniwalab/hakoniwa-business-pack): it builds `athrill3` with the JIT, runs
+the first program and installs it as `athrill3-armv8a`. It takes [sljit](https://github.com/zherczeg/sljit) and
+[libyaml](https://github.com/yaml/libyaml) from checkouts next to this one. On Windows it builds with
+[Zig](https://ziglang.org) and Ninja; Visual Studio is not needed.
+
+```bash
+python3 tools/hako.py doctor
+python3 tools/hako.py build
+python3 tools/hako.py smoke
+python3 tools/hako.py --install-dir ../install install
+```
+
 Run the first program:
 
 ```bash
@@ -85,6 +98,7 @@ the devices that support it are asked again only when their next event is due.
 
 ## Documents
 
+- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start the Raspberry Pi OS of your SD card on the Raspberry Pi Zero 2 W's board
 - [docs/design.md](docs/design.md): how an instruction runs, and the sources
 - [docs/testing.md](docs/testing.md): how the instructions, floating point and SIMD, exceptions, address translation, interrupts, several cores, the UART, GPIO, a small operating system and Linux are checked
 

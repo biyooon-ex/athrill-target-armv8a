@@ -7,7 +7,9 @@
 This program is the machine at the other end of the cable, 192.168.77.1: it answers
 ARP and pings, and pings Linux itself. It checks that
 
-- all of Linux's 100 pings with 1400 bytes come back to it (commands-network.txt);
+- all of Linux's 100 pings with 1400 bytes come back to it (commands-network.txt).
+  Linux counts them: its ping program waits only milliseconds for the last answer,
+  and on a loaded computer this program needs more;
 - Linux answers all of 200 pings with 1 to 1472 bytes that are sent without a pause
   between them, with the same bytes and in the same order;
 - Linux counts no error and no lost packet.
@@ -56,6 +58,7 @@ class Peer:
         self.stream = connection.makefile("rb")
         self.linux_mac = None
         self.linux_pings = 0
+        self.large_pings = 0
         self.answers = []
 
     def send(self, kind, payload):
@@ -82,6 +85,7 @@ class Peer:
             sys.exit("network: a wrong checksum from Linux")
         if icmp[0] == 8:
             self.linux_pings += 1
+            self.large_pings += len(icmp) == 8 + 1400
             self.send_icmp(0, icmp[4:])
             # After the last of Linux's own 100: its ping program gets a copy of every
             # ICMP packet, and the many at once would push answers out of its buffer.
@@ -142,8 +146,10 @@ def start_qemu(port, work):
 def check(peer, text):
     text = text.replace("\r", "")
     failures = []
-    if "100 packets transmitted, 100 packets received, 0% packet loss" not in text:
-        failures.append("Linux did not get all answers to its 100 pings")
+    if peer.large_pings != 100:
+        failures.append("%d of Linux's 100 pings came" % peer.large_pings)
+    if not re.search(r"^answers to Linux: %d$" % peer.linux_pings, text, re.M):
+        failures.append("Linux did not get all answers to its %d pings" % peer.linux_pings)
     for way in ("RX", "TX"):
         if not re.search(r"^%s errors:0 dropped:0 overruns:0$" % way, text, re.M):
             failures.append("Linux counts errors or lost packets (%s)" % way)

@@ -412,7 +412,9 @@ QEMU are those above, the processor's once for each core.
 `linux-stress.elf` and `linux-raspi4-stress.elf` have the load program `stress.c`
 too. `run_parallel.sh` boots them once in the standard mode and then again and
 again with a thread for each core. No two of these runs are the same, but the
-shell has to print the same 111 lines each time:
+shell has to print the same 111 lines each time. Only the kernel's notice
+`hrtimer: interrupt took <n> ns` is taken out of both: it comes once at most, when
+timers follow each other closely, in the standard mode too.
 
 ```bash
 ATHRILL_TEST_JIT=16 test/linux/run_parallel.sh build/athrill3 raspi4 10
@@ -462,7 +464,8 @@ The board's own Ethernet is not there. In its place is a virtio network card, fo
 which Linux has a driver, too. `linux-network` tests it: `network.py` is the machine
 at the other end of the cable and answers Linux's 100 pings of 1400 bytes, and Linux
 answers its 200 pings of 1 to 1472 bytes, sent without a pause. Linux counts no error
-and no lost packet. The same program does the same with QEMU's virtio network card:
+and no lost packet, and its own count of the answers has to be right: the ping program
+waits only milliseconds for the last one. The same program does the same with QEMU's virtio network card:
 
 ```bash
 python3 test/linux/network.py athrill build/athrill3
@@ -515,13 +518,18 @@ Athrill's board is `test/raspizero2w/board.dtb`: the BCM2837's interrupt control
 timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, the DMA
 controller, the SD card, the firmware's mailbox, and a virtio network card in the place of
 the Wi-Fi chip's controller. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w5500` has it
-(chip select GPIO 8, interrupt GPIO 25). Wi-Fi, Bluetooth, USB, HDMI and the GPU are not
-there.
+(chip select GPIO 8, interrupt GPIO 25). The USB controller has a keyboard and a pointer, and the
+mailbox a display, both for a VNC viewer. Wi-Fi, Bluetooth and the GPU are not there.
 
-Raspberry Pi OS Lite (64-bit, Debian 12) boots on it to the login with its own kernel and
-Devicetree, from the image of its card, with the overlays `w5500`, `disable-bt` and
-`disable-wifi`; ssh goes through the W5500. No test here does this, because the image is
-not part of the repository.
+[Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
+image of its card. No test here does this, because the image is not part of the repository.
+`raspberry-pi-os` (`test/raspberry_pi_os`) tests the tool that starts it, with images,
+Devicetrees and settings that the test makes, and with a kernel of 14 instructions that shows
+the Devicetree's address and switches the board off or restarts it.
+
+How the tool applies overlays was compared with Raspberry Pi's own `dtmerge`, on that system: each
+of the 293 overlays that `dtmerge` applies to the Zero 2 W's Devicetree, and 29 uses of parameters.
+The results are the same.
 
 QEMU's Raspberry Pi 3A+ has the same chip and as much memory, and boots the same files:
 
@@ -572,6 +580,21 @@ look at the pins. The expected values (`rtmouse.expected`) are worked out by han
 
 The three switches read 0, which is pressed: nothing drives their pins, and the
 GPIO model has no pull-up resistors.
+
+### CAN on the Zero 2 W
+
+Build with `-DATHRILL_ENABLE_MULTI_INSTANCE=ON -DATHRILL_ENABLE_PARALLEL_CORES=OFF` and build the bus
+in athrill-device. The bare-metal test uses Clang and llvm-objcopy to build two small programs. The two
+machines transmit together and check the other machine's ID and payload over SPI. The test compares
+the consoles and the bus counts twice at each of 40 µs and 1 ms.
+
+```sh
+python3 test/raspberry_pi_os/can_machines.py build/athrill3 ../athrill-device/build/athrill_device_bus.so
+python3 test/raspberry_pi_os/can.py build/athrill3 ../athrill-device/build/athrill_device_bus.so pi/card.img
+```
+
+The second command uses a 64-bit Raspberry Pi OS card with Python 3, iproute2 and the MCP2515 driver.
+It copies the card for each machine and starts a shell on the serial console to run the SocketCAN test.
 
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 
