@@ -22,7 +22,9 @@ SERVICE = "12345678-1234-5678-1234-56789abcde00"
 VALUE = "12345678-1234-5678-1234-56789abcde01"
 OFFERED = bytes(range(0x30, 0x30 + 60))
 WRITTEN = b"WORLD" + bytes(range(1, 32))
-REPEATED = [f"ROUND {n} ".encode() + bytes(range(16 * n, 16 * n + 28)) for n in (1, 2, 3)]	# one for each connection
+# One of each for every connection after the first: the other side writes it, and this side offers the next one then.
+REPEATED = [f"ROUND {n} ".encode() + bytes(range(16 * n, 16 * n + 28)) for n in (1, 2, 3)]
+OFFERED_NEXT = [f"OFFER {n} ".encode() + bytes(range(16 * n + 100, 16 * n + 128)) for n in (1, 2, 3)]
 
 # The kernel gives what is after -- to init.
 INIT = '/bin/sh -- -c "mount -t devtmpfs d /dev; mount -t vfat -o ro /dev/mmcblk0p1 /mnt; . /mnt/bt.sh"'
@@ -70,20 +72,24 @@ def dump(data):
 
 
 def again(number, value):
-    """One more connection, in a new bluetoothctl: read what is there, write another value, read it back, disconnect"""
+    """One more connection, in a new bluetoothctl: read, write another value, disconnect"""
     return f"echo REPEAT-{number}\n" + talk(
         "connect '$A'", ("ServicesResolved: yes",), "menu gatt", f"select-attribute {VALUE}",
-        "read", ("  [0-9a-f][0-9a-f] [0-9a-f][0-9a-f] ",), f'write "{text(value)}"', "read", (dump(value),), "back",
+        "read", ("  [0-9a-f][0-9a-f] [0-9a-f][0-9a-f] ",), f'write "{text(value)}"', 1, "back",
         "disconnect '$A'", ("Connected: no",))
 
 
-# bluetoothctl of BlueZ 5.66 cannot select a value of its own, so there is no notification with it.
+# bluetoothctl of BlueZ 5.66 cannot select a value of its own, so there is no notification with it, and the next connection
+# reads what was written last. The one of BlueZ 5.82 answers with nothing after a value was written to it, until it gets a
+# value from this side.
 GUESTS = (
     talk("menu gatt", f"register-service {SERVICE}", "yes", f"register-characteristic {VALUE} read,write,notify", text(OFFERED),
          "register-application", ("Application registered",), "back", "advertise.name athrill-one", "advertise on",
          ("otify sock acquired",), "menu gatt",
          f"select-attribute local {VALUE}",
-         f'write "{text(OFFERED[::-1])}"', ("Connected: no", 60, 1 + len(REPEATED))),
+         f'write "{text(OFFERED[::-1])}"',
+         *(step for value, offer in zip(REPEATED, OFFERED_NEXT) for step in ((dump(value), 60), f'write "{text(offer)}"')),
+         ("Connected: no", 30, 1 + len(REPEATED))),
     talk("scan on", ("athrill-one",), "scan off") +
     "A=$(bluetoothctl devices | grep athrill-one | cut -d' ' -f2)\n" +
     talk("connect '$A'", ("ServicesResolved: yes",), "menu gatt", f"select-attribute {VALUE}", "read", 1,
@@ -119,19 +125,16 @@ def values(console):
     return bytes.fromhex("".join(found))
 
 
-def repeated(plain):
-    """Whether each of the connections after the first read the value before and its own, and the other side got them in turn"""
+def repeated(plain, can_offer):
+    """Whether each connection after the first read the value of its own turn, and the other side got what each one wrote"""
     parts = re.split(r"REPEAT-\w+", plain[1])[1:-1]
-    before = None
-    for part, value in zip(parts, REPEATED):
-        early, *reads = [values(piece) for piece in part.split("Attempting to read")]
-        if early or len(reads) != 2 or not reads[0] or (before and before not in reads[0]):
-            return False
-        if value in reads[0] or value not in reads[1]:
+    expected = [OFFERED[::-1], *OFFERED_NEXT] if can_offer else [WRITTEN, *REPEATED]
+    for part, value in zip(parts, expected):
+        shown = values(part)
+        if not shown or shown != value * (len(shown) // len(value)):
             return False
         if "Connection successful" not in part or not re.search(r"Device .* Connected: no", part):
             return False
-        before = value
     places = [values(plain[0]).find(value) for value in REPEATED]
     return (len(parts) == len(REPEATED) and places[0] >= 0 and places == sorted(places) and
             len(re.findall(r"Device .* Connected: no", plain[0])) == 1 + len(REPEATED))
@@ -161,7 +164,7 @@ def run(args, directory):
         "notified": not can_notify or OFFERED[::-1] in values(first),
         "written": WRITTEN in values(plain[0]),
         "disconnected": all(re.search(r"Device .* Connected: no", console) for console in (plain[0], first)),
-        "connected, read, written, disconnected three times more": repeated(plain),
+        "connected, read, written and disconnected three times more": repeated(plain, can_notify),
         "to the end": all("BT-END" in console for console in plain),
         "both on the air": len(counts) == 2,
     }
