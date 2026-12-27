@@ -327,11 +327,23 @@ With `ATHRILL_BUILD_CPU_MODULE=ON` a second test runs machine 1 with `--cpu`.
 ```bash
 test/console_input/build.sh
 ctest --test-dir build -R console-input --output-on-failure
-python3 test/linux/keyboard.py build/athrill3 test/linux/build/linux.elf build/keyboard
 ```
 
-The Linux test needs `board.dtb` beside `linux.elf`.
-It checks both shell replies and a 200-character command on each console.
+For the console tests in virtual time, run CMake again after building the
+images. It enables the echo test and adds each Linux test whose ELF is present.
+
+```bash
+ctest --test-dir build -R '^test-file-' --output-on-failure
+```
+
+- `test-file-echo` sends a line to the bare-metal program in `test/console_input`.
+- `test-file-login` uses `linux-login.elf` and `board-login.dtb` from `test/linux/build.sh`.
+  It logs in with the test account and checks the shell's arithmetic.
+- `test-file-two` runs `linux.elf` with `board.dtb` on two machines. It checks
+  each shell's own reply and the full reply to a 200-character command on each console.
+
+CTest compares the records byte for byte across ten runs of login and three
+of each other test. The records and JUnit reports are in the build directory.
 
 ## GPIO (`test/gpio`)
 
@@ -412,7 +424,9 @@ QEMU are those above, the processor's once for each core.
 `linux-stress.elf` and `linux-raspi4-stress.elf` have the load program `stress.c`
 too. `run_parallel.sh` boots them once in the standard mode and then again and
 again with a thread for each core. No two of these runs are the same, but the
-shell has to print the same 111 lines each time:
+shell has to print the same 111 lines each time. Only the kernel's notice
+`hrtimer: interrupt took <n> ns` is taken out of both: it comes once at most, when
+timers follow each other closely, in the standard mode too.
 
 ```bash
 ATHRILL_TEST_JIT=16 test/linux/run_parallel.sh build/athrill3 raspi4 10
@@ -462,7 +476,8 @@ The board's own Ethernet is not there. In its place is a virtio network card, fo
 which Linux has a driver, too. `linux-network` tests it: `network.py` is the machine
 at the other end of the cable and answers Linux's 100 pings of 1400 bytes, and Linux
 answers its 200 pings of 1 to 1472 bytes, sent without a pause. Linux counts no error
-and no lost packet. The same program does the same with QEMU's virtio network card:
+and no lost packet, and its own count of the answers has to be right: the ping program
+waits only milliseconds for the last one. The same program does the same with QEMU's virtio network card:
 
 ```bash
 python3 test/linux/network.py athrill build/athrill3
@@ -577,6 +592,21 @@ look at the pins. The expected values (`rtmouse.expected`) are worked out by han
 
 The three switches read 0, which is pressed: nothing drives their pins, and the
 GPIO model has no pull-up resistors.
+
+### CAN on the Zero 2 W
+
+Build with `-DATHRILL_ENABLE_MULTI_INSTANCE=ON -DATHRILL_ENABLE_PARALLEL_CORES=OFF` and build the bus
+in athrill-device. The bare-metal test uses Clang and llvm-objcopy to build two small programs. The two
+machines transmit together and check the other machine's ID and payload over SPI. The test compares
+the consoles and the bus counts twice at each of 40 µs and 1 ms.
+
+```sh
+python3 test/raspberry_pi_os/can_machines.py build/athrill3 ../athrill-device/build/athrill_device_bus.so
+python3 test/raspberry_pi_os/can.py build/athrill3 ../athrill-device/build/athrill_device_bus.so pi/card.img
+```
+
+The second command uses a 64-bit Raspberry Pi OS card with Python 3, iproute2 and the MCP2515 driver.
+It copies the card for each machine and starts a shell on the serial console to run the SocketCAN test.
 
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 

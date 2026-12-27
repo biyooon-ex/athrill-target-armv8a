@@ -43,6 +43,7 @@ STATUS_OFF, STATUS_RESTART, STATUS_CUT = 0, 3, None	# None: by Ctrl+C
 ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
 SCREEN_ADDED = (("dwc2", (("dr_mode", "host"),)),)	# Linux's own USB driver: Raspberry Pi's needs the FIQ
 SCREEN_PARTS = ("fb", "usb")			# drawing and asking the keyboard take time
+RNG_SEED, KASLR_SEED = 64, 8		# bytes
 GRAPHICS = "vc4-"				# Linux's driver ends in an error where the parts for the display are missing
 
 
@@ -161,13 +162,27 @@ def switch_off_missing(tree, bluetooth=False):
     return missing
 
 
-def complete(tree, command_line, initramfs_size):
+def random_bytes(seed, start):
+    """What the kernel's random numbers begin with. With a seed (--seed) they belong to it and the number of the start"""
+    size = RNG_SEED + KASLR_SEED
+    if seed is None:
+        return os.urandom(size)
+    return hashlib.shake_256(f"{seed} random {start}".encode()).digest(size)
+
+
+def seed_address(seed, chip):
+    """The address of a network chip for a seed: six bytes, locally administered. No folder and no path is in it"""
+    return b"\x02" + hashlib.shake_256(f"{seed} {chip}".encode()).digest(5)
+
+
+def complete(tree, command_line, initramfs_size, seed, start):
     """What the firmware knows about the computer"""
+    random = random_bytes(seed, start)
     root = tree.root
     chosen = root.make_child("chosen")
     chosen.set_text("bootargs", " ".join(filter(None, (chosen.text("bootargs"), command_line))))
-    chosen.properties["rng-seed"] = os.urandom(64)		# the board's random numbers are always the same
-    chosen.properties["kaslr-seed"] = os.urandom(8)
+    chosen.properties["rng-seed"] = random[:RNG_SEED]		# the board's random numbers are always the same
+    chosen.properties["kaslr-seed"] = random[RNG_SEED:]
     if initramfs_size:
         chosen.set_cells("linux,initrd-start", INITRAMFS_AT)
         chosen.set_cells("linux,initrd-end", INITRAMFS_AT + initramfs_size)
@@ -181,10 +196,10 @@ def complete(tree, command_line, initramfs_size):
     root.set_text("serial-number", f"{SERIAL:016x}")
     for _, node in root.walk():
         if b"wiznet,w5500" in node.properties.get("compatible", b""):
-            node.properties["local-mac-address"] = MAC
+            node.properties["local-mac-address"] = MAC if seed is None else seed_address(seed, "ethernet")
 
 
-def bluetooth_console(tree, partition, board):
+def bluetooth_console(tree, partition, board, seed):
     aliases = tree.node("/aliases")
     mini = "/soc/serial@7e215040"
     pl011 = "/soc/serial@7e201000"
@@ -198,8 +213,11 @@ def bluetooth_console(tree, partition, board):
     if len(address) != 6:
         raise BootError("local-bd-address must have six bytes")
     if not any(address):
-        identity = os.fsencode(os.path.realpath(partition.file.name))
-        address = b"\x02" + hashlib.sha256(identity).digest()[:5]
+        if seed is None:
+            identity = os.fsencode(os.path.realpath(partition.file.name))
+            address = b"\x02" + hashlib.sha256(identity).digest()[:5]
+        else:
+            address = seed_address(seed, "bluetooth")
     chip.properties["local-bd-address"] = address
     chip.properties.pop("fallback-bd-address", None)
     if board:
@@ -218,7 +236,31 @@ def bluetooth_console(tree, partition, board):
                                          if not word.startswith(("console=", "earlycon", "earlyprintk"))))
 
 
-def make_program(partition, screen=False, bluetooth=False, board=None):
+CAN_OVERLAY = ("mcp2515-can1", (("oscillator", "16000000"), ("interrupt", "24")))
+
+
+def add_can(board, bus=None):
+    """The physical wiring, corresponding to the overlay in the guest's tree."""
+    spi = board.node("/spi@3f204000")
+    gpio = board.node("/gpio@3f200000")
+    spi.set_cells("cs-gpios", *spi.cells("cs-gpios"), gpio.phandle, 7, 1)
+    clock = board.root.make_child("can1_osc")
+    clock.set_text("compatible", "fixed-clock")
+    clock.set_cells("#clock-cells", 0)
+    clock.set_cells("phandle", board.highest_phandle() + 1)
+    clock.set_cells("clock-frequency", int(CAN_OVERLAY[1][0][1]))
+    chip = spi.make_child("mcp2515@1")
+    chip.set_text("compatible", "microchip,mcp2515")
+    chip.set_cells("reg", 1)
+    chip.set_cells("spi-max-frequency", 10000000)
+    chip.set_cells("clocks", clock.phandle)
+    chip.set_cells("int-gpios", gpio.phandle, int(CAN_OVERLAY[1][1][1]), 1)
+    if bus:
+        chip.set_text("athrill,bus", bus)
+
+
+def make_program(partition, screen=False, can=False, serial_init=None, seed=None, start=1,
+                 bluetooth=False, board=None):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition, bluetooth)
     kernel = load_kernel(partition, settings)
@@ -232,16 +274,24 @@ def make_program(partition, screen=False, bluetooth=False, board=None):
                          for o in settings.overlays):
         raise BootError("--bluetooth conflicts with the Bluetooth overlay in config.txt")
     added = (ADDED[1:] if bluetooth else ADDED) + (SCREEN_ADDED if screen else ())
+    if can:
+        added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
     if bluetooth:
-        bluetooth_console(tree, partition, board)
+        bluetooth_console(tree, partition, board, seed)
     missing = switch_off_missing(tree, bluetooth)
     if not screen:
         for name in SCREEN_PARTS:
             for node in tree.node("/soc").children:
                 if node.name.split("@")[0] == name:
                     node.set_text("status", "disabled")
-    complete(tree, settings.command_line, len(initramfs))
+    command_line = settings.command_line
+    if serial_init:
+        # The test shell needs /dev/console on the UART.
+        args = [word for word in command_line.split() if not word.startswith("console=")]
+        console = "ttyS0" if bluetooth else "ttyAMA0"
+        command_line = " ".join([*args, f"console={console},115200", f"init={serial_init}"])
+    complete(tree, command_line, len(initramfs), seed, start)
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
@@ -280,6 +330,7 @@ class Machine:
         self.options = options
         self.directory = os.path.abspath(options.dir)
         self.network = None
+        self.starts = 0
 
     def path(self, name):
         return os.path.join(self.directory, name)
@@ -313,17 +364,22 @@ class Machine:
         os.replace(new, copy)
 
     def write_files(self, cable_port):
-        board = Devicetree(board_blob(True)) if self.options.bluetooth else None
+        self.starts += 1
+        board = Devicetree(board_blob(self.options.bluetooth))
         with card.BootPartition(self.path("card.img")) as partition:
-            program = make_program(partition, self.options.screen is not None, self.options.bluetooth, board)
+            program = make_program(partition, self.options.screen is not None, self.options.can, seed=self.options.seed,
+                                   start=self.starts, bluetooth=self.options.bluetooth, board=board)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
-        with open(self.path("board.dtb"), "wb") as file:
-            file.write(board.to_bytes() if board else board_blob(False))
         shutil.copyfile(os.path.join(BOARD, "memory.txt"), self.path("memory.txt"))
+        if self.options.can:
+            add_can(board)
+        with open(self.path("board.dtb"), "wb") as file:
+            file.write(board.to_bytes())
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
-                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img",
-                 f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}"]
+                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
+        if cable_port is not None:
+            lines.append(f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}")
         if self.options.screen is not None:
             lines.append(f"DEVICE_CONFIG_SCREEN_VNC_PORT {self.options.screen}")
         with open(self.path("device.txt"), "w") as file:
@@ -331,6 +387,8 @@ class Machine:
 
     def start_network(self, cable_port):
         options = self.options
+        if cable_port is None:
+            return
         if options.no_network:
             say(f"the cable of the Ethernet chip is 127.0.0.1:{cable_port}")
             return
@@ -346,7 +404,9 @@ class Machine:
     def run(self):
         """Starts it, and again when it restarts. The exit status"""
         self.prepare()
-        cable_port = self.options.cable_port or free_port()
+        cable_port = self.options.cable_port
+        if not cable_port and not (self.options.can and self.options.no_network):
+            cable_port = free_port()
         self.write_files(cable_port)
         self.start_network(cable_port)
         try:
@@ -410,6 +470,9 @@ def parse():
     parser.add_argument("--ssh-port", type=int, default=2222, help="the port of 127.0.0.1 that leads to ssh (%(default)s)")
     parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
                         help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
+    parser.add_argument("--can", action="store_true", help="MCP2515 on SPI0 CE1, 16 MHz, interrupt on GPIO 24")
+    parser.add_argument("--seed", type=int, metavar="NUMBER", help="makes the random numbers and the addresses from "
+                        "this number, to repeat a run; another one for each machine; never for a machine that makes keys")
     parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
     parser.add_argument("--bluetooth", action="store_true", help="on-board Bluetooth on PL011, console on ttyS0")
     parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")

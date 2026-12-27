@@ -78,7 +78,7 @@ def main():
         wrong = {
             "no such board file": ("DEVICE_CONFIG_DEVICE_TREE nothing.dtb\n", "could not be built"),
             "a board without a timer": (tree(board(timer=None)), "arm,armv8-timer"),
-            "a GIC with too few registers": (tree(dtb.blob({**dtb.BOARDS["interrupt"], controller: small})), "GIC"),
+            "a GIC with too few registers": (tree(dtb.blob({**dtb.BOARDS["interrupt"], controller: small})), "interrupt controller"),
             "a timer without PPIs": (tree(board(timer=spi)), "PPI"),
         }
         for name, (configuration, reason) in wrong.items():

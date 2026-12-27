@@ -88,6 +88,13 @@ raspizero2w_devicetree /out/rootfs.cpio /out/raspizero2w-smp-linux.dtb
 one_file linux-raspizero2w.elf raspizero2w-linux.dtb rootfs.cpio 0 0x3f201000 -DNO_GIC
 one_file linux-raspizero2w-smp.elf raspizero2w-smp-linux.dtb rootfs.cpio 0 0x3f201000 -DNO_GIC
 
+# A login on the console with the test account in passwd-login
+{ sed 's|/test/init |/test/init-login |' /test/root.list
+  echo "file /etc/passwd /test/passwd-login 0644 0 0"; } > /tmp/root.list
+/b/o/usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" /tmp/root.list > /out/rootfs-login.cpio
+python3 -I /tools/generate_test_dtb.py --linux "$(stat -c %s /out/rootfs-login.cpio)" /out/board-login.dtb
+one_file linux-login.elf board-login.dtb rootfs-login.cpio 0x40000000 0x09000000
+
 # The same two with stress.c as /root/stress
 ${CROSS}gcc -O2 -Wall -Wextra -Werror -static -pthread -Wl,--build-id=none -o /b/stress /test/stress.c
 ${CROSS}strip /b/stress
