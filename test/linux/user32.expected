@@ -1,0 +1,29 @@
+athrill# /root/arm 1
+machine: aarch64, pointers of 4 bytes, neon 1, vfpv4 1, idiv 1, crc32 1
+atomics: lost 0 0 0 0, with the mutex 0
+pairs: 0 of two times
+thread's own data: 0 wrong
+queue: 0 too much
+calculations: 9ea133fa 9a1b84ac, 0 other results, with signals
+page faults: 5, 0 wrong
+errors: 410 710 1110 1110
+new code: 0 wrong
+processes: 0 wrong, exec gives 42
+library: 0 caught, 4000 deep, 5368709123 bytes, -1234564186430 3.4903429574618414 0x1.7137449123ef6p+0, 2147483647
+kernel functions: version 5, swap 0 9, thread 1, clock back 0
+athrill# /root/thumb 1
+machine: aarch64, pointers of 4 bytes, neon 1, vfpv4 1, idiv 1, crc32 1
+atomics: lost 0 0 0 0, with the mutex 0
+pairs: 0 of two times
+thread's own data: 0 wrong
+queue: 0 too much
+calculations: 9ea133fa 9a1b84ac, 0 other results, with signals
+page faults: 5, 0 wrong
+errors: 410 710 1110 1110
+new code: 0 wrong
+processes: 0 wrong, exec gives 42
+library: 0 caught, 4000 deep, 5368709123 bytes, -1234564186430 3.4903429574618414 0x1.7137449123ef6p+0, 2147483647
+kernel functions: version 5, swap 0 9, thread 1, clock back 0
+athrill# dmesg | grep -ciE "bug:|warning:|oops|stall|lockup"
+0
+athrill# 

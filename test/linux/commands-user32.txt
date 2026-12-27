@@ -1,0 +1,3 @@
+/root/arm 1
+/root/thumb 1
+dmesg | grep -ciE "bug:|warning:|oops|stall|lockup"

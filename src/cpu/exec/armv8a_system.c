@@ -11,6 +11,7 @@
 #include "arm_common/a64_pseudo_timer.h"
 #include "cpu.h"
 #include "cpu_config_ops.h"
+#include "cpuemu_ops.h"
 #include "device_access.h"
 
 #define PMCR_IDENTIFICATION 0x41003000U	/* IMP, N = 6; and IDCODE of the processor */
@@ -39,7 +40,7 @@ typedef struct {
  * The registers that are not zero after reset. The identification registers
  * have the Cortex-A72's values, which is the processor unless the board has another (Technical Reference Manual, and what the
  * Raspberry Pi 4's lacks), but tell what this simulator does not have: no
- * AArch32 (ID_AA64PFR0_EL1: EL0 to EL2 are 1), no EL3, no big-endian data
+ * full AArch32 (ID_AA64PFR0_EL1: EL0 to EL2 are 1), no EL3, no big-endian data
  * (ID_AA64MMFR0_EL1.BigEnd is 0), no counted events (PMCEID).
  */
 static const RegisterValueType reset_values[] = {
@@ -127,7 +128,14 @@ static std_bool is_cortex_a53(const TargetCoreType *core)
 
 void armv8a_system_reset(TargetCoreType *core)
 {
+	uint32 enabled = 0U;
+
+	core->aarch32_el0 = (cpuemu_get_devcfg_value("DEVICE_CONFIG_ARMV8A_AARCH32_EL0", &enabled) == STD_E_OK)
+		&& (enabled == 1U);
 	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
+	if (core->aarch32_el0) {
+		core->reg.system[A64_SYSREG_ID_AA64PFR0_EL1] = 0x00000112U;	/* EL0 has both states */
+	}
 	core->counter_hz = ARMV8A_COUNTER_HZ;
 	core->reg.system[A64_SYSREG_MPIDR_EL1] |= core->core_id;	/* Aff0 */
 	core->reg.system[A64_SYSREG_VMPIDR_EL2] |= core->core_id;
@@ -387,8 +395,9 @@ static void write_translation_control(TargetCoreType *core, uint32 id, uint64 va
 	armv8a_tlb_flush(core);
 }
 
-Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 value)
+Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 raw)
 {
+	uint64 value = raw;
 	uint64 *system = core->reg.system;
 	A64TimerRegisterType reg;
 	A64TimerType timer;
@@ -402,6 +411,11 @@ Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 value)
 	value &= a64_system_entry(id)->defined;
 	switch (id) {
 	case A64_SYSREG_SCTLR_EL1:
+		if (core->aarch32_el0) {
+			value |= raw & (A64_SCTLR_E0E | A64_SCTLR_SED);
+		}
+		write_translation_control(core, id, value);
+		return STD_E_OK;
 	case A64_SYSREG_SCTLR_EL2:
 	case A64_SYSREG_TCR_EL1:
 	case A64_SYSREG_TCR_EL2:

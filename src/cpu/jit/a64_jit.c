@@ -919,7 +919,10 @@ uint64 a64_jit_run(TargetCoreType *core, uint64 max_clocks, uint64 *clock, std_b
 		}
 		forget_written_pages(core);
 	}
-	if ((core->interrupts && interrupt_taken(core)) || (core->reg.pstate.il != 0U) || ((pc & 3U) != 0U)) {
+	if ((core->interrupts && interrupt_taken(core)) || (core->reg.pstate.il_or_aarch32 != 0U) || ((pc & 3U) != 0U)) {
+		jit->open_link = NULL;
+		jit->open_look_up = FALSE;
+		*start = TRUE;
 		return 0U;
 	}
 	mapping = mapping_of_pc(core, pc);

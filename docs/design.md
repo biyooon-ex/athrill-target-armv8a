@@ -86,7 +86,7 @@ What this processor does not have, though a Cortex-A72 does:
 | Left out | Seen by a program as |
 |---|---|
 | EL3 | SMC is undefined unless EL2 traps it |
-| AArch32 | `ID_AA64PFR0_EL1` is 0x111; a return to AArch32 is illegal; `HCR_EL2.RW` is always 1 |
+| AArch32 | at EL0 only, with `DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1` (`ID_AA64PFR0_EL1` is 0x112); by default a return to AArch32 is illegal (0x111); `HCR_EL2.RW` is always 1 |
 | Big-endian data | `ID_AA64MMFR0_EL1.BigEnd` is 0 |
 | Counted performance events | `PMCEID0_EL0` and `PMCEID1_EL0` are 0, the counters stand still |
 
@@ -226,8 +226,19 @@ performance counters' interrupts. `src/device/interrupt_controller.c` hands an
 interrupt to the one that the board has.
 
 With `arm,cortex-a53` as the processor's node the cores have the Cortex-A53's
-identification registers. The instructions are the same as the Cortex-A72's here. As there,
-AArch32 is missing: 32-bit programs, and the 32-bit Raspberry Pi OS, do not run.
+identification registers. The instructions are the same as the Cortex-A72's here.
+
+## 32-bit programs
+
+With `DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1` in the device configuration, EL0 has AArch32: a
+64-bit Linux then runs programs of 32 bits (`armhf`), in A32 and T32, with VFP and
+Advanced SIMD. The higher levels stay 64-bit, so a 32-bit kernel, as in the 32-bit
+Raspberry Pi OS, does not run. The JIT leaves 32-bit code to the interpreter, and
+translates the kernel and 64-bit programs beside it. The cryptographic instructions are
+left out as in A64. `ID_AA64MMFR0_EL1` does not tell of big-endian data at EL0, so Linux
+does not allow SETEND.
+[The instructions' tests](../test/aarch32/README.md),
+[the tests on Linux](testing.md#32-bit-programs).
 
 ## Generated files
 

@@ -55,7 +55,7 @@ target_compile_definitions(athrill_armv8a_config INTERFACE
 target_link_libraries(athrill_armv8a_config INTERFACE Threads::Threads m ${CMAKE_DL_LIBS})
 
 set(ARMV8A_INCLUDES
-    "${ATHRILL_SRC_DIR}" "${ATHRILL_SRC_DIR}/lib/dwarf" "${ATHRILL_SRC_DIR}/bus"
+    "${ATHRILL_SRC_DIR}" "${ATHRILL_SRC_DIR}/lib/dwarf"
     "${ATHRILL_SRC_DIR}/cpu" "${ATHRILL_SRC_DIR}/device/mpu"
     "${ATHRILL_SRC_DIR}/debugger/interaction" "${ATHRILL_SRC_DIR}/debugger/interaction/inc"
     "${ATHRILL_SRC_DIR}/debugger/executor" "${ATHRILL_SRC_DIR}/main"
@@ -68,6 +68,7 @@ set(ARMV8A_INCLUDES
 function(armv8a_target name)
   athrill_apply_common_settings(${name})
   target_include_directories(${name} PRIVATE ${ARMV8A_INCLUDES})
+  target_include_directories(${name} SYSTEM PRIVATE "${ATHRILL_SRC_DIR}/bus")
   target_link_libraries(${name} PRIVATE athrill_armv8a_config)
 endfunction()
 
@@ -93,15 +94,24 @@ add_library(athrill_armv8a_cpu STATIC ${ARMV8A_JIT_SOURCES} ${ARMV8A_PARALLEL_SO
   src/cpu/config/cpu_config.c
   src/cpu/decoder/a64_decode.c
   src/cpu/decoder/a64_sysreg.c
+  src/cpu/decoder/arm_decode.c
+  src/cpu/decoder/thumb_decode.c
   src/cpu/exec/a64_exec.c
   src/cpu/exec/a64_gen.c
+  src/cpu/exec/aarch32_exec.c
+  src/cpu/exec/aarch32_memory.c
+  src/cpu/exec/aarch32_system.c
+  src/cpu/exec/arm_gen.c
+  src/cpu/exec/thumb_gen.c
   src/cpu/exec/armv8a_memory.c
   src/cpu/exec/armv8a_system.c
   src/cpu/exec/armv8a_timer.c
   src/cpu/exec/armv8a_tlb.c
   "${ATHRILL_SRC_DIR}/lib/dbg_log.c")
 armv8a_target(athrill_armv8a_cpu)
-set_source_files_properties(src/cpu/config/cpu_config.c src/cpu/decoder/a64_decode.c src/cpu/decoder/a64_sysreg.c
+set_source_files_properties(src/cpu/config/cpu_config.c src/cpu/decoder/a64_decode.c src/cpu/decoder/a64_sysreg.c src/cpu/exec/aarch32_exec.c
+  src/cpu/decoder/arm_decode.c src/cpu/exec/arm_gen.c src/cpu/exec/aarch32_system.c
+  src/cpu/decoder/thumb_decode.c src/cpu/exec/thumb_gen.c src/cpu/exec/aarch32_memory.c
   src/cpu/exec/a64_exec.c src/cpu/exec/a64_gen.c src/cpu/exec/armv8a_memory.c src/cpu/exec/armv8a_system.c src/cpu/exec/armv8a_timer.c src/cpu/exec/armv8a_tlb.c
   PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 
@@ -155,6 +165,11 @@ if(BUILD_TESTING)
     add_test(NAME ${generator}-up-to-date
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/${generator}.py" --check)
   endforeach()
+  if(ATHRILL_INSTRUCTIONS_JSON)
+    add_test(NAME generate_aarch32-up-to-date
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_aarch32.py"
+        --check --common "${ATHRILL_ARM_COMMON_DIR}" "${ATHRILL_INSTRUCTIONS_JSON}")
+  endif()
   add_test(NAME raspberry-pi-os
     COMMAND "${CMAKE_COMMAND}" -E env "ATHRILL3=$<TARGET_FILE:athrill3>"
       "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test/raspberry_pi_os/test_boot.py")
@@ -234,9 +249,19 @@ if(BUILD_TESTING)
   armv8a_target(armv8a-bcm2837-interrupts-test)
   target_link_libraries(armv8a-bcm2837-interrupts-test PRIVATE athrill_armv8a_config)
   add_test(NAME bcm2837-interrupts COMMAND armv8a-bcm2837-interrupts-test)
+  add_executable(armv8a-aarch32-test test/aarch32/unit.c test/cpu_fixture.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
+  armv8a_target(armv8a-aarch32-test)
+  target_link_libraries(armv8a-aarch32-test PRIVATE athrill_armv8a_cpu athrill_armv8a_config)
+  target_compile_options(armv8a-aarch32-test PRIVATE -Wall -Wextra)
+  add_test(NAME aarch32-exceptions COMMAND armv8a-aarch32-test)
+  add_athrill_test(aarch32 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32)
+  add_athrill_test(aarch32-insn 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 insn)
+  foreach(image system tasks32 vfp neon)
+    add_athrill_test(aarch32-${image} 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 ${image})
+  endforeach()
   if(ATHRILL_ENABLE_JIT)
     # The JIT against the interpreter: random programs, instruction by instruction.
-    add_executable(armv8a-jit-diff-test test/jit/jit_diff_test.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
+    add_executable(armv8a-jit-diff-test test/jit/jit_diff_test.c test/cpu_fixture.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
     armv8a_target(armv8a-jit-diff-test)
     target_link_libraries(armv8a-jit-diff-test PRIVATE athrill_armv8a_cpu athrill_armv8a_config)
     add_test(NAME jit-diff COMMAND armv8a-jit-diff-test)
@@ -277,6 +302,18 @@ if(BUILD_TESTING)
     endif()
     add_athrill_test(linux-network 16
       "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/network.py" athrill $<TARGET_FILE:athrill3>)
+  endif()
+  # With 32-bit programs: test/linux/build_user32.sh
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-user32.elf")
+    set(user32 "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_user32.sh" $<TARGET_FILE:athrill3>)
+    add_athrill_test(linux-user32 16 ${user32})
+    if(ATHRILL_ENABLE_PARALLEL_CORES)
+      add_athrill_test(linux-user32-threads 16 ${user32} threads)
+      set_tests_properties(linux-user32-threads PROPERTIES PROCESSORS 4)
+      if(ATHRILL_ENABLE_JIT)
+        set_tests_properties(linux-user32-threads-jit PROPERTIES PROCESSORS 4)
+      endif()
+    endif()
   endif()
   # So is the Raspberry Pi Mouse's driver, which build.sh takes as its second argument.
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-rtmouse.elf")

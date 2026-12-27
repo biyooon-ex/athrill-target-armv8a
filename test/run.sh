@@ -4,8 +4,10 @@
 # it runs with the JIT, which translates code after n visits:
 #   test/run.sh <athrill3> <hello|insn|fpsimd|exception|fptrap|mmu|interrupt|tasks|uart|gpio|smp|parallel|order>
 # With ATHRILL_TEST_PARALLEL=<n> each core has a thread of its own, and the test runs n times.
+# An optional third argument selects the ELF and expected output in the same directory.
 athrill="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 program="$2"
+image="${3:-$program}"
 dir="$(cd "$(dirname "$0")" && pwd)/$program"
 # The programs loop for ever at their end: how long each one needs, with a margin.
 case "$program" in
@@ -43,14 +45,14 @@ fi
 # tells of accesses to addresses without memory; the exception and the MMU test make them.
 # Lines that start with "# " depend on the time, which is real time on QEMU.
 run() {
-  "$athrill" -c$cores -m "$dir/memory.txt" $devices -t $clocks "$dir/$program.elf" 2> error.txt \
+  "$athrill" -c$cores -m "$dir/memory.txt" $devices -t $clocks "$dir/$image.elf" 2> error.txt \
   | sed '1,/^DEBUG_FUNC_FT_LOG_SIZE/d' \
-  | grep -v '^# \|^search_region\|^mpu_[gp][eu]t_\|^ERROR:can not load data' | sed '/^end$/q' | diff "$dir/$program.expected" -
+  | grep -v '^# \|^search_region\|^mpu_[gp][eu]t_\|^ERROR:can not load data' | sed '/^end$/q' | diff "$dir/$image.expected" -
 }
 passed=0
 while [ $passed -lt "$times" ] && run; do passed=$((passed + 1)); done
 if [ $passed = "$times" ]; then
-  echo "$program: $(wc -l < "$dir/$program.expected") lines as QEMU"
+  echo "$image: $(wc -l < "$dir/$image.expected") lines as QEMU"
   if [ -n "$ATHRILL_TEST_JIT" ] && ! grep '^INFO: JIT: [1-9]' error.txt; then
     echo "$program: the JIT did not run"
     exit 1
