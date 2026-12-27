@@ -142,13 +142,19 @@ at the same time. `--help` shows the rest.
 `--wifi` enables the non-removable SDIO host and the on-board Wi-Fi chip. The stock driver
 loads its firmware, settings and region file and registers `wlan0`. The model checks the
 download and answers the driver itself. It supports one 2.4 GHz station with channels 1–11.
-You can bring the interface up and down. Scanning, association and network traffic are
-outside this stage. The host is disabled by default. A card with
+You can bring the interface up and down and scan for one open access point on channel 6
+(2437 MHz), at `02:00:00:00:00:06` with a signal of −50 dBm. The host is disabled by default. A card with
 `dtoverlay=disable-wifi` conflicts with `--wifi` and the launcher reports the conflict.
 
 The launcher supplies a locally administered Wi-Fi address in `local-mac-address` on the
 board's SDIO card. With `--seed` the address depends on the seed. Otherwise it depends on
 the path of the card copy. Wi-Fi, Ethernet and Bluetooth use separate addresses.
+
+The access point is called `athrill`. To change its name, set `athrill,ssid` on the
+board's SDIO card to a string of 1 to 32 bytes before the terminating zero.
+The driver also lists ad-hoc and access point modes and ciphers in `iw phy`.
+The model supports scanning in station mode. Association, encryption and network traffic
+are outside this stage.
 
 On Raspberry Pi OS Lite the radio can start soft blocked. To test the interface at the
 console, release it from NetworkManager and unblock it for this session.
@@ -160,7 +166,12 @@ nmcli dev set wlan0 managed no
 sudo rfkill unblock wifi
 sudo ip link set wlan0 up
 ip link show wlan0
+sudo iw dev wlan0 scan
 sudo ip link set wlan0 down
+nmcli radio wifi on
+nmcli dev set wlan0 managed yes
+nmcli dev wifi rescan
+nmcli dev wifi list
 ```
 
 The `UP` flag indicates administrative state. Without an association, `NO-CARRIER` and
@@ -171,7 +182,7 @@ The `UP` flag indicates administrative state. Without an association, `NO-CARRIE
 | | |
 | --- | --- |
 | There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE |
-| Not there | Wi-Fi scanning and networking, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
+| Not there | Wi-Fi association and networking, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.

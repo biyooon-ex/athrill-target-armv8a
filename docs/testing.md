@@ -539,6 +539,12 @@ sets the address when started with `--wifi`. The device tests `brcm-boot`, `sdpc
 `bcdc` exercise download validation, packet framing and control responses with synthetic
 inputs. The launcher tests cover the seeded and path-based addresses and Bluetooth together.
 
+`brcm-scan` checks the `athrill,ssid` string on the card, the scan times on the virtual
+clock, the SSID and channel filters, the event mask and the end of a scan when the
+queue is full. With `--wifi`, `iw dev wlan0 scan` and `nmcli dev wifi list` show
+the open access point `athrill` on channel 6. The ad-hoc and access point modes and
+ciphers in `iw phy` come from the driver. The model only scans as a station.
+
 [Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
 image of its card. No test here does this, because the image is not part of the repository.
 `raspberry-pi-os` (`test/raspberry_pi_os`) tests the tool that starts it, with images,
