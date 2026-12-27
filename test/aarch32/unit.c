@@ -705,6 +705,22 @@ static void test_exclusive_mapping(void)
 }
 
 #ifdef ATHRILL_ENABLE_PARALLEL_CORES
+/* The decode cache gets a new page, and the JIT makes a block, only while the core is alone. */
+static void prepare_code(uint32 address)
+{
+	uint64 pc = core->reg.pc;
+
+	core->reg.pc = address;
+	CHECK(armv8a_fetch_page(core), STD_E_OK);
+#ifdef ATHRILL_ENABLE_JIT
+	std_bool begin = TRUE;
+	Std_ReturnType err;
+
+	CHECK(a64_jit_run(core, 0U, &test_clock, &begin, &err), 0U);
+#endif
+	core->reg.pc = pc;
+}
+
 static void test_parallel_exclusive(void)
 {
 	uint64 executed;
@@ -717,6 +733,8 @@ static void test_parallel_exclusive(void)
 	core->reg.x[1] = 0x5000U;
 	core->reg.x[2] = 10U;
 	step();
+	prepare_code(USER);
+	prepare_code(USER + 4U);
 	CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
 	CHECK(executed, 1U);
 	CHECK(core->reg.x[3], 0U);
@@ -938,6 +956,12 @@ static void test_cp_access(bool thumb)
 		uint64 executed;
 		CpuBatchEndType end;
 
+		if (!thumb) {	/* the page is new */
+			CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
+			CHECK(end, CpuBatchEnd_ORDER);
+			CHECK(executed, 0U);
+		}
+		prepare_code((uint32)core->reg.pc);
 		CHECK(cpu_supply_clocks_in_parallel(0U, 1U, &test_clock, &executed, &end), STD_E_OK);
 		CHECK(executed, 1U);
 		CHECK(core->reg.pstate.el, 0U);
@@ -1215,6 +1239,89 @@ static void test_interrupts(void)
 	CHECK(REG(ELR_EL2), USER + 2U);
 }
 
+/* One instruction at the address, without a new start: what is remembered of the page stays. */
+static void step_at(uint32 address, uint32 thumb)
+{
+	core->reg.pc = address;
+	core->reg.pstate.thumb = (uint8)thumb;
+	core->reg.x[0] = 0U;
+	step();
+}
+
+/* What was decoded is used only for the same instruction of the same set. */
+static void test_remembered(void)
+{
+	uint32 i;
+
+	word(USER, 0xE2800001U);	/* ADD r0, r0, #1 */
+	start(A32, USER);
+	translation();
+	map(5U, 0x5000U, A64_DESC_AP1 | A64_DESC_AP2);
+	for (i = 0U; i < 3U; i++) {
+		step_at(USER, 0U);
+		CHECK(core->reg.x[0], 1U);
+	}
+	word(USER, 0xE2800002U);	/* the code changes */
+	step_at(USER, 0U);
+	CHECK(core->reg.x[0], 2U);
+	word(USER, 0x0010F100U);	/* T32: ADD.W r0, r0, #16; A32: ANDSEQ pc, r0, r0, LSL #2 */
+	step_at(USER, 1U);
+	CHECK(core->reg.x[0], 16U);
+	CHECK(core->reg.pc, USER + 4U);
+	core->reg.flags.z = 0U;
+	step_at(USER, 0U);		/* the same bytes as the other set, to and fro */
+	CHECK(core->reg.x[0], 0U);
+	CHECK(core->reg.pc, USER + 4U);
+	step_at(USER, 1U);
+	CHECK(core->reg.x[0], 16U);
+	half(USER + 2U, 0x0020U);	/* only the second half changes */
+	step_at(USER, 1U);
+	CHECK(core->reg.x[0], 32U);
+	step_at(USER + 2U, 1U);		/* MOVS r0, r4, from the middle of the wide one */
+	CHECK(core->reg.pc, USER + 4U);
+	half(USER, 0x3003U);		/* ADDS r0, #3 */
+	step_at(USER, 1U);
+	CHECK(core->reg.x[0], 3U);
+	CHECK(core->reg.pc, USER + 2U);
+	half(0x5000U, 0x3005U);		/* another page comes to the address */
+	map(3U, 0x5000U, A64_DESC_AP1 | A64_DESC_AP2);
+	armv8a_tlb_flush(core);
+	step_at(USER, 1U);
+	CHECK(core->reg.x[0], 5U);
+	map(3U, USER, A64_DESC_AP1 | A64_DESC_AP2);
+	armv8a_tlb_flush(core);
+	step_at(USER, 1U);
+	CHECK(core->reg.x[0], 3U);
+	half(0x3FFEU, 0xF100U);		/* ADD.W over the page's end; its second half changes */
+	half(0x5000U, 0x0010U);
+	map(4U, 0x5000U, A64_DESC_AP1 | A64_DESC_AP2);
+	armv8a_tlb_flush(core);
+	step_at(0x3FFEU, 1U);
+	CHECK(core->reg.x[0], 16U);
+	half(0x5000U, 0x0011U);
+	step_at(0x3FFEU, 1U);
+	CHECK(core->reg.x[0], 17U);
+	word(USER, 0xE2800001U);	/* the same page at two addresses */
+	map(6U, USER, A64_DESC_AP1 | A64_DESC_AP2);
+	step_at(USER, 0U);
+	CHECK(core->reg.x[0], 1U);
+	step_at(0x6000U, 0U);
+	CHECK(core->reg.x[0], 1U);
+	CHECK(core->reg.pc, 0x6004U);
+	word(USER, 0xD503201FU);	/* A64 code in a page of A32 code, and back: LDRBLE r2, [r3, #-31] */
+	core->reg.pstate.mode = 0U;
+	step_at(USER, 0U);
+	CHECK(core->reg.pc, USER + 4U);
+	core->reg.pstate.mode = A32;
+	core->reg.flags.z = 0U;
+	core->reg.flags.n = 0U;
+	core->reg.flags.v = 0U;
+	core->reg.x[2] = 7U;
+	step_at(USER, 0U);
+	CHECK(core->reg.pc, USER + 4U);
+	CHECK(core->reg.x[2], 7U);
+}
+
 static void test_order(void)
 {
 	uint64 executed;
@@ -1237,10 +1344,24 @@ static void test_order(void)
 }
 
 #ifdef ATHRILL_ENABLE_JIT
+/* From the handler to the code at USER as A32, with Z set */
+static void return_to_a32(void)
+{
+	if (core->reg.pstate.el == 0U) {
+		a64_take_exception(core, 1U, USER, 0U);
+	}
+	core->reg.pc = CODE;
+	REG(ELR_EL1) = USER;
+	REG(SPSR_EL1) = 0x40000010U;
+	core->instructions = 0U;
+	virtual_cpu.cores[0].elaps = 0U;
+	test_clock = 0U;
+	step();
+}
+
 static void test_jit(void)
 {
 	uint64 executed;
-	uint64 aarch32_blocks = 0U;
 	uint32 batch;
 	std_bool begin = TRUE;
 	Std_ReturnType err = STD_E_OK;
@@ -1254,17 +1375,13 @@ static void test_jit(void)
 	CHECK(a64_jit_run(core, 8U, &test_clock, &begin, &err), 1U);
 	CHECK(core->reg.pc, USER + 8U);
 	CHECK(core->jit_map[0][3] != NULL, TRUE);
-	a64_take_exception(core, 1U, USER, 0U);
-	core->reg.pc = CODE;
-	REG(SPSR_EL1) = 0x40000010U;
-	core->instructions = 0U;
-	virtual_cpu.cores[0].elaps = 0U;
-	test_clock = 0U;
-	step();
-	aarch32_blocks += a64_jit_run(core, 8U, &test_clock, &begin, &err);
-	CHECK(aarch32_blocks, 0U);
-	CHECK(core->reg.pc, USER);
-	CHECK(test_clock, 1U);
+	return_to_a32();
+	begin = TRUE;
+	CHECK(a64_jit_run(core, 8U, &test_clock, &begin, &err), 2U);	/* not the A64 block, but one of its own */
+	CHECK(core->reg.pc, VBAR + 0x600U);
+	CHECK(REG(ESR_EL1), 0x46000055U);
+	CHECK(test_clock, 3U);
+	return_to_a32();
 	core->reg.x[16] = USER;
 	for (batch = 1U; batch <= 16U; batch++) {
 		uint32 left = 40U;
@@ -2133,6 +2250,7 @@ int main(void)
 	test_cp_traps(TRUE);
 	test_wait();
 	test_order();
+	test_remembered();
 	test_programs();
 	test_interrupt_boundaries();
 #ifdef ATHRILL_ENABLE_JIT

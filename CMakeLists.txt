@@ -82,7 +82,8 @@ armv8a_target(athrill_cui)
 
 set(ARMV8A_JIT_SOURCES)
 if(ATHRILL_ENABLE_JIT)
-  set(ARMV8A_JIT_SOURCES src/cpu/jit/a64_jit.c src/cpu/jit/a64_jit_emit.c src/cpu/jit/a64_jit_gen.c)
+  set(ARMV8A_JIT_SOURCES src/cpu/jit/a64_jit.c src/cpu/jit/a64_jit_emit.c src/cpu/jit/a64_jit_gen.c
+    src/cpu/jit/aarch32_jit_emit.c src/cpu/jit/arm_jit_gen.c src/cpu/jit/thumb_jit_gen.c)
   set_source_files_properties(${ARMV8A_JIT_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 endif()
 set(ARMV8A_PARALLEL_SOURCES)

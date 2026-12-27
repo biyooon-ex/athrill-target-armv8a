@@ -1,0 +1,66 @@
+/*
+ * What the translations of A64 and of AArch32 have in common
+ * (a64_jit_emit.c and aarch32_jit_emit.c).
+ *
+ * The registers stay in the core's structure. T0 and T1 are host registers,
+ * S0 and S1 fields of the context; none of them keeps a value from one
+ * instruction to the next.
+ */
+#ifndef ATHRILL_ARMV8A_A64_JIT_PARTS_H
+#define ATHRILL_ARMV8A_A64_JIT_PARTS_H
+
+#include "a64_jit_emit.h"
+#include <stddef.h>
+
+#define T0(size) athrill_jit_temp(0U, (uint8)(size))
+#define T1(size) athrill_jit_temp(1U, (uint8)(size))
+#define S0(size) athrill_jit_ctx((uint32)offsetof(A64JitContext, scratch), (uint8)(size))
+#define S1(size) athrill_jit_ctx((uint32)offsetof(A64JitContext, scratch2), (uint8)(size))
+#define IMM(value) athrill_jit_imm((sint64)(value))
+#define PC athrill_jit_core((uint32)offsetof(TargetCoreType, reg.pc), 8U)
+
+/* PSTATE.<N,Z,C,V> as one word: a byte for each flag */
+#define FLAGS athrill_jit_core((uint32)offsetof(TargetCoreType, reg.flags), 4U)
+#define FLAG_N 0x00000001U
+#define FLAG_Z 0x00000100U
+#define FLAG_C 0x00010000U
+#define FLAG_V 0x01000000U
+#define SHIFT_Z 8U
+#define SHIFT_C 16U
+#define SHIFT_V 24U
+
+static inline std_bool is_immediate(AthrillJitOperand operand)
+{
+	return operand.kind == ATHRILL_JIT_OPERAND_IMM;
+}
+
+/* The labels for this instruction's rare cases: jump there, or go on at resume, which the caller places. */
+const A64JitRareCase *a64_jit_new_rare_case(A64JitEmitter *e);
+
+/* FLAGS |= S0<0> << shift */
+void a64_jit_add_flag(A64JitEmitter *e, uint32 shift);
+
+/*
+ * The flags of T0 = operand1 + operand2 or operand1 - operand2:
+ *     C: the sum is below an operand; the difference does not borrow
+ *     V: the operands' signs would not give this result's sign
+ */
+void a64_jit_write_sum_flags(A64JitEmitter *e, uint32 size, std_bool sub_op, AthrillJitOperand operand1, AthrillJitOperand operand2);
+
+/*
+ * if ConditionHolds(cond) then goto label. The conditions come in pairs, the
+ * second the opposite of the first (not so AL and NV, which both hold).
+ */
+void a64_jit_jump_if_holds(A64JitEmitter *e, uint32 cond, AthrillJitLabel *label);
+
+/*
+ * armv8a_memory_pointer(): T1 = what to add to the address in T0 to get the
+ * host's. An access of count times size bytes lies in one page, or it is a
+ * rare case, as what is not aligned, not in the TLB, or a device.
+ *
+ * The exclusive or of the address and the tag of its page is the offset in the page.
+ */
+void a64_jit_find_host_memory(A64JitEmitter *e, uint32 size, uint32 count, A64AccessType type, std_bool write,
+	const A64JitRareCase *rare);
+
+#endif

@@ -49,9 +49,29 @@ typedef struct {
 	A64Executor execute;	/* NULL: not decoded yet */
 } Armv8aDecodedInsn;
 
+/* The same for A32 and T32: a place every two bytes. An instruction that goes over the page's end has none. */
+#define ARMV8A_DECODE_PAGE_ENTRIES32 (ARMV8A_PAGE_SIZE / 2U)
+
+typedef enum {
+	Armv8aInsn_NONE = 0,	/* not decoded yet */
+	Armv8aInsn_A32,
+	Armv8aInsn_T32,		/* of 2 bytes */
+	Armv8aInsn_T32_WIDE,	/* of 4 bytes */
+} Armv8aInsnKind;
+
+#define ARMV8A_CONDITION_NONE 15U	/* it runs whatever the flags and the IT state say */
+
+typedef struct {
+	uint32 insn;		/* the first half of a wide T32 instruction is the upper one */
+	uint8 kind;		/* Armv8aInsnKind */
+	uint8 condition;	/* of an A32 instruction */
+	A64Executor execute;
+} Armv8aDecodedInsn32;
+
 typedef struct {
 	uint64 base;
 	const uint8 *code;	/* the page's instructions in the host */
+	Armv8aDecodedInsn32 *entries32;	/* NULL: no A32 or T32 instruction has run in the page */
 	Armv8aDecodedInsn entries[ARMV8A_DECODE_PAGE_ENTRIES];
 #ifdef ATHRILL_ENABLE_JIT
 	struct Armv8aJitPageTag *jit;	/* the blocks of host code (a64_jit.c); NULL: none */
@@ -152,7 +172,7 @@ typedef struct TargetCoreTypeTag {
 	const char *fault;	/* why the simulator stopped the core; NULL: running */
 	uint64 fault_address;
 	std_bool aarch32_el0;
-	uint64 code_address;	/* the page of the pc; NONE: to be looked up */
+	uint64 code_address;	/* armv8a_code_address() of the page of the pc; NONE: to be looked up */
 	uint64 code_physical;
 	Armv8aDecodePage *code_page;	/* NULL: not in the decode cache */
 	std_bool top_byte_ignored;	/* TCR_EL1 or TCR_EL2 has a TBI bit set */
@@ -185,14 +205,30 @@ static inline std_bool armv8a_is_parallel(const TargetCoreType *core)
 #endif
 }
 
+/*
+ * The page of the pc as code_address has it. One found for AArch32 has a bit
+ * that no page of AArch64 has: that one needs no look at the state.
+ */
+static inline uint64 armv8a_code_address(const TargetCoreType *core)
+{
+	return (core->reg.pc & ~(uint64)ARMV8A_PAGE_MASK) | ((core->reg.pstate.mode != 0U) ? 0x400U : 0U);
+}
+
 static inline AthrillAddrType cpu_get_pc(const TargetCoreType *core)
 {
 	return core->reg.pc;
 }
 
+/* Where the core keeps R[n] of an AArch32 mode: x[...]. User mode has X0 to X14; it is the only one yet. */
+static inline uint32 armv8a_register_place(uint32 mode, uint32 n)
+{
+	(void)mode;
+	return n;
+}
+
 static inline uint32 armv8a_user_register(const TargetCoreType *core, uint32 n)
 {
-	return (uint32)core->reg.x[n];
+	return (uint32)core->reg.x[armv8a_register_place(core->reg.pstate.mode, n)];
 }
 
 /* The core's interface has a 32-bit stack pointer here. */

@@ -9,8 +9,8 @@
  * programs run with address translation, at two addresses in turn, and the
  * ones of EL1 and EL0 at both levels. The scenarios are loops that change
  * code, translations and address spaces behind blocks that lead to each other.
- * The test also fails when an instruction that has a translation of its own
- * did not run.
+ * Then the same with A32 and T32 programs at EL0. The test also fails when an
+ * instruction that has a translation of its own did not run.
  */
 #include "cpu.h"
 #include "bus.h"
@@ -20,6 +20,7 @@
 #include "mpu_ops.h"
 #include "a64_jit.h"
 #include "a64_jit_emit.h"
+#include "aarch32_jit.h"
 #include "armv8a_memory.h"
 #include "arm_common/a64_pseudo_mmu.h"
 #include "armv8a_tlb.h"
@@ -201,6 +202,8 @@ typedef struct {
 } Outcome;
 
 static uint32 covered[A64_ID_NUM];
+static uint32 covered_arm[ARM_ID_NUM];
+static uint32 covered_thumb[THUMB_ID_NUM];
 static uint32 stops_for_order;
 
 static void set_up(const CpuRegisterType *reg)
@@ -219,6 +222,7 @@ static void set_up(const CpuRegisterType *reg)
 		|| ((reg->system[A64_SYSREG_TCR_EL2] & A64_TCR_EL2_TBI) != 0U);
 	core->exclusive.valid = FALSE;
 	core->is_halt = FALSE;
+	core->event = FALSE;
 	core->instructions = 0U;
 	core->vector = 0U;
 	core->fault_address = 0U;
@@ -248,19 +252,38 @@ static void record(Outcome *outcome, Std_ReturnType err)
 	memcpy(outcome->memory, memory, RAM_SIZE);
 }
 
+static void cover(const TargetCoreType *core)
+{
+	uint32 address = (uint32)core->reg.pc & ~ALIAS;
+	uint32 insn;
+
+	if ((core->reg.pc & ~(uint64)ALIAS) > (RAM_SIZE - 4U)) {
+		return;
+	}
+	memcpy(&insn, &memory[address], 4U);
+	if (core->reg.pstate.mode == 0U) {
+		covered[a64_decode(insn)]++;
+	}
+	else if (core->reg.pstate.thumb == 0U) {
+		covered_arm[arm_decode32(insn)]++;
+	}
+	else if (thumb_decode16((uint16)insn) != THUMB_WIDE) {
+		covered_thumb[thumb_decode16((uint16)insn)]++;
+	}
+	else {
+		covered_thumb[thumb_decode32((insn << 16U) | (insn >> 16U))]++;
+	}
+}
+
 /* The interpreter; the instructions that ran are covered. */
 static Std_ReturnType interpret(uint32 clocks)
 {
 	const TargetCoreType *core = &virtual_cpu.cores[0].core;
 	Std_ReturnType err = STD_E_OK;
-	uint32 insn;
 	uint32 n;
 
 	for (n = 0U; (n < clocks) && !core->is_halt && (err == STD_E_OK); n++) {
-		if ((core->reg.pc & ~(uint64)ALIAS) <= (RAM_SIZE - 4U)) {
-			memcpy(&insn, &memory[core->reg.pc & ~(uint64)ALIAS], 4U);
-			covered[a64_decode(insn)]++;
-		}
+		cover(core);
 		test_clock++;
 		err = cpu_supply_clock(0U);
 	}
@@ -760,6 +783,316 @@ static uint32 run_two_cores(const CpuRegisterType *reset)
 	return failures;
 }
 
+/* ------------------------------------------------------------------ */
+/* A32 and T32 */
+
+#define CODE32 0x1E00U		/* to the page's end: one half is A32, the other T32 */
+#define HALF32 0x100U
+#define HANDLER32 (VECTORS + 0x600U)
+#define MODE_USER 0x10U
+#define A32_BRANCHES 0x0E000000U
+
+#include "../aarch32/arm_cases.inc"
+#include "../aarch32/thumb_cases.inc"
+
+/* Exceptions: back into the code, behind the instruction or anywhere else */
+static const uint32 return_handler[] = {
+	0xD5384034U,	/* MRS X20, ELR_EL1 */
+	0x91001294U,	/* ADD X20, X20, #4 */
+	0x927F1E94U,	/* AND X20, X20, #0x1FE */
+	0xB2770E94U,	/* ORR X20, X20, #CODE32 */
+	0xD5184034U,	/* MSR ELR_EL1, X20 */
+	0xD69F03E0U,	/* ERET */
+};
+
+static uint32 decode32(std_bool thumb, uint32 insn)
+{
+	if (!thumb) {
+		return arm_decode32(insn);
+	}
+	return ((insn >> 16U) == 0U) ? thumb_decode16((uint16)insn) : thumb_decode32(insn);
+}
+
+/* Another instruction with the same decoding: the bits that it does not depend on are random. */
+static uint32 vary(std_bool thumb, uint32 word)
+{
+	uint32 id = decode32(thumb, word);
+	uint32 bits = (thumb && ((word >> 16U) == 0U)) ? 16U : 32U;
+	uint32 free = 0U;
+	uint32 insn;
+	uint32 i;
+
+	for (i = 0U; i < bits; i++) {
+		if (decode32(thumb, word ^ (1U << i)) == id) {
+			free |= 1U << i;
+		}
+	}
+	for (i = 0U; i < 20U; i++) {
+		insn = word ^ ((uint32)random64() & free);
+		if (decode32(thumb, insn) == id) {
+			return insn;
+		}
+	}
+	return word;
+}
+
+static uint32 random_a32(void)
+{
+	uint32 word = arm_cases[random_below(sizeof(arm_cases) / sizeof(arm_cases[0]))].word;
+	uint32 insn;
+
+	if ((arm_jit_translators[arm_decode32(word)] == a64_jit_call) && (random_below(8U) != 0U)) {
+		return random_a32();	/* most have no translation */
+	}
+	insn = vary(FALSE, word);
+	if ((insn & A32_BRANCHES) == 0x0A000000U) {	/* a short way ahead or back */
+		insn = (insn & 0xFF00003FU) | ((random_below(2U) == 0U) ? 0U : 0x00FFFFC0U);
+	}
+	if (((insn >> 28U) != 15U) && (random_below(2U) == 0U)) {
+		insn |= 0xE0000000U;
+		insn &= 0xEFFFFFFFU;
+	}
+	return insn;
+}
+
+static uint32 random_t32(void)
+{
+	uint32 word;
+	uint32 insn;
+
+	switch (random_below(8U)) {
+	case 0U:
+		return 0xBF00U | (random_below(15U) << 4U) | (1U + random_below(15U));	/* IT */
+	case 1U:
+	case 2U:
+	case 3U:
+		word = narrow_cases[random_below(sizeof(narrow_cases) / sizeof(narrow_cases[0]))].first;
+		break;
+	default:
+		word = thumb_cases[random_below(sizeof(thumb_cases) / sizeof(thumb_cases[0]))].word;
+		break;
+	}
+	if ((thumb_jit_translators[decode32(TRUE, word)] == a64_jit_call) && (random_below(8U) != 0U)) {
+		return random_t32();
+	}
+	insn = vary(TRUE, word);
+	switch (decode32(TRUE, insn)) {
+	case THUMB_B_T2:
+		return (insn & 0xF83FU) | ((random_below(2U) == 0U) ? 0U : 0x7C0U);
+	case THUMB_B_T3:
+		insn &= 0xFBC0D03FU;
+		return (random_below(2U) == 0U) ? insn : (insn | 0x043F2FC0U);
+	case THUMB_B_T4:
+	case THUMB_BL_i_T1:
+	case THUMB_BL_i_T2:
+		insn = (insn & 0xF800D03EU) | 0x2800U;
+		return (random_below(2U) == 0U) ? insn : (insn | 0x07FF07C0U);
+	default:
+		return insn;
+	}
+}
+
+static uint32 random_code32(uint32 thumb_half)
+{
+	uint32 offset = random_below(2U * HALF32);
+	std_bool thumb = (offset & HALF32) == thumb_half;
+
+	return CODE32 + (thumb ? (offset | 1U) : (offset & ~3U));
+}
+
+static void write_program32(uint32 thumb_half)
+{
+	uint32 address;
+	uint32 insn;
+
+	for (address = CODE32; address < (CODE32 + (2U * HALF32)); address += 2U) {
+		if ((address & HALF32) == thumb_half) {
+			insn = random_t32();
+			if ((insn >> 16U) != 0U) {
+				insn = (insn << 16U) | (insn >> 16U);
+				memcpy(&initial_memory[address], &insn, 4U);	/* the last one may go over the page's end */
+				address += 2U;
+				continue;
+			}
+			memcpy(&initial_memory[address], &insn, 2U);
+		}
+		else if ((address & 2U) == 0U) {
+			insn = random_a32();
+			memcpy(&initial_memory[address], &insn, 4U);
+		}
+	}
+	memcpy(&initial_memory[HANDLER32], return_handler, sizeof(return_handler));
+}
+
+static void begin_at_el0(CpuRegisterType *reg, uint32 address)
+{
+	reg->pstate.el = 0U;
+	reg->pstate.sp = 0U;
+	reg->pstate.mode = MODE_USER;
+	reg->pstate.thumb = address & 1U;
+	reg->pstate.daif = 0U;
+	reg->pc = address & ~1U;
+	reg->system[A64_SYSREG_VBAR_EL1] = VECTORS;
+	reg->system[A64_SYSREG_MAIR_EL1] = 0xFFU;
+	reg->system[A64_SYSREG_TCR_EL1] = 25U | A64_TCR_EPD1;
+	reg->system[A64_SYSREG_TTBR0_EL1] = TABLES;
+	reg->system[A64_SYSREG_SCTLR_EL1] |= A64_SCTLR_M;
+}
+
+static std_bool run_program32(uint32 number, const CpuRegisterType *reset)
+{
+	CpuRegisterType reg = *reset;
+	uint32 thumb_half = random_below(2U) * HALF32;
+	uint32 i;
+
+	write_program32(thumb_half);
+	begin_at_el0(&reg, random_code32(thumb_half));
+	for (i = 0U; i < 15U; i++) {
+		reg.x[i] = (random_below(6U) == 0U) ? random_code32(thumb_half) : (uint32)random_register();
+	}
+	reg.flags.n = (uint8)random_below(2U);
+	reg.flags.z = (uint8)random_below(2U);
+	reg.flags.c = (uint8)random_below(2U);
+	reg.flags.v = (uint8)random_below(2U);
+	if (random_below(16U) == 0U) {
+		reg.pstate.daif = 8U;	/* PSTATE.E: the data is big-endian */
+	}
+	if (random_below(4U) == 0U) {
+		reg.system[A64_SYSREG_SCTLR_EL1] |= 2U;		/* A */
+	}
+	if (random_below(4U) == 0U) {
+		reg.system[A64_SYSREG_SCTLR_EL1] |= 0x80U;	/* ITD */
+	}
+	if (random_below(2U) == 0U) {
+		reg.system[A64_SYSREG_CPACR_EL1] |= 3U << 20U;	/* FPEN */
+	}
+	batch_max = (random_below(2U) == 0U) ? CLOCKS_MAX : (1U + random_below(CLOCKS_MAX));
+	if (!compare(number, &reg, 1U + random_below(CLOCKS_MAX))) {
+		return FALSE;
+	}
+	reg.pc += ALIAS;
+	return compare(number, &reg, 1U + random_below(CLOCKS_MAX));
+}
+
+/*
+ * Loops that call two functions. An SVC gives the first one's page another
+ * translation, a store changes the second one, which may be A32 and T32 in turn.
+ */
+static const uint32 calls_a32[] = {
+	0xEF000000U,	/* loop: SVC #0 */
+	0xE5853000U,	/* STR R3, [R5] */
+	0xE12FFF32U,	/* BLX R2 */
+	0xE12FFF38U,	/* BLX R8 */
+	0xE0233006U,	/* EOR R3, R3, R6 */
+	0xE0288009U,	/* EOR R8, R8, R9 */
+	0xE2577001U,	/* SUBS R7, R7, #1 */
+	0x1AFFFFF7U,	/* BNE loop */
+	0xEAFFFFFEU,	/* B . */
+};
+static const uint16 calls_t32[] = {
+	0xDF00U,	/* loop: SVC #0 */
+	0x602BU,	/* STR R3, [R5] */
+	0x4790U,	/* BLX R2 */
+	0x47C0U,	/* BLX R8 */
+	0x4073U,	/* EORS R3, R6 */
+	0xEA88U, 0x0809U,	/* EOR R8, R8, R9 */
+	0x3F01U,	/* SUBS R7, #1 */
+	0xD1F6U,	/* BNE loop */
+	0xE7FEU,	/* B . */
+};
+static const uint32 remap_handler[] = {
+	0xF90002B4U,	/* STR X20, [X21] */
+	0xD5088736U,	/* TLBI VAE1, X22 */
+	0xCA170294U,	/* EOR X20, X20, X23 */
+	0xD69F03E0U,	/* ERET */
+};
+/* The second function: what it begins with in turn, and its next word */
+static const struct {
+	const char *name;
+	uint32 first;
+	uint32 other;
+	uint32 next;
+	uint32 thumb;
+	uint32 change;		/* of the state after each call */
+} functions32[] = {
+	{ "A32", 0xE2811001U, 0xE2811064U, 0xE12FFF1EU, 0U, 0U },	/* ADD R1, R1, #1 or #100; BX LR */
+	{ "T32", 0x47703101U, 0x47703164U, 0U, 1U, 0U },		/* ADDS R1, #1 or #100; BX LR */
+	/* ADD R4, R4 or R0, R0, ROR R7; BX LR, and as T32 at once BX LR */
+	{ "A32 and T32", 0xE0844770U, 0xE0804770U, 0xE12FFF1EU, 0U, 1U },
+};
+
+static uint32 run_scenarios32(const CpuRegisterType *reset)
+{
+	static uint8 saved[RAM_SIZE];
+	CpuRegisterType reg = *reset;
+	uint32 failures = 0U;
+	uint32 thumb;
+	uint32 i;
+
+	memcpy(saved, initial_memory, RAM_SIZE);
+	make_spaces();
+	write_code(HANDLER32, remap_handler, sizeof(remap_handler));
+	reg.x[0] = 1U;
+	reg.x[5] = DATA;
+	reg.x[7] = 60U;
+	reg.x[20] = function_descriptor(FUNCTION_2);
+	reg.x[21] = TABLES + (2U * ARMV8A_PAGE_SIZE) + (8U * (FUNCTION_ADDRESS >> ARMV8A_PAGE_SHIFT));
+	reg.x[22] = FUNCTION_ADDRESS >> ARMV8A_PAGE_SHIFT;
+	reg.x[23] = FUNCTION_1 ^ FUNCTION_2;
+	for (i = 0U; i < (2U * (sizeof(functions32) / sizeof(functions32[0]))); i++) {
+		uint32 kind = i / 2U;
+
+		thumb = i % 2U;
+		begin_at_el0(&reg, CODE | thumb);
+		if (thumb == 0U) {
+			write_code(CODE, calls_a32, sizeof(calls_a32));
+		}
+		else {
+			memcpy(&initial_memory[CODE], calls_t32, sizeof(calls_t32));
+		}
+		write_code(FUNCTION_1, &functions32[thumb].first, 4U);
+		write_code(FUNCTION_1 + 4U, &functions32[thumb].next, 4U);
+		write_code(FUNCTION_2, &functions32[thumb].other, 4U);
+		write_code(FUNCTION_2 + 4U, &functions32[thumb].next, 4U);
+		reg.x[2] = FUNCTION_ADDRESS | thumb;
+		write_code(DATA + 4U, &functions32[kind].next, 4U);
+		reg.x[3] = functions32[kind].first;
+		reg.x[6] = functions32[kind].first ^ functions32[kind].other;
+		reg.x[8] = DATA | functions32[kind].thumb;
+		reg.x[9] = functions32[kind].change;
+		if (run_scenario(functions32[kind].name, &reg) != 0U) {
+			fprintf(stderr, "called from %s\n", (thumb == 0U) ? "A32" : "T32");
+			failures++;
+		}
+		if (virtual_cpu.cores[0].core.reg.x[1] < 60U) {
+			fprintf(stderr, "scenario %s: the functions were not called\n", functions32[kind].name);
+			failures++;
+		}
+	}
+	memcpy(initial_memory, saved, RAM_SIZE);
+	return failures;
+}
+
+static uint32 report_coverage32(const char *name, const A64JitTranslator *translators, const uint32 *count, uint32 num)
+{
+	uint32 native = 0U;
+	uint32 missing = 0U;
+	uint32 id;
+
+	for (id = 0U; id < num; id++) {
+		if ((translators[id] == NULL) || (translators[id] == a64_jit_call) || (translators[id] == a64_jit_no_operation)) {
+			continue;
+		}
+		native++;
+		if (count[id] == 0U) {
+			fprintf(stderr, "%s instruction %u (%s_decode.h) did not run\n", name, id, name);
+			missing++;
+		}
+	}
+	fprintf(stderr, "%u %s instructions with host code of their own\n", native, name);
+	return missing;
+}
+
 /* Every instruction with host code of its own has to have run. */
 static uint32 report_coverage(void)
 {
@@ -867,5 +1200,23 @@ int main(int argc, char **argv)
 		failures++;
 	}
 	failures += report_coverage();
+
+	aarch32_enabled = TRUE;
+	cpu_init();
+	reset = virtual_cpu.cores[0].core.reg;
+	failures += run_scenarios32(&reset);
+	for (i = TABLES >> ARMV8A_PAGE_SHIFT; i <= ((TABLES >> ARMV8A_PAGE_SHIFT) + 2U); i++) {
+		/* read-only: a program that changes them sends the table walk anywhere */
+		write_descriptor(2U, i, (i << ARMV8A_PAGE_SHIFT) | 0x300U | A64_DESC_AF | A64_DESC_AP1 | A64_DESC_AP2
+			| A64_DESC_TABLE | A64_DESC_VALID);
+	}
+	for (i = 0U; (i < (programs / 2U)) && (failures < REPORTS_MAX); i++) {
+		if (!run_program32(i, &reset)) {
+			failures++;
+		}
+	}
+	fprintf(stderr, "%u programs of A32 and T32, %u different\n", i, failures);
+	failures += report_coverage32("arm", arm_jit_translators, covered_arm, ARM_ID_NUM);
+	failures += report_coverage32("thumb", thumb_jit_translators, covered_thumb, THUMB_ID_NUM);
 	return (failures == 0U) ? 0 : 1;
 }
