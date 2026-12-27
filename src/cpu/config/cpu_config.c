@@ -109,6 +109,12 @@ static Std_ReturnType fetch_from_bus(TargetCoreType *core, uint32 *insn, A64Exec
 	return STD_E_OK;
 }
 
+/* Or not aligned */
+static inline std_bool is_another_page(const TargetCoreType *core)
+{
+	return (core->reg.pc & (~(uint64)ARMV8A_PAGE_MASK | 3U)) != core->code_address;
+}
+
 /* Fetch and decode the instruction at the pc. */
 static inline Std_ReturnType fetch(TargetCoreType *core, uint32 *insn, A64Executor *execute)
 {
@@ -117,11 +123,7 @@ static inline Std_ReturnType fetch(TargetCoreType *core, uint32 *insn, A64Execut
 	Armv8aDecodedInsn *entry;
 	Std_ReturnType err;
 
-	if ((pc & (~(uint64)ARMV8A_PAGE_MASK | 3U)) != core->code_address) {	/* another page, or not aligned */
-		if (core->reg.pstate.mode != 0U) {
-			*execute = aarch32_execute;
-			return aarch32_fetch(core, insn);
-		}
+	if (is_another_page(core)) {
 		err = armv8a_fetch_page(core);
 		if (err != STD_E_OK) {
 			return err;
@@ -215,6 +217,23 @@ static inline void count_instructions(CpuCoreType *cpu_core, uint64 count)
 	cpu_core->elaps += count;
 }
 
+/* An A32 or T32 instruction. In a function of its own: A64 is faster without it. */
+static __attribute__((noinline)) Std_ReturnType execute_one_aarch32(CpuCoreType *cpu_core)
+{
+	TargetCoreType *core = &cpu_core->core;
+	uint32 insn = 0U;
+	Std_ReturnType err = aarch32_fetch(core, &insn);
+
+	if (err == STD_E_OK) {
+		err = (core->reg.pstate.il == 0U) ? aarch32_execute(core, insn) : a64_illegal_state(core);
+	}
+	err = armv8a_complete_instruction(core, insn, err);
+	if (err == STD_E_OK) {
+		count_instructions(cpu_core, 1U);
+	}
+	return err;
+}
+
 /* One instruction, one clock; an instruction that takes an exception too */
 static inline Std_ReturnType execute_one(CpuCoreType *cpu_core)
 {
@@ -224,6 +243,9 @@ static inline Std_ReturnType execute_one(CpuCoreType *cpu_core)
 	Std_ReturnType err;
 
 	core->next_pc = core->reg.pc + 4U;
+	if (is_another_page(core) && (core->reg.pstate.mode != 0U)) {	/* AArch32 has no code_address */
+		return execute_one_aarch32(cpu_core);
+	}
 	err = fetch(core, &insn, &execute);
 	if (err == STD_E_OK) {
 		err = (core->reg.pstate.il == 0U) ? execute(core, insn) : a64_illegal_state(core);
