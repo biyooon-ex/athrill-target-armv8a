@@ -29,6 +29,7 @@
  */
 #include "thumb_exec.h"
 #include "arm_common/a64_pseudo_system.h"
+#include "aarch32_fp.h"
 #include "arm_common/arm_pseudo_arith.h"
 #include "arm_common/arm_pseudo_logic.h"
 #include "arm_common/arm_pseudo_move.h"
@@ -7644,6 +7645,2137 @@ static Std_ReturnType exec_SVC_A1(TargetCoreType *core, uint32 insn)
 	return aarch32_svc(core, imm24 & 0xFFFFU);
 }
 
+static Std_ReturnType exec_VSELEQ_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	in.sel_cond = 0U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELEQ_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	in.sel_cond = 0U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELGE_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	in.sel_cond = 10U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELGE_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	in.sel_cond = 10U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELGT_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	in.sel_cond = 12U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELGT_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	in.sel_cond = 12U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELVS_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	in.sel_cond = 6U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSELVS_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	in.sel_cond = 6U;
+	return arm_pseudo_vsel(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMAXNM_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vmaxnm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMAXNM_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vmaxnm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMINNM_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vminnm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMINNM_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vminnm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTA_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.rounding = FPRounding_TIEAWAY;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTA_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.rounding = FPRounding_TIEAWAY;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTN_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.rounding = FPRounding_TIEEVEN;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTN_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.rounding = FPRounding_TIEEVEN;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTP_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.rounding = FPRounding_POSINF;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTP_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.rounding = FPRounding_POSINF;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTM_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.rounding = FPRounding_NEGINF;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTM_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.rounding = FPRounding_NEGINF;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTA_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_TIEAWAY;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTA_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_TIEAWAY;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTN_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_TIEEVEN;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTN_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_TIEEVEN;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTP_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_POSINF;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTP_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_POSINF;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTM_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_NEGINF;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTM_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.unsigned_int = !op;
+	in.rounding = FPRounding_NEGINF;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_toss_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 Rt2 = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	in.fp = (Vm << 1U) | M;
+	if (Rt2 == 15U || in.fp == 31U) {
+		return STD_E_DECODE;
+	}
+	ARM_SET_REG(core, &in, Rt2, Rt2);
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = FALSE;
+	return arm_pseudo_vmov_core_ss(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_ss_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 Rt2 = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	in.fp = (Vm << 1U) | M;
+	if (Rt2 == 15U || Rt == Rt2 || in.fp == 31U) {
+		return STD_E_DECODE;
+	}
+	ARM_SET_REG(core, &in, Rt2, Rt2);
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = TRUE;
+	return arm_pseudo_vmov_core_ss(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_tod_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 Rt2 = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	in.fp = (M << 4U) | Vm;
+	if (Rt2 == 15U) {
+		return STD_E_DECODE;
+	}
+	ARM_SET_REG(core, &in, Rt2, Rt2);
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = FALSE;
+	return arm_pseudo_vmov_core_d(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_d_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 Rt2 = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	in.fp = (M << 4U) | Vm;
+	if (Rt2 == 15U || Rt == Rt2) {
+		return STD_E_DECODE;
+	}
+	ARM_SET_REG(core, &in, Rt2, Rt2);
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = TRUE;
+	return arm_pseudo_vmov_core_d(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSTMDB_A2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = FALSE;
+	in.wback = TRUE;
+	in.regs = imm8;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vstm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSTM_A2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 W = (insn >> 21U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = TRUE;
+	in.wback = W;
+	in.regs = imm8;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vstm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSTMDB_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = FALSE;
+	in.wback = TRUE;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vstm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSTM_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 W = (insn >> 21U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = TRUE;
+	in.wback = W;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vstm(core, &in, &out);
+}
+
+static Std_ReturnType exec_FSTMDBX_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = FALSE;
+	in.wback = TRUE;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vstm(core, &in, &out);
+}
+
+static Std_ReturnType exec_FSTMIAX_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 W = (insn >> 21U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = TRUE;
+	in.wback = W;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vstm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDMDB_A2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = FALSE;
+	in.wback = TRUE;
+	in.regs = imm8;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vldm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDM_A2(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 W = (insn >> 21U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = TRUE;
+	in.wback = W;
+	in.regs = imm8;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vldm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDMDB_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = FALSE;
+	in.wback = TRUE;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vldm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDM_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 W = (insn >> 21U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = TRUE;
+	in.wback = W;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vldm(core, &in, &out);
+}
+
+static Std_ReturnType exec_FLDMDBX_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = FALSE;
+	in.wback = TRUE;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vldm(core, &in, &out);
+}
+
+static Std_ReturnType exec_FLDMIAX_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 W = (insn >> 21U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = TRUE;
+	in.wback = W;
+	in.regs = imm8 >> 1U;
+	if (Rn == ARM_REG_PC && in.wback) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vldm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSTR_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = U;
+	return arm_pseudo_vstr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSTR_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = U;
+	return arm_pseudo_vstr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDR_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = U;
+	return arm_pseudo_vldr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDR_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Rn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, Rn);
+	in.imm32 = imm8 * 4U;
+	in.add = U;
+	return arm_pseudo_vldr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDR_l_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = TRUE;
+	in.d = (Vd << 1U) | D;
+	ARM_SET_REG(core, &in, Rn, ARM_REG_PC);
+	in.imm32 = imm8 * 4U;
+	in.add = U;
+	return arm_pseudo_vldr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VLDR_l_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 U = (insn >> 23U) & 0x1U;
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm8 = (insn >> 0U) & 0xFFU;
+	arm_fp_ls_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.single_regs = FALSE;
+	in.d = (D << 4U) | Vd;
+	ARM_SET_REG(core, &in, Rn, ARM_REG_PC);
+	in.imm32 = imm8 * 4U;
+	in.add = U;
+	return arm_pseudo_vldr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_tos_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	in.fp = (Vn << 1U) | N;
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = FALSE;
+	return arm_pseudo_vmov_core_s(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_s_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	in.fp = (Vn << 1U) | N;
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = TRUE;
+	return arm_pseudo_vmov_core_s(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMSR_A1_AS(TargetCoreType *core, uint32 insn)
+{
+	uint32 reg = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (reg != 1U) {
+		return STD_E_DECODE;
+	}
+	if (Rt == 15U) {
+		return STD_E_DECODE;
+	}
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = FALSE;
+	return arm_pseudo_vmrs_vmsr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMRS_A1_AS(TargetCoreType *core, uint32 insn)
+{
+	uint32 reg = (insn >> 16U) & 0xFU;
+	uint32 Rt = (insn >> 12U) & 0xFU;
+	arm_fp_core_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	if (reg != 1U) {
+		return STD_E_DECODE;
+	}
+	ARM_SET_REG(core, &in, Rt, Rt);
+	in.to_arm_registers = TRUE;
+	return arm_pseudo_vmrs_vmsr(core, &in, &out);
+}
+
+static Std_ReturnType exec_VABS_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vabs(core, &in, &out);
+}
+
+static Std_ReturnType exec_VABS_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vabs(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_r_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vmov_reg(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_r_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vmov_reg(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNEG_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vneg(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNEG_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vneg(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSQRT_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vsqrt(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSQRT_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vsqrt(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTB_A1_SH(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vcvt_from_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTB_A1_DH(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vcvt_from_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTB_A1_HS(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vcvt_to_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTB_A1_HD(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vcvt_to_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTT_A1_SH(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.top = TRUE;
+	return arm_pseudo_vcvt_from_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTT_A1_DH(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (Vm << 1U) | M;
+	in.top = TRUE;
+	return arm_pseudo_vcvt_from_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTT_A1_HS(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.top = TRUE;
+	return arm_pseudo_vcvt_to_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTT_A1_HD(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.top = TRUE;
+	return arm_pseudo_vcvt_to_half(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMP_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vcmp(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMP_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vcmp(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMPE_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vcmpe(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMPE_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vcmpe(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMP_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	return arm_pseudo_vcmp_zero(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMP_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	return arm_pseudo_vcmp_zero(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMPE_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	return arm_pseudo_vcmpe_zero(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCMPE_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	return arm_pseudo_vcmpe_zero(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTR_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTR_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTZ_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.rounding = FPRounding_ZERO;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTZ_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.rounding = FPRounding_ZERO;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTX_vfp_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.exact = TRUE;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VRINTX_vfp_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (M << 4U) | Vm;
+	in.exact = TRUE;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vrint(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_ds_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (D << 4U) | Vd;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vcvt_fp(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_sd_A1(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vcvt_fp(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_vi_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = !op;
+	return arm_pseudo_vcvt_from_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_vi_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 op = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = !op;
+	return arm_pseudo_vcvt_from_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_toxv_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 U = (insn >> 16U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 sx = (insn >> 7U) & 0x1U;
+	uint32 i = (insn >> 5U) & 0x1U;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.unsigned_int = U;
+	in.size = sx ? 32U : 16U;
+	in.fraction_bits = in.size - ((imm4 << 1U) | i);
+	if (in.fraction_bits > in.size) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vcvt_from_fixed(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_xv_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 U = (insn >> 16U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 sx = (insn >> 7U) & 0x1U;
+	uint32 i = (insn >> 5U) & 0x1U;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.unsigned_int = U;
+	in.size = sx ? 32U : 16U;
+	in.fraction_bits = in.size - ((imm4 << 1U) | i);
+	if (in.fraction_bits > in.size) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vcvt_to_fixed(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_toxv_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 U = (insn >> 16U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 sx = (insn >> 7U) & 0x1U;
+	uint32 i = (insn >> 5U) & 0x1U;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.unsigned_int = U;
+	in.size = sx ? 32U : 16U;
+	in.fraction_bits = in.size - ((imm4 << 1U) | i);
+	if (in.fraction_bits > in.size) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vcvt_from_fixed(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_xv_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 U = (insn >> 16U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 sx = (insn >> 7U) & 0x1U;
+	uint32 i = (insn >> 5U) & 0x1U;
+	uint32 imm4 = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.unsigned_int = U;
+	in.size = sx ? 32U : 16U;
+	in.fraction_bits = in.size - ((imm4 << 1U) | i);
+	if (in.fraction_bits > in.size) {
+		return STD_E_DECODE;
+	}
+	return arm_pseudo_vcvt_to_fixed(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTR_uiv_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = TRUE;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTR_siv_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTR_uiv_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.unsigned_int = TRUE;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVTR_siv_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.fpscr_rounding = TRUE;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_uiv_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.unsigned_int = TRUE;
+	in.rounding = FPRounding_ZERO;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_siv_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.m = (Vm << 1U) | M;
+	in.rounding = FPRounding_ZERO;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_uiv_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.unsigned_int = TRUE;
+	in.rounding = FPRounding_ZERO;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VCVT_siv_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_cvt_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (Vd << 1U) | D;
+	in.m = (M << 4U) | Vm;
+	in.rounding = FPRounding_ZERO;
+	return arm_pseudo_vcvt_to_int(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_i_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm4H = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm4L = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.imm64 = VFPExpandImm((imm4H << 4U) | imm4L, 32U);
+	return arm_pseudo_vmov_imm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMOV_i_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 imm4H = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 imm4L = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.imm64 = VFPExpandImm((imm4H << 4U) | imm4L, 64U);
+	return arm_pseudo_vmov_imm(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMLA_f_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vmla(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMLA_f_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vmla(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMLS_f_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vmls(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMLS_f_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vmls(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNMLS_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vnmls(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNMLS_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vnmls(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNMLA_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vnmla(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNMLA_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vnmla(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMUL_f_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vmul(core, &in, &out);
+}
+
+static Std_ReturnType exec_VMUL_f_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vmul(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNMUL_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vnmul(core, &in, &out);
+}
+
+static Std_ReturnType exec_VNMUL_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vnmul(core, &in, &out);
+}
+
+static Std_ReturnType exec_VADD_f_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vadd(core, &in, &out);
+}
+
+static Std_ReturnType exec_VADD_f_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vadd(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSUB_f_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vsub(core, &in, &out);
+}
+
+static Std_ReturnType exec_VSUB_f_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vsub(core, &in, &out);
+}
+
+static Std_ReturnType exec_VDIV_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vdiv(core, &in, &out);
+}
+
+static Std_ReturnType exec_VDIV_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vdiv(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFNMS_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vfnms(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFNMS_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vfnms(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFNMA_A1_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vfnma(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFNMA_A1_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vfnma(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFMA_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vfma(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFMA_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vfma(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFMS_A2_S(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = FALSE;
+	in.d = (Vd << 1U) | D;
+	in.n = (Vn << 1U) | N;
+	in.m = (Vm << 1U) | M;
+	return arm_pseudo_vfms(core, &in, &out);
+}
+
+static Std_ReturnType exec_VFMS_A2_D(TargetCoreType *core, uint32 insn)
+{
+	uint32 D = (insn >> 22U) & 0x1U;
+	uint32 Vn = (insn >> 16U) & 0xFU;
+	uint32 Vd = (insn >> 12U) & 0xFU;
+	uint32 N = (insn >> 7U) & 0x1U;
+	uint32 M = (insn >> 5U) & 0x1U;
+	uint32 Vm = (insn >> 0U) & 0xFU;
+	arm_fp_input_type in = { .cond = ARM_COND_AL };
+	arm_fp_output_type out;
+	in.dp_operation = TRUE;
+	in.d = (D << 4U) | Vd;
+	in.n = (N << 4U) | Vn;
+	in.m = (M << 4U) | Vm;
+	return arm_pseudo_vfms(core, &in, &out);
+}
+
 static Std_ReturnType exec_SETEND_A1(TargetCoreType *core, uint32 insn)
 {
 	uint32 E = (insn >> 9U) & 0x1U;
@@ -8258,6 +10390,134 @@ const AArch32Executor arm_executors[ARM_ID_NUM] = {
 	[ARM_BL_i_A1] = exec_BL_i_A1,
 	[ARM_BL_i_A2] = exec_BL_i_A2,
 	[ARM_SVC_A1] = exec_SVC_A1,
+	[ARM_VSELEQ_A1_S] = exec_VSELEQ_A1_S,
+	[ARM_VSELEQ_A1_D] = exec_VSELEQ_A1_D,
+	[ARM_VSELGE_A1_S] = exec_VSELGE_A1_S,
+	[ARM_VSELGE_A1_D] = exec_VSELGE_A1_D,
+	[ARM_VSELGT_A1_S] = exec_VSELGT_A1_S,
+	[ARM_VSELGT_A1_D] = exec_VSELGT_A1_D,
+	[ARM_VSELVS_A1_S] = exec_VSELVS_A1_S,
+	[ARM_VSELVS_A1_D] = exec_VSELVS_A1_D,
+	[ARM_VMAXNM_A2_S] = exec_VMAXNM_A2_S,
+	[ARM_VMAXNM_A2_D] = exec_VMAXNM_A2_D,
+	[ARM_VMINNM_A2_S] = exec_VMINNM_A2_S,
+	[ARM_VMINNM_A2_D] = exec_VMINNM_A2_D,
+	[ARM_VRINTA_vfp_A1_S] = exec_VRINTA_vfp_A1_S,
+	[ARM_VRINTA_vfp_A1_D] = exec_VRINTA_vfp_A1_D,
+	[ARM_VRINTN_vfp_A1_S] = exec_VRINTN_vfp_A1_S,
+	[ARM_VRINTN_vfp_A1_D] = exec_VRINTN_vfp_A1_D,
+	[ARM_VRINTP_vfp_A1_S] = exec_VRINTP_vfp_A1_S,
+	[ARM_VRINTP_vfp_A1_D] = exec_VRINTP_vfp_A1_D,
+	[ARM_VRINTM_vfp_A1_S] = exec_VRINTM_vfp_A1_S,
+	[ARM_VRINTM_vfp_A1_D] = exec_VRINTM_vfp_A1_D,
+	[ARM_VCVTA_vfp_A1_S] = exec_VCVTA_vfp_A1_S,
+	[ARM_VCVTA_vfp_A1_D] = exec_VCVTA_vfp_A1_D,
+	[ARM_VCVTN_vfp_A1_S] = exec_VCVTN_vfp_A1_S,
+	[ARM_VCVTN_vfp_A1_D] = exec_VCVTN_vfp_A1_D,
+	[ARM_VCVTP_vfp_A1_S] = exec_VCVTP_vfp_A1_S,
+	[ARM_VCVTP_vfp_A1_D] = exec_VCVTP_vfp_A1_D,
+	[ARM_VCVTM_vfp_A1_S] = exec_VCVTM_vfp_A1_S,
+	[ARM_VCVTM_vfp_A1_D] = exec_VCVTM_vfp_A1_D,
+	[ARM_VMOV_toss_A1] = exec_VMOV_toss_A1,
+	[ARM_VMOV_ss_A1] = exec_VMOV_ss_A1,
+	[ARM_VMOV_tod_A1] = exec_VMOV_tod_A1,
+	[ARM_VMOV_d_A1] = exec_VMOV_d_A1,
+	[ARM_VSTMDB_A2] = exec_VSTMDB_A2,
+	[ARM_VSTM_A2] = exec_VSTM_A2,
+	[ARM_VSTMDB_A1] = exec_VSTMDB_A1,
+	[ARM_VSTM_A1] = exec_VSTM_A1,
+	[ARM_FSTMDBX_A1] = exec_FSTMDBX_A1,
+	[ARM_FSTMIAX_A1] = exec_FSTMIAX_A1,
+	[ARM_VLDMDB_A2] = exec_VLDMDB_A2,
+	[ARM_VLDM_A2] = exec_VLDM_A2,
+	[ARM_VLDMDB_A1] = exec_VLDMDB_A1,
+	[ARM_VLDM_A1] = exec_VLDM_A1,
+	[ARM_FLDMDBX_A1] = exec_FLDMDBX_A1,
+	[ARM_FLDMIAX_A1] = exec_FLDMIAX_A1,
+	[ARM_VSTR_A1_S] = exec_VSTR_A1_S,
+	[ARM_VSTR_A1_D] = exec_VSTR_A1_D,
+	[ARM_VLDR_A1_S] = exec_VLDR_A1_S,
+	[ARM_VLDR_A1_D] = exec_VLDR_A1_D,
+	[ARM_VLDR_l_A1_S] = exec_VLDR_l_A1_S,
+	[ARM_VLDR_l_A1_D] = exec_VLDR_l_A1_D,
+	[ARM_VMOV_tos_A1] = exec_VMOV_tos_A1,
+	[ARM_VMOV_s_A1] = exec_VMOV_s_A1,
+	[ARM_VMSR_A1_AS] = exec_VMSR_A1_AS,
+	[ARM_VMRS_A1_AS] = exec_VMRS_A1_AS,
+	[ARM_VABS_A2_S] = exec_VABS_A2_S,
+	[ARM_VABS_A2_D] = exec_VABS_A2_D,
+	[ARM_VMOV_r_A2_S] = exec_VMOV_r_A2_S,
+	[ARM_VMOV_r_A2_D] = exec_VMOV_r_A2_D,
+	[ARM_VNEG_A2_S] = exec_VNEG_A2_S,
+	[ARM_VNEG_A2_D] = exec_VNEG_A2_D,
+	[ARM_VSQRT_A1_S] = exec_VSQRT_A1_S,
+	[ARM_VSQRT_A1_D] = exec_VSQRT_A1_D,
+	[ARM_VCVTB_A1_SH] = exec_VCVTB_A1_SH,
+	[ARM_VCVTB_A1_DH] = exec_VCVTB_A1_DH,
+	[ARM_VCVTB_A1_HS] = exec_VCVTB_A1_HS,
+	[ARM_VCVTB_A1_HD] = exec_VCVTB_A1_HD,
+	[ARM_VCVTT_A1_SH] = exec_VCVTT_A1_SH,
+	[ARM_VCVTT_A1_DH] = exec_VCVTT_A1_DH,
+	[ARM_VCVTT_A1_HS] = exec_VCVTT_A1_HS,
+	[ARM_VCVTT_A1_HD] = exec_VCVTT_A1_HD,
+	[ARM_VCMP_A1_S] = exec_VCMP_A1_S,
+	[ARM_VCMP_A1_D] = exec_VCMP_A1_D,
+	[ARM_VCMPE_A1_S] = exec_VCMPE_A1_S,
+	[ARM_VCMPE_A1_D] = exec_VCMPE_A1_D,
+	[ARM_VCMP_A2_S] = exec_VCMP_A2_S,
+	[ARM_VCMP_A2_D] = exec_VCMP_A2_D,
+	[ARM_VCMPE_A2_S] = exec_VCMPE_A2_S,
+	[ARM_VCMPE_A2_D] = exec_VCMPE_A2_D,
+	[ARM_VRINTR_vfp_A1_S] = exec_VRINTR_vfp_A1_S,
+	[ARM_VRINTR_vfp_A1_D] = exec_VRINTR_vfp_A1_D,
+	[ARM_VRINTZ_vfp_A1_S] = exec_VRINTZ_vfp_A1_S,
+	[ARM_VRINTZ_vfp_A1_D] = exec_VRINTZ_vfp_A1_D,
+	[ARM_VRINTX_vfp_A1_S] = exec_VRINTX_vfp_A1_S,
+	[ARM_VRINTX_vfp_A1_D] = exec_VRINTX_vfp_A1_D,
+	[ARM_VCVT_ds_A1] = exec_VCVT_ds_A1,
+	[ARM_VCVT_sd_A1] = exec_VCVT_sd_A1,
+	[ARM_VCVT_vi_A1_S] = exec_VCVT_vi_A1_S,
+	[ARM_VCVT_vi_A1_D] = exec_VCVT_vi_A1_D,
+	[ARM_VCVT_toxv_A1_S] = exec_VCVT_toxv_A1_S,
+	[ARM_VCVT_xv_A1_S] = exec_VCVT_xv_A1_S,
+	[ARM_VCVT_toxv_A1_D] = exec_VCVT_toxv_A1_D,
+	[ARM_VCVT_xv_A1_D] = exec_VCVT_xv_A1_D,
+	[ARM_VCVTR_uiv_A1_S] = exec_VCVTR_uiv_A1_S,
+	[ARM_VCVTR_siv_A1_S] = exec_VCVTR_siv_A1_S,
+	[ARM_VCVTR_uiv_A1_D] = exec_VCVTR_uiv_A1_D,
+	[ARM_VCVTR_siv_A1_D] = exec_VCVTR_siv_A1_D,
+	[ARM_VCVT_uiv_A1_S] = exec_VCVT_uiv_A1_S,
+	[ARM_VCVT_siv_A1_S] = exec_VCVT_siv_A1_S,
+	[ARM_VCVT_uiv_A1_D] = exec_VCVT_uiv_A1_D,
+	[ARM_VCVT_siv_A1_D] = exec_VCVT_siv_A1_D,
+	[ARM_VMOV_i_A2_S] = exec_VMOV_i_A2_S,
+	[ARM_VMOV_i_A2_D] = exec_VMOV_i_A2_D,
+	[ARM_VMLA_f_A2_S] = exec_VMLA_f_A2_S,
+	[ARM_VMLA_f_A2_D] = exec_VMLA_f_A2_D,
+	[ARM_VMLS_f_A2_S] = exec_VMLS_f_A2_S,
+	[ARM_VMLS_f_A2_D] = exec_VMLS_f_A2_D,
+	[ARM_VNMLS_A1_S] = exec_VNMLS_A1_S,
+	[ARM_VNMLS_A1_D] = exec_VNMLS_A1_D,
+	[ARM_VNMLA_A1_S] = exec_VNMLA_A1_S,
+	[ARM_VNMLA_A1_D] = exec_VNMLA_A1_D,
+	[ARM_VMUL_f_A2_S] = exec_VMUL_f_A2_S,
+	[ARM_VMUL_f_A2_D] = exec_VMUL_f_A2_D,
+	[ARM_VNMUL_A1_S] = exec_VNMUL_A1_S,
+	[ARM_VNMUL_A1_D] = exec_VNMUL_A1_D,
+	[ARM_VADD_f_A2_S] = exec_VADD_f_A2_S,
+	[ARM_VADD_f_A2_D] = exec_VADD_f_A2_D,
+	[ARM_VSUB_f_A2_S] = exec_VSUB_f_A2_S,
+	[ARM_VSUB_f_A2_D] = exec_VSUB_f_A2_D,
+	[ARM_VDIV_A1_S] = exec_VDIV_A1_S,
+	[ARM_VDIV_A1_D] = exec_VDIV_A1_D,
+	[ARM_VFNMS_A1_S] = exec_VFNMS_A1_S,
+	[ARM_VFNMS_A1_D] = exec_VFNMS_A1_D,
+	[ARM_VFNMA_A1_S] = exec_VFNMA_A1_S,
+	[ARM_VFNMA_A1_D] = exec_VFNMA_A1_D,
+	[ARM_VFMA_A2_S] = exec_VFMA_A2_S,
+	[ARM_VFMA_A2_D] = exec_VFMA_A2_D,
+	[ARM_VFMS_A2_S] = exec_VFMS_A2_S,
+	[ARM_VFMS_A2_D] = exec_VFMS_A2_D,
 	[ARM_SETEND_A1] = exec_SETEND_A1,
 	[ARM_CPS_A1_AS] = exec_CPS_A1_AS,
 	[ARM_CPSID_A1_AS] = exec_CPSID_A1_AS,

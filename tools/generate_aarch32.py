@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 import aarch32_glue
+import aarch32_vfp
 import generate_aarch32_insn_tests
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,9 @@ TEST = ROOT / "test/aarch32"
 PACKAGE = "AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09"
 SHA = "ef75f3ec02df1b9b9c0612f4ea259d6710ac3de686b097d8f9c83d1d97aa800a"
 FEATURES = {"FEAT_CRC32"}
-SKIP = {"cpaf", "vldst", "advsimddp", "advsimdls", "advsimdext", "sysldst_mov64", "sys_mov32", "fpdp"}
+SKIP = {"vldst", "advsimddp", "advsimdls", "simddp", "movsimdgp", "simd_dup_el",
+        "movfpgp16", "fp_mov16", "simd_3sameext", "simd3reg_sameext", "fp_extins",
+        "fpextins", "tfloatdpmac", "floatdpmac", "tsimd_dotprod", "simd_dotprod"}
 
 
 def bits(encoding, canonical=False):
@@ -101,6 +104,8 @@ def leaves(node, inherited=None, tests=(), parent=(0, 0)):
     if (mask & parent[0], value & parent[0]) != parent:
         raise ValueError(f"Missing parent bits in {node['name']}")
     if node["_type"] == "Instruction.Instruction":
+        if node["name"].startswith(("MCR", "MRC", "MRRC", "LDC", "STC", "CDP")):
+            return
         yield node["name"], Rule(node, tests)
         return
     for child in node["children"]:
@@ -213,7 +218,7 @@ def generate_decoder(decoder, rules, table, banner, narrow_rules=()):
     source.extend(emit_wide(rules, decoder))
     tests.append(f"static const struct {{ uint32 word; {decoder}Id id; }} {stem}_cases[] = {{")
     for name, rule in rules:
-        word = generate_aarch32_insn_tests.encode(name, rule)
+        word = aarch32_vfp.encode(name, rule) if aarch32_vfp.is_vfp(name) else generate_aarch32_insn_tests.encode(name, rule)
         if name == "NOP_T2" and rule.fields:
             word |= 0x60
         actual = decode(word, rules)
@@ -247,8 +252,10 @@ def generate(path):
     arm = list(leaves(trees["A32"]))
     yield from generate_decoder("Thumb", wide, table, banner, narrow_rules)
     yield from generate_decoder("Arm", arm, [], banner)
-    programs = generate_aarch32_insn_tests.generate(narrow_rules, wide, arm)
+    integer = lambda rules: [(name, rule) for name, rule in rules if not aarch32_vfp.is_vfp(name)]
+    programs = generate_aarch32_insn_tests.generate(narrow_rules, integer(wide), integer(arm))
     yield TEST / "insn_cases.inc", [banner, *programs, ""]
+    yield TEST / "vfp_cases.inc", [banner, *aarch32_vfp.programs(arm, wide), ""]
 
 
 def main():

@@ -2,7 +2,7 @@
 
 ## Instruction tests
 
-From the target checkout, one command builds all four ELFs and runs the QEMU
+From the target checkout, one command builds all five ELFs and runs the QEMU
 references in the existing `athrill-armv8a-toolchain` Docker image.
 
 ```sh
@@ -111,6 +111,71 @@ the results of four conditional additions. It increments its own work
 counter and updates TPIDRURW on each pass. The kernel requires work from
 both tasks and 1,200 switches. A failed check prints `errors 1` and
 `end`. Success prints `at least 1200 switches`, `errors 0` and `end`.
+
+The kernel also saves and restores Q0–Q15, FPCR and FPSR. Each task
+compares D0–D31 and FPSCR with its own data, then changes D16 and the
+Z bit in FPSCR. This makes the next check sensitive to a missed save
+even when the kernel restores the original context.
+
+## Scalar floating point
+
+The Docker build runs `vfp_cases.py` to make the operand pools, assembles
+`vfp.S` with the generated `vfp_cases.inc` and records `vfp.expected`.
+From the target checkout, compare both engines after the Docker run.
+
+```sh
+ctest --test-dir ../a4-build -R '^aarch32-vfp' -j3 --output-on-failure
+test/run.sh ../a4-build/athrill3 aarch32 vfp
+ATHRILL_TEST_JIT=0 test/run.sh ../a4-build/athrill3 aarch32 vfp
+```
+
+The case number is the zero-based index of the CPSR rows in
+`vfp_cases.inc`. The comment above each row names the instruction.
+The fields are CPSR, pool number, access policy and alias flag. Pool
+zero runs one instruction with a fixed register and memory pattern.
+The other pools hold single, double, integer and packed half inputs
+in that order. Each triple supplies the old destination, first source
+and second source. The guest initializes D28, D24, D20 and S25, S17,
+S9 from the triple and clears FPSR before each operation.
+
+Each arithmetic record gives the case number, mode and a 64-bit hash
+in two words, high word first. The mode is FPCR[26:22], covering all
+32 combinations of AHP, DN, FZ and rounding. The hash starts at zero.
+For each triple, rotate it right by 13, XOR in D28, S25 shifted left
+17 and FPSR shifted left 31, then multiply by 0x9e37 modulo 2^64.
+
+The fixed-pattern records give the case, exception level, SPSR, ELR
+and full ESR. With access enabled they also give R0, R1, R2, SP,
+FPCR, FPSR, all 64 words of Q0–Q15 and 16 data words. The alias
+checks print 64 data words. Registers and memory start at the low
+word. Access policies 1 and 2 disable EL0 FP at EL1 and EL2.
+
+To inspect every result for one case, set `TRACE` to its decimal case
+number when assembling. This example uses A32 VADD.F32. It writes a
+separate image in the container. The additional rows give the case,
+mode, number of triples remaining including this one, three input
+values, D28, S25 and FPSR. Each 64-bit value is high word first.
+
+```sh
+docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8a-toolchain sh -eu -c '
+  python3 -B vfp_cases.py > /tmp/vfp_pools.inc
+  aarch64-linux-gnu-gcc -mcpu=cortex-a53 -ffreestanding -nostdlib -fno-pic -static \
+    -I/tmp -DTRACE=465 -Wl,--build-id=none -Wl,-x -T link.ld -o /tmp/vfp.elf vfp.S
+  timeout 300 qemu-system-aarch64 -M virt,secure=off,virtualization=on -cpu cortex-a53 \
+    -nic none -kernel /tmp/vfp.elf -display none -serial file:/tmp/vfp.out -monitor none &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && ! tail -c 8 /tmp/vfp.out 2>/dev/null | grep -q "^end"; do sleep 0.05; done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  grep "^ 000001d1 " /tmp/vfp.out
+'
+```
+
+The host checks the A53 RES0 fields LEN and STRIDE, big-endian
+transfers, alignment, split pages, retry after a list fault and
+interrupts between FP instructions. The guest uses zero for LEN and
+STRIDE. Advanced SIMD, including the core-to-scalar forms and VDUP,
+remains undefined.
 
 ## Regeneration
 

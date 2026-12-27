@@ -6,7 +6,8 @@ if [ -n "${ATHRILL_INSTRUCTIONS_JSON:-}" ]; then
 fi
 docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8a-toolchain sh -eu -c '
   python3 -B system_cases.py > /tmp/system_cases.inc
-  for image in aarch32 insn system tasks32; do
+  python3 -B vfp_cases.py > /tmp/vfp_pools.inc
+  for image in aarch32 insn system tasks32 vfp; do
     source=$image.S
     if [ "$image" = aarch32 ]; then source=probe.S; fi
     aarch64-linux-gnu-gcc -mcpu=cortex-a53 -ffreestanding -nostdlib -fno-pic -static \
@@ -33,5 +34,10 @@ docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8
   # QEMU keeps the IT bits after some register reads: at the SVC that follows, the block has ended
   sed "/ 44000000 /s/ 480a0830 / 480a0030 /" /tmp/system.qemu > system.expected
   cp /tmp/tasks32.qemu tasks32.expected
+  cases=$(grep -c "^.word 0x.00000.., " vfp_cases.inc)
+  sweeps=$(grep -c "^.word 0x.00000.., [1-4]," vfp_cases.inc)
+  test "$(wc -l < /tmp/vfp.qemu)" -eq "$((cases + 31 * sweeps + 1))"
+  test "$(wc -c < /tmp/vfp.qemu)" -lt 1000000
+  cp /tmp/vfp.qemu vfp.expected
   sed "s/ e2000012 / e0000012 /" /tmp/aarch32.qemu | diff -u aarch32.expected -
 '

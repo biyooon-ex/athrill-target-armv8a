@@ -1425,6 +1425,314 @@ ThumbId thumb_decode32(uint32_t insn)
 			return THUMB_RSBS_r_T1;
 		}
 		break;
+	case 0xECU:
+		if (((insn & 0xFFF00FD0U) == 0xEC400A10U)) {
+			return THUMB_VMOV_toss_T1;
+		}
+		if (((insn & 0xFFF00FD0U) == 0xEC500A10U)) {
+			return THUMB_VMOV_ss_T1;
+		}
+		if (((insn & 0xFFF00FD0U) == 0xEC400B10U)) {
+			return THUMB_VMOV_tod_T1;
+		}
+		if (((insn & 0xFFF00FD0U) == 0xEC500B10U)) {
+			return THUMB_VMOV_d_T1;
+		}
+		if (((insn & 0xFF900F00U) == 0xEC800A00U)) {
+			return THUMB_VSTM_T2;
+		}
+		if (((insn & 0xFF900F01U) == 0xEC800B00U)) {
+			return THUMB_VSTM_T1;
+		}
+		if (((insn & 0xFF900F01U) == 0xEC800B01U)) {
+			return THUMB_FSTMIAX_T1;
+		}
+		if (((insn & 0xFF900F00U) == 0xEC900A00U)) {
+			return THUMB_VLDM_T2;
+		}
+		if (((insn & 0xFF900F01U) == 0xEC900B00U)) {
+			return THUMB_VLDM_T1;
+		}
+		if (((insn & 0xFF900F01U) == 0xEC900B01U)) {
+			return THUMB_FLDMIAX_T1;
+		}
+		break;
+	case 0xEDU:
+		if (((insn & 0xFFB00F00U) == 0xED200A00U)) {
+			return THUMB_VSTMDB_T2;
+		}
+		if (((insn & 0xFFB00F01U) == 0xED200B00U)) {
+			return THUMB_VSTMDB_T1;
+		}
+		if (((insn & 0xFFB00F01U) == 0xED200B01U)) {
+			return THUMB_FSTMDBX_T1;
+		}
+		if (((insn & 0xFFB00F00U) == 0xED300A00U)) {
+			return THUMB_VLDMDB_T2;
+		}
+		if (((insn & 0xFFB00F01U) == 0xED300B00U)) {
+			return THUMB_VLDMDB_T1;
+		}
+		if (((insn & 0xFFB00F01U) == 0xED300B01U)) {
+			return THUMB_FLDMDBX_T1;
+		}
+		if (((insn & 0xFF300F00U) == 0xED000A00U)) {
+			return THUMB_VSTR_T1_S;
+		}
+		if (((insn & 0xFF300F00U) == 0xED000B00U)) {
+			return THUMB_VSTR_T1_D;
+		}
+		if (((insn & 0xFF300F00U) == 0xED100A00U) &&
+			((insn & 0x000F0000U) != 0x000F0000U)) {
+			return THUMB_VLDR_T1_S;
+		}
+		if (((insn & 0xFF300F00U) == 0xED100B00U) &&
+			((insn & 0x000F0000U) != 0x000F0000U)) {
+			return THUMB_VLDR_T1_D;
+		}
+		if (((insn & 0xFF3F0F00U) == 0xED1F0A00U)) {
+			return THUMB_VLDR_l_T1_S;
+		}
+		if (((insn & 0xFF3F0F00U) == 0xED1F0B00U)) {
+			return THUMB_VLDR_l_T1_D;
+		}
+		break;
+	case 0xEEU:
+		if (((insn & 0xFFF00F10U) == 0xEE000A10U)) {
+			return THUMB_VMOV_tos_T1;
+		}
+		if (((insn & 0xFFF00F10U) == 0xEE100A10U)) {
+			return THUMB_VMOV_s_T1;
+		}
+		if (((insn & 0xFFF00F10U) == 0xEEE00A10U)) {
+			return THUMB_VMSR_T1_AS;
+		}
+		if (((insn & 0xFFF00F10U) == 0xEEF00A10U)) {
+			return THUMB_VMRS_T1_AS;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB00AC0U)) {
+			return THUMB_VABS_T2_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB00BC0U)) {
+			return THUMB_VABS_T2_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB00A40U)) {
+			return THUMB_VMOV_r_T2_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB00B40U)) {
+			return THUMB_VMOV_r_T2_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB10A40U)) {
+			return THUMB_VNEG_T2_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB10B40U)) {
+			return THUMB_VNEG_T2_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB10AC0U)) {
+			return THUMB_VSQRT_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB10BC0U)) {
+			return THUMB_VSQRT_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB20A40U)) {
+			return THUMB_VCVTB_T1_SH;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB20B40U)) {
+			return THUMB_VCVTB_T1_DH;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB30A40U)) {
+			return THUMB_VCVTB_T1_HS;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB30B40U)) {
+			return THUMB_VCVTB_T1_HD;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB20AC0U)) {
+			return THUMB_VCVTT_T1_SH;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB20BC0U)) {
+			return THUMB_VCVTT_T1_DH;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB30AC0U)) {
+			return THUMB_VCVTT_T1_HS;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB30BC0U)) {
+			return THUMB_VCVTT_T1_HD;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB40A40U)) {
+			return THUMB_VCMP_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB40B40U)) {
+			return THUMB_VCMP_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB40AC0U)) {
+			return THUMB_VCMPE_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB40BC0U)) {
+			return THUMB_VCMPE_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB50A40U)) {
+			return THUMB_VCMP_T2_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB50B40U)) {
+			return THUMB_VCMP_T2_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB50AC0U)) {
+			return THUMB_VCMPE_T2_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB50BC0U)) {
+			return THUMB_VCMPE_T2_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB60A40U)) {
+			return THUMB_VRINTR_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB60B40U)) {
+			return THUMB_VRINTR_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB60AC0U)) {
+			return THUMB_VRINTZ_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB60BC0U)) {
+			return THUMB_VRINTZ_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB70A40U)) {
+			return THUMB_VRINTX_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB70B40U)) {
+			return THUMB_VRINTX_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB70AC0U)) {
+			return THUMB_VCVT_ds_T1;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEB70BC0U)) {
+			return THUMB_VCVT_sd_T1;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xEEB80A40U)) {
+			return THUMB_VCVT_vi_T1_S;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xEEB80B40U)) {
+			return THUMB_VCVT_vi_T1_D;
+		}
+		if (((insn & 0xFFBE0F50U) == 0xEEBA0A40U)) {
+			return THUMB_VCVT_toxv_T1_S;
+		}
+		if (((insn & 0xFFBE0F50U) == 0xEEBE0A40U)) {
+			return THUMB_VCVT_xv_T1_S;
+		}
+		if (((insn & 0xFFBE0F50U) == 0xEEBA0B40U)) {
+			return THUMB_VCVT_toxv_T1_D;
+		}
+		if (((insn & 0xFFBE0F50U) == 0xEEBE0B40U)) {
+			return THUMB_VCVT_xv_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBC0A40U)) {
+			return THUMB_VCVTR_uiv_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBD0A40U)) {
+			return THUMB_VCVTR_siv_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBC0B40U)) {
+			return THUMB_VCVTR_uiv_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBD0B40U)) {
+			return THUMB_VCVTR_siv_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBC0AC0U)) {
+			return THUMB_VCVT_uiv_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBD0AC0U)) {
+			return THUMB_VCVT_siv_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBC0BC0U)) {
+			return THUMB_VCVT_uiv_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xEEBD0BC0U)) {
+			return THUMB_VCVT_siv_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEEB00A00U)) {
+			return THUMB_VMOV_i_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEEB00B00U)) {
+			return THUMB_VMOV_i_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE000A00U)) {
+			return THUMB_VMLA_f_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE000B00U)) {
+			return THUMB_VMLA_f_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE000A40U)) {
+			return THUMB_VMLS_f_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE000B40U)) {
+			return THUMB_VMLS_f_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE100A00U)) {
+			return THUMB_VNMLS_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE100B00U)) {
+			return THUMB_VNMLS_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE100A40U)) {
+			return THUMB_VNMLA_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE100B40U)) {
+			return THUMB_VNMLA_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE200A00U)) {
+			return THUMB_VMUL_f_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE200B00U)) {
+			return THUMB_VMUL_f_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE200A40U)) {
+			return THUMB_VNMUL_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE200B40U)) {
+			return THUMB_VNMUL_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE300A00U)) {
+			return THUMB_VADD_f_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE300B00U)) {
+			return THUMB_VADD_f_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE300A40U)) {
+			return THUMB_VSUB_f_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE300B40U)) {
+			return THUMB_VSUB_f_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE800A00U)) {
+			return THUMB_VDIV_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE800B00U)) {
+			return THUMB_VDIV_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE900A00U)) {
+			return THUMB_VFNMS_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE900B00U)) {
+			return THUMB_VFNMS_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE900A40U)) {
+			return THUMB_VFNMA_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEE900B40U)) {
+			return THUMB_VFNMA_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEEA00A00U)) {
+			return THUMB_VFMA_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEEA00B00U)) {
+			return THUMB_VFMA_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEEA00A40U)) {
+			return THUMB_VFMS_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xEEA00B40U)) {
+			return THUMB_VFMS_T2_D;
+		}
+		break;
 	case 0xF0U:
 		if (((insn & 0xF800D000U) == 0xF0008000U) &&
 			((insn & 0x03800000U) != 0x03800000U)) {
@@ -2611,6 +2919,92 @@ ThumbId thumb_decode32(uint32_t insn)
 		}
 		if (((insn & 0xFFF000F0U) == 0xFBB000F0U)) {
 			return THUMB_UDIV_T1;
+		}
+		break;
+	case 0xFEU:
+		if (((insn & 0xFFB00F50U) == 0xFE000A00U)) {
+			return THUMB_VSELEQ_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE000B00U)) {
+			return THUMB_VSELEQ_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE200A00U)) {
+			return THUMB_VSELGE_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE200B00U)) {
+			return THUMB_VSELGE_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE300A00U)) {
+			return THUMB_VSELGT_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE300B00U)) {
+			return THUMB_VSELGT_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE100A00U)) {
+			return THUMB_VSELVS_T1_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE100B00U)) {
+			return THUMB_VSELVS_T1_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE800A00U)) {
+			return THUMB_VMAXNM_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE800B00U)) {
+			return THUMB_VMAXNM_T2_D;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE800A40U)) {
+			return THUMB_VMINNM_T2_S;
+		}
+		if (((insn & 0xFFB00F50U) == 0xFE800B40U)) {
+			return THUMB_VMINNM_T2_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEB80A40U)) {
+			return THUMB_VRINTA_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEB80B40U)) {
+			return THUMB_VRINTA_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEB90A40U)) {
+			return THUMB_VRINTN_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEB90B40U)) {
+			return THUMB_VRINTN_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEBA0A40U)) {
+			return THUMB_VRINTP_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEBA0B40U)) {
+			return THUMB_VRINTP_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEBB0A40U)) {
+			return THUMB_VRINTM_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0FD0U) == 0xFEBB0B40U)) {
+			return THUMB_VRINTM_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBC0A40U)) {
+			return THUMB_VCVTA_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBC0B40U)) {
+			return THUMB_VCVTA_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBD0A40U)) {
+			return THUMB_VCVTN_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBD0B40U)) {
+			return THUMB_VCVTN_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBE0A40U)) {
+			return THUMB_VCVTP_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBE0B40U)) {
+			return THUMB_VCVTP_vfp_T1_D;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBF0A40U)) {
+			return THUMB_VCVTM_vfp_T1_S;
+		}
+		if (((insn & 0xFFBF0F50U) == 0xFEBF0B40U)) {
+			return THUMB_VCVTM_vfp_T1_D;
 		}
 		break;
 	default:

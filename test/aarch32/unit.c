@@ -8,6 +8,7 @@
 #include "armv8a_tlb.h"
 #include "a64_jit.h"
 #include "thumb_exec.h"
+#include "aarch32_fp.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -430,7 +431,7 @@ static void test_arm_arithmetic(void)
 static void test_arm_control(void)
 {
 	static const uint32 unsupported[] = {
-		0xEE0D0F70U, 0xEE300A00U, 0xF2000840U, 0xE8D10005U, 0xE8F18005U,
+		0xEE0D0F70U, 0xEE300900U, 0xF2000840U, 0xE8D10005U, 0xE8F18005U,
 		0xE8C10005U, 0xE1B0F000U, 0xE14F0000U, 0x01200070U,
 	};
 	uint32 i;
@@ -1288,6 +1289,274 @@ static void test_jit(void)
 #include "thumb_cases.inc"
 #include "arm_cases.inc"
 
+static void fp_start(bool thumb, uint32 insn)
+{
+	if (thumb) {
+		thumb_word(USER, insn);
+	}
+	else {
+		word(USER, insn);
+	}
+	start(thumb ? THUMB : A32, USER);
+	REG(CPACR_EL1) = 0x300000U;
+}
+
+static void test_fp_access(bool thumb)
+{
+	static const uint32 privileged[] = {
+		0xEEF00A10U, 0xEEF50A10U, 0xEEF60A10U, 0xEEF70A10U, 0xEEF80A10U,
+		0xEEE00A10U, 0xEEE50A10U, 0xEEE60A10U, 0xEEE70A10U, 0xEEE80A10U,
+	};
+	uint32 status = thumb ? 0x480A0830U : 0x480A0010U;
+	uint32 pc = USER + (thumb ? 2U : 0U);
+	uint32 insn = thumb ? 0xEE300A00U : 0x0E300A00U;
+	uint32 i;
+
+	for (i = 0U; i < 4U; i++) {
+		system_start(insn, thumb, 8U);
+		REG(CPACR_EL1) = i << 20U;
+		REG(CPTR_EL2) = A64_CPTR_TFP;
+		step();
+		if (i == 3U) {
+			CHECK(core->vector, 0x4400U);
+			CHECK(REG(ESR_EL2), 0x1FE00000U);
+			CHECK(REG(ELR_EL2), pc);
+			CHECK(REG(SPSR_EL2), status);
+		}
+		else {
+			exception(0x1FE00000U, pc, status);
+		}
+	}
+	system_start(thumb ? insn : 0x1E300A00U, thumb, 0x18U);
+	REG(CPACR_EL1) = 0U;
+	step();
+	CHECK(core->reg.pc, pc + 4U);
+	CHECK(core->reg.pstate.it, 0U);
+	for (i = 0U; i < sizeof(privileged) / sizeof(privileged[0]); i++) {
+		fp_start(thumb, privileged[i]);
+		REG(CPACR_EL1) = 0U;
+		step();
+		exception(0x02000000U, USER, thumb ? THUMB : A32);
+	}
+}
+
+static void test_fp_status(bool thumb)
+{
+	static const uint32 rounded[] = { 0x3F800000U, 0x3F800001U, 0x3F800000U, 0x3F800000U };
+	uint32 mode;
+
+	fp_start(thumb, 0xEEE10A10U);	/* VMSR FPSCR, r0 */
+	core->reg.x[0] = 0xFFFFFFFFU;
+	step();
+	CHECK(REG(FPCR), 0x07C00000U);
+	CHECK(REG(FPSR), 0xF800009FU);
+	CHECK(ArmFPSCR(core), 0xFFC0009FU);
+	fp_start(thumb, 0xEE300A81U);	/* VADD s0, s1, s2 */
+	ArmSWrite(core, 1U, 0x3F800000U);
+	ArmSWrite(core, 2U, 0x33800000U);
+	ArmFPSCRWrite(core, 0x08770002U);
+	step();
+	CHECK(ArmS(core, 0U), 0x3F800001U);
+	CHECK(ArmFPSCR(core), 0x08400012U);
+	fp_start(thumb, 0xEEF1FA10U);	/* VMRS APSR_nzcv, FPSCR */
+	ArmFPSCRWrite(core, 0xA800009FU);
+	step();
+	CHECK(ArmAPSR(core), 0xA0000000U);
+	CHECK(ArmFPSCR(core), 0xA800009FU);
+	for (mode = 0U; mode < 4U; mode++) {
+		fp_start(thumb, 0xEE300A81U);
+		ArmSWrite(core, 1U, 0x3F800000U);
+		ArmSWrite(core, 2U, 0x33800000U);
+		ArmFPSCRWrite(core, mode << 22U);
+		step();
+		CHECK(ArmS(core, 0U), rounded[mode]);
+		CHECK(ArmFPSCR(core), (mode << 22U) | ARM_FPSCR_IXC);
+	}
+}
+
+static void test_fp_conversion(bool thumb)
+{
+	fp_start(thumb, 0xEEF7CAE4U);	/* VCVT.F64.F32 d28, s9 */
+	ArmSWrite(core, 9U, 0x3FC00000U);
+	ArmDWrite(core, 29U, 0xFEDCBA9876543210ULL);
+	step();
+	CHECK(ArmD(core, 28U), 0x3FF8000000000000ULL);
+	CHECK(ArmD(core, 29U), 0xFEDCBA9876543210ULL);
+	fp_start(thumb, 0xEEF7CBE4U);	/* VCVT.F32.F64 s25, d20 */
+	ArmDWrite(core, 20U, 0xBFF8000000000000ULL);
+	ArmSWrite(core, 24U, 0x12345678U);
+	step();
+	CHECK(ArmS(core, 25U), 0xBFC00000U);
+	CHECK(ArmS(core, 24U), 0x12345678U);
+	fp_start(thumb, 0xFEFACA64U);	/* VRINTP.F32 s25, s9 */
+	ArmSWrite(core, 9U, 0x3FC00000U);
+	step();
+	CHECK(ArmS(core, 25U), 0x40000000U);
+	CHECK(ArmFPSCR(core), 0U);
+}
+
+static void test_fp_aliases(bool thumb)
+{
+	const uint64 pattern = 0x0123456789ABCDEFULL;
+	uint32 i;
+
+	fp_start(thumb, 0xECE10B20U);	/* VSTMIA r1!, {d16-d31} */
+	core->reg.x[1] = 0x5000U;
+	for (i = 0U; i < 16U; i++) {
+		A64VectorType v = { { pattern + i, ~pattern - i } };
+		A64VWrite(core, i, v);
+	}
+	step();
+	CHECK(core->reg.x[1], 0x5080U);
+	CHECK(memcmp(memory + 0x5000U, &core->reg.v[8], 128U), 0U);
+	for (i = 0U; i < 32U; i++) {
+		uint64 d = A64V(core, i / 2U).part[i % 2U];
+		CHECK(ArmD(core, i), d);
+		CHECK(ArmS(core, i), (uint32)(ArmD(core, i / 2U) >> (32U * (i % 2U))));
+	}
+	for (i = 0U; i < 32U; i++) {
+		ArmSWrite(core, i, 0xFF000000U + i);
+	}
+	for (i = 0U; i < 16U; i++) {
+		CHECK(A64V(core, i / 2U).part[i % 2U], 0xFF000001FF000000ULL + 2U * i * 0x100000001ULL);
+		CHECK(ArmD(core, i + 16U), (i % 2U) ? ~pattern - (8U + i / 2U) : pattern + 8U + i / 2U);
+	}
+}
+
+static void test_fp_memory(bool thumb, bool load, bool big)
+{
+	uint32 insn = load ? 0xECF1EB04U : 0xECE1EB04U;	/* d30-d31 */
+	uint32 status = (thumb ? THUMB : A32) | (big ? 0x200U : 0U);
+	uint32 start_address = 0x4FF8U;
+	uint32 i;
+	const uint64 data[] = { 0x1122334455667788ULL, 0xFEDCBA9876543210ULL };
+
+	fp_start(thumb, insn);
+	core->reg.pstate.big_endian = big;
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	core->reg.x[1] = start_address;
+	for (i = 0U; i < 2U; i++) {
+		uint32 address = i ? 0x9000U : 0x7FF8U;
+		uint64 value = big ? __builtin_bswap64(data[i]) : data[i];
+		memcpy(memory + address, &value, 8U);
+		ArmDWrite(core, i + 30U, load ? 0U : data[i]);
+		if (!load) {
+			memset(memory + address, 0, 8U);
+		}
+	}
+	step();
+	exception(load ? 0x92000007U : 0x92000047U, USER, status);
+	CHECK(REG(FAR_EL1), 0x5000U);
+	CHECK(core->reg.x[1], start_address);
+	map(5U, 0x9000U, A64_DESC_AP1);
+	map(2U, VBAR, 0U);
+	armv8a_tlb_flush(core);
+	word(VBAR + 0x600U, 0xD69F03E0U);
+	step();
+	step();
+	CHECK(core->reg.x[1], start_address + 16U);
+	for (i = 0U; i < 2U; i++) {
+		uint64 value;
+		memcpy(&value, memory + (i ? 0x9000U : 0x7FF8U), 8U);
+		CHECK(value, big ? __builtin_bswap64(data[i]) : data[i]);
+		CHECK(ArmD(core, i + 30U), data[i]);
+	}
+}
+
+static void test_fp_transfers(bool thumb)
+{
+	fp_start(thumb, 0xEDD1FB00U);	/* VLDR d31, [r1] */
+	core->reg.x[1] = 0x5002U;
+	step();
+	exception(0x92000021U, USER, thumb ? THUMB : A32);
+	CHECK(REG(FAR_EL1), 0x5002U);
+	fp_start(thumb, 0xEDC1FB00U);
+	core->reg.x[1] = 0x5002U;
+	step();
+	exception(0x92000061U, USER, thumb ? THUMB : A32);
+	fp_start(thumb, 0xEDD1FB00U);
+	translation();
+	map(4U, 0x7000U, A64_DESC_AP1);
+	map(5U, 0x9000U, A64_DESC_AP1);
+	core->reg.x[1] = 0x4FFCU;
+	word(0x7FFCU, 0x12345678U);
+	word(0x9000U, 0x87654321U);
+	step();
+	CHECK(ArmD(core, 31U), 0x8765432112345678ULL);
+	fp_start(thumb, 0xECA1FB03U);	/* FSTMIAX r1!, {d15} */
+	core->reg.x[1] = 0x5000U;
+	ArmDWrite(core, 15U, 0x1111222233334444ULL);
+	word(0x5008U, 0xAAAAAAAAU);
+	step();
+	CHECK(core->reg.x[1], 0x500CU);
+	CHECK(read_word(0x5000U), 0x33334444U);
+	CHECK(read_word(0x5004U), 0x11112222U);
+	CHECK(read_word(0x5008U), 0xAAAAAAAAU);
+}
+
+static void test_fp_interrupts(bool thumb)
+{
+	static const uint32 program[] = {
+		0xEE78CBA4U,	/* VADD d28, d24, d20 */
+		0xEEB40B60U,	/* VCMP d0, d16 */
+		0xEEF1FA10U,	/* VMRS APSR_nzcv, FPSCR */
+		0xECE10B20U,	/* VSTMIA r1!, {d16-d31} */
+	};
+	uint32 boundary;
+	uint32 i;
+
+	word(VBAR + 0x680U, 0xD503201FU);
+	word(VBAR + 0x684U, 0xD69F03E0U);
+	for (boundary = 0U; boundary <= 4U; boundary++) {
+		fp_start(thumb, program[0]);
+		for (i = 1U; i < 4U; i++) {
+			if (thumb) {
+				thumb_word(USER + 4U * i, program[i]);
+			}
+			else {
+				word(USER + 4U * i, program[i]);
+			}
+		}
+		core->reg.x[1] = 0x5000U;
+		for (i = 0U; i < 32U; i++) {
+			ArmDWrite(core, i, 0x3FF0000000000000ULL + i);
+		}
+		ArmFPSCRWrite(core, 0x08400002U);
+		for (i = 0U; i <= 4U; i++) {
+			if (i == boundary) {
+				interrupt_now();
+			}
+			if (i < 4U) {
+				step();
+			}
+		}
+		CHECK(ArmD(core, 28U), 0x4000000000000016ULL);
+		CHECK(ArmFPSCR(core), 0x88400002U);
+		CHECK(ArmAPSR(core), ARM_APSR_N);
+		CHECK(memcmp(memory + 0x5000U, &core->reg.v[8], 128U), 0U);
+		for (i = 0U; i < 32U; i++) {
+			if (i != 28U) {
+				CHECK(ArmD(core, i), 0x3FF0000000000000ULL + i);
+			}
+		}
+	}
+}
+
+static void test_fp(bool thumb)
+{
+	test_fp_access(thumb);
+	test_fp_status(thumb);
+	test_fp_conversion(thumb);
+	test_fp_interrupts(thumb);
+	test_fp_aliases(thumb);
+	test_fp_transfers(thumb);
+	test_fp_memory(thumb, FALSE, FALSE);
+	test_fp_memory(thumb, TRUE, FALSE);
+	test_fp_memory(thumb, FALSE, TRUE);
+	test_fp_memory(thumb, TRUE, TRUE);
+}
+
 static void test_decode(void)
 {
 	uint32 word = 0U;
@@ -1319,7 +1588,15 @@ static void test_decode(void)
 		CHECK(arm_seen[i], TRUE);
 		CHECK(arm_executors[i] != NULL, TRUE);
 	}
-	CHECK(thumb_decode32(0xEE300A00U), THUMB_UNDEFINED);	/* VADD */
+	CHECK(thumb_decode32(0xEE300A00U), THUMB_VADD_f_T2_S);
+	CHECK(arm_decode32(0xEE300A00U), ARM_VADD_f_A2_S);
+	CHECK(arm_decode32(0xF2000840U), ARM_UNDEFINED);
+	CHECK(arm_decode32(0xF420070FU), ARM_UNDEFINED);
+	CHECK(thumb_decode32(0xF920070FU), THUMB_UNDEFINED);
+	CHECK(arm_decode32(0xEE300900U), ARM_UNDEFINED);
+	CHECK(thumb_decode32(0xEE300900U), THUMB_UNDEFINED);
+	CHECK(arm_decode32(0xEE000B10U), ARM_UNDEFINED);
+	CHECK(thumb_decode32(0xEE800B10U), THUMB_UNDEFINED);
 	CHECK(thumb_decode32(0xEF000840U), THUMB_UNDEFINED);	/* NEON */
 	CHECK(thumb_decode32(0xEE1D0F70U), THUMB_UNDEFINED);	/* CP15 uses the system dispatcher. */
 }
@@ -1406,6 +1683,8 @@ int main(void)
 	core = &virtual_cpu.cores[0].core;
 	test_decode();
 	test_return();
+	test_fp(FALSE);
+	test_fp(TRUE);
 	test_instructions();
 	test_faults();
 	test_arithmetic();

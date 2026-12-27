@@ -14,6 +14,9 @@ _start:
 	eret
 
 kernel:
+	mov	x0, #0x300000
+	msr	cpacr_el1, x0
+	isb
 	adr	x0, vectors
 	msr	vbar_el1, x0
 	ldr	x0, =0x12b5193519
@@ -58,6 +61,17 @@ kernel:
 	\op	x12, x13, [sp, #96]
 	.endm
 
+	.macro vectors_save op
+	\op	q0, q1, [sp, #192]
+	\op	q2, q3, [sp, #224]
+	\op	q4, q5, [sp, #256]
+	\op	q6, q7, [sp, #288]
+	\op	q8, q9, [sp, #320]
+	\op	q10, q11, [sp, #352]
+	\op	q12, q13, [sp, #384]
+	\op	q14, q15, [sp, #416]
+	.endm
+
 irq:
 	pairs	stp
 	str	x14, [sp, #112]
@@ -66,6 +80,10 @@ irq:
 	stp	x0, x1, [sp, #120]
 	mrs	x0, tpidr_el0
 	str	x0, [sp, #136]
+	mrs	x0, fpcr
+	mrs	x1, fpsr
+	stp	x0, x1, [sp, #176]
+	vectors_save stp
 	ldr	w1, [x22, #12]
 	cmp	w1, #27
 	b.ne	failure
@@ -89,6 +107,10 @@ resume:
 	msr	tpidr_el0, x0
 	ldr	x0, [sp, #160]
 	msr	tpidrro_el0, x0
+	ldp	x0, x1, [sp, #176]
+	msr	fpcr, x0
+	msr	fpsr, x1
+	vectors_save ldp
 	ldr	x14, [sp, #112]
 	pairs	ldp
 	eret
@@ -139,6 +161,11 @@ vectors:
 	.quad	0x40200000 + (\name\()_root - _start) + (\asid << 48)
 	.quad	0x40200000 + (\other\()_context - _start)
 	.quad	\tag + 0x200
+	.quad	0
+	.quad	(\tag << 10) & 0x07c00000, ((\tag << 16) & 0xf0000000) | 0x08000010
+	.irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+	.quad	(\tag << 48) | (\n << 32) | (\tag + \n)
+	.endr
 	.endm
 
 	.org	0x1000
@@ -177,6 +204,11 @@ vectors:
 	.endr
 	.word	\tag + 14, 0x20ff0, 0x20000, \flags
 	.word	\tag + 0x200, \tag + 0x100
+	.org	\name\()_data + 0x300
+	.irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+	.quad	(\tag << 48) | (\n << 32) | (\tag + \n)
+	.endr
+	.word	((\tag << 10) & 0x07c00000) | ((\tag << 16) & 0xf0000000) | 0x08000010
 	.endm
 
 	data arm, 0x1100, 0xa80a0000
@@ -203,7 +235,7 @@ arm_code:
 	.word	0xe4903004	/* ldr r3, [r0], #4 */
 	.word	0xe4914004	/* ldr r4, [r1], #4 */
 	.word	0xe1530004	/* cmp r3, r4 */
-	.word	0x1a000015	/* bne fail */
+	.word	0x1a00002c	/* bne fail */
 	.word	0xe2522001	/* subs r2, r2, #1 */
 	.word	0x1afffff9	/* bne check */
 	.word	0xe59c0048	/* ldr r0, [r12, #0x48] */
@@ -216,7 +248,30 @@ arm_code:
 	.word	0x02800004	/* addeq r0, r0, #4 */
 	.word	0x12800008	/* addne r0, r0, #8 */
 	.word	0xe3500005	/* cmp r0, #5 */
-	.word	0x1a000008	/* bne fail */
+	.word	0x1a00001f	/* bne fail */
+	.word	0xe28c0c01	/* add r0, r12, #0x100 */
+	.word	0xeca00b20	/* vstmia r0!, {d0-d15} */
+	.word	0xece00b20	/* vstmia r0!, {d16-d31} */
+	.word	0xeef11a10	/* vmrs r1, fpscr */
+	.word	0xe5801000	/* str r1, [r0] */
+	.word	0xe28c0c01
+	.word	0xe28c1c03	/* add r1, r12, #0x300 */
+	.word	0xe3a02041	/* mov r2, #65 */
+	.word	0xe4903004
+	.word	0xe4914004
+	.word	0xe1530004
+	.word	0x1a000013	/* bne fail */
+	.word	0xe2522001
+	.word	0x1afffff9
+	.word	0xe28c0b01	/* add r0, r12, #0x400 */
+	.word	0xe5101080	/* ldr r1, [r0, #-128] */
+	.word	0xe2811001
+	.word	0xe5001080
+	.word	0xed500b20	/* vldr d16, [r0, #-128] */
+	.word	0xe5901000	/* change FPSCR and the reference together */
+	.word	0xe2211101	/* eor r1, r1, #0x40000000 */
+	.word	0xe5801000
+	.word	0xeee11a10	/* vmsr fpscr, r1 */
 	.word	0xe59c0044	/* ldr r0, [r12, #0x44] */
 	.word	0xe2800001	/* add r0, r0, #1 */
 	.word	0xee0d0f50	/* mcr p15, #0x0, r0, c13, c0, #0x2 */
@@ -225,7 +280,7 @@ arm_code:
 	.word	0xe12cf000	/* msr APSR_nzcvqg, r0 */
 	.word	0xe28c0080	/* add r0, r12, #128 */
 	.word	0xe890001f	/* ldm r0, {r0, r1, r2, r3, r4} */
-	.word	0xeaffffd8	/* b loop */
+	.word	0xeaffffc1	/* b loop */
 	.word	0xef000001	/* svc #0x1 */
 	.balign 4096
 thumb_code:
@@ -245,7 +300,7 @@ thumb_code:
 	.hword	0xf850, 0x3b04	/* ldr r3, [r0], #4 */
 	.hword	0xf851, 0x4b04	/* ldr r4, [r1], #4 */
 	.hword	0x42a3	/* cmp r3, r4 */
-	.hword	0xd121	/* bne fail */
+	.hword	0xd146	/* bne fail */
 	.hword	0x1e52	/* subs r2, r2, #0x1 */
 	.hword	0xd1f7	/* bne check */
 	.hword	0xf8dc, 0x0048	/* ldr.w r0, [r12, #0x48] */
@@ -259,7 +314,30 @@ thumb_code:
 	.hword	0x1d00	/* addeq r0, r0, #0x4 */
 	.hword	0x3008	/* addne r0, #0x8 */
 	.hword	0x2805	/* cmp r0, #0x5 */
-	.hword	0xd10f	/* bne fail */
+	.hword	0xd134	/* bne fail */
+	.hword	0xf50c, 0x7080	/* add.w r0, r12, #0x100 */
+	.hword	0xeca0, 0x0b20	/* vstmia r0!, {d0-d15} */
+	.hword	0xece0, 0x0b20	/* vstmia r0!, {d16-d31} */
+	.hword	0xeef1, 0x1a10	/* vmrs r1, fpscr */
+	.hword	0x6001	/* str r1, [r0] */
+	.hword	0xf50c, 0x7080
+	.hword	0xf50c, 0x7140	/* add.w r1, r12, #0x300 */
+	.hword	0x2241	/* movs r2, #65 */
+	.hword	0xf850, 0x3b04
+	.hword	0xf851, 0x4b04
+	.hword	0x42a3
+	.hword	0xd120	/* bne fail */
+	.hword	0x1e52
+	.hword	0xd1f7
+	.hword	0xf50c, 0x6080	/* add.w r0, r12, #0x400 */
+	.hword	0xf850, 0x1c80	/* ldr r1, [r0, #-128] */
+	.hword	0x3101
+	.hword	0xf840, 0x1c80
+	.hword	0xed50, 0x0b20	/* vldr d16, [r0, #-128] */
+	.hword	0x6801
+	.hword	0xf081, 0x4180	/* eor.w r1, r1, #0x40000000 */
+	.hword	0x6001
+	.hword	0xeee1, 0x1a10	/* vmsr fpscr, r1 */
 	.hword	0xf8dc, 0x0044	/* ldr.w r0, [r12, #0x44] */
 	.hword	0xf100, 0x0001	/* add.w r0, r0, #0x1 */
 	.hword	0xee0d, 0x0f50	/* mcr p15, #0x0, r0, c13, c0, #0x2 */
@@ -268,6 +346,6 @@ thumb_code:
 	.hword	0xf380, 0x8c00	/* msr APSR_nzcvqg, r0 */
 	.hword	0xf10c, 0x0080	/* add.w r0, r12, #0x80 */
 	.hword	0xc81f	/* ldm r0, {r0, r1, r2, r3, r4} */
-	.hword	0xe7be	/* b loop */
+	.hword	0xe799	/* b loop */
 	.hword	0xdf01	/* svc #0x1 */
 
