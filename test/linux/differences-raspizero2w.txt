@@ -7,7 +7,7 @@
 < Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
 > Calibrating delay loop (skipped), value calculated using timer frequency.. 38.40 BogoMIPS (lpj=76800)
 < CPU features: detected: 32-bit EL0 Support
-< virtio-mmio 3f300000.ethernet: Wrong magic value 0x00000000!
+< virtio-mmio 3f500000.ethernet: Wrong magic value 0x00000000!
 < BogoMIPS	: 125.00
 < Features	: fp asimd aes pmull sha1 sha2 crc32 cpuid
 > BogoMIPS	: 38.40
