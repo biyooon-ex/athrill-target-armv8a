@@ -359,9 +359,9 @@ class BootTest(unittest.TestCase):
         make_image(self.image, True, [(name, data) for name, data in files.items() if data is not None],
                    [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob())])
 
-    def program(self, screen=False):
+    def program(self, screen=False, bluetooth=False):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition, screen)
+            data = boot.make_program(partition, screen, bluetooth)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -390,6 +390,51 @@ class BootTest(unittest.TestCase):
         self.assertIn("absent has no effect", output)
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
 
+    def test_bluetooth(self):
+        tree = Devicetree(base_blob())
+        soc = tree.node("/soc")
+        mini = soc.make_child("serial@7e215040")
+        mini.set_cells("reg", 0x7e215040, 0x40)
+        soc.make_child("aux@7e215000").set_cells("reg", 0x7e215000, 8)
+        tree.node("/soc/serial@7e201000").make_child("bluetooth").set_text("status", "okay")
+        tree.node("/soc/gpio@7e200000").make_child("uart1_pins")
+        aliases = tree.node("/aliases")
+        aliases.set_text("serial1", aliases.text("serial0"))
+        aliases.set_text("serial0", "/soc/serial@7e215040")
+        self.make_card(**{"bcm2710-rpi-zero-2-w.dtb": tree.to_bytes(),
+                          "cmdline.txt": b"console=ttyAMA0,115200 earlycon=pl011,0x3f201000 console=tty1"})
+        _, segments, output = self.program(bluetooth=True)
+        self.assertNotIn("disable-bt", output)
+        self.assertEqual(segments[0x200000], kernel())
+        self.assertEqual(segments[0][0xd8:], bytes(32))
+        self.assertIn(struct.pack("<I", 0x3f215000), segments[0])
+        self.assertNotIn(struct.pack("<I", 0x3f201000), segments[0])
+        result = Devicetree(segments[0x100000])
+        chosen = result.node("/chosen")
+        self.assertEqual(chosen.text("stdout-path"), "serial0:115200n8")
+        self.assertEqual(chosen.text("bootargs"), "from=dtb console=ttyS0,115200 earlycon=uart8250,mmio32,0x3f215040 console=tty1")
+        self.assertEqual(result.node("serial0").text("status"), "")
+        self.assertEqual(result.node("serial1/bluetooth").text("status"), "okay")
+        address = result.node("serial1/bluetooth").properties["local-bd-address"]
+        self.assertEqual(address[0], 2)
+        self.assertEqual(address, Devicetree(self.program(bluetooth=True)[1][0x100000])
+                         .node("serial1/bluetooth").properties["local-bd-address"])
+        self.assertEqual(result.node("/soc/gpio@7e200000/uart1_pins").cells("brcm,pins"), [14, 15])
+        board = Devicetree(boot.board_blob(True))
+        self.assertEqual(board.node("/aux@3f215000").cells("interrupts"), [1, 29])
+        self.assertEqual(board.node("/aux@3f215000").cells("clock-frequency"), [250000000])
+        self.assertEqual(board.node("/serial@3f201000/bluetooth").cells("shutdown-gpios"), [3, 42, 0])
+        self.assertEqual(board.node("/mailbox@3f00b880").cells("athrill,clock-rates")[13:16], [250000000] * 3)
+        explicit = bytes.fromhex("021122334455")
+        tree.node("serial1/bluetooth").properties["local-bd-address"] = explicit
+        self.make_card(**{"bcm2710-rpi-zero-2-w.dtb": tree.to_bytes()})
+        with card.BootPartition(self.image) as partition:
+            boot.make_program(partition, bluetooth=True, board=board)
+        self.assertEqual(board.node("/serial@3f201000/bluetooth").properties["local-bd-address"], explicit)
+        self.make_card(**{"config.txt": b"dtoverlay=disable-bt"})
+        with self.assertRaisesRegex(boot.BootError, "conflicts"):
+            self.program(bluetooth=True)
+
     def test_screen(self):
         self.make_card()
         for screen, usb, status in ((False, "", "disabled"), (True, "host", "okay")):
@@ -417,7 +462,7 @@ class BootTest(unittest.TestCase):
                        "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
         os.chmod(athrill, 0o700)
         options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
-                                        cable_port=1, no_network=True, athrill=athrill, screen=None)
+                                        cable_port=1, no_network=True, athrill=athrill, screen=None, bluetooth=False)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
             self.assertEqual(boot.Machine(options).run(), 0)
@@ -442,7 +487,7 @@ class BootTest(unittest.TestCase):
             self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
             directory = os.path.join(self.directory, "pi")
             options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None,
-                                            athrill=os.environ["ATHRILL3"])
+                                            athrill=os.environ["ATHRILL3"], bluetooth=False)
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):
                 machine.prepare()

@@ -13,6 +13,7 @@ SPDX-License-Identifier: MIT
 import argparse
 import getpass
 import gzip
+import hashlib
 import os
 import shutil
 import socket
@@ -116,10 +117,21 @@ def apply_overlay(tree, partition, settings, name, parameters):
     return applied
 
 
-def board_addresses():
-    """What the board has, from its Devicetree: (first address, last address)"""
+def board_blob(bluetooth):
+    if bluetooth:
+        sys.path.insert(0, os.path.dirname(HERE))
+        try:
+            import generate_test_dtb
+            return generate_test_dtb.blob(generate_test_dtb.bluetooth_board())
+        finally:
+            sys.path.pop(0)
     with open(os.path.join(BOARD, "board.dtb"), "rb") as file:
-        board = Devicetree(file.read())
+        return file.read()
+
+
+def board_addresses(bluetooth=False):
+    """What the board has, from its Devicetree: (first address, last address)"""
+    board = Devicetree(board_blob(bluetooth))
     places = []
     for _, node in board.root.walk():
         cells = node.cells("reg")
@@ -128,9 +140,9 @@ def board_addresses():
     return places
 
 
-def switch_off_missing(tree):
+def switch_off_missing(tree, bluetooth=False):
     """A driver must not look for what the board does not have: there is nothing at its address."""
-    places = board_addresses()
+    places = board_addresses(bluetooth)
     soc = tree.node("/soc")
     ranges = soc.cells("ranges")
     missing = []
@@ -172,9 +184,43 @@ def complete(tree, command_line, initramfs_size):
             node.properties["local-mac-address"] = MAC
 
 
-def make_program(partition, screen=False):
+def bluetooth_console(tree, partition, board):
+    aliases = tree.node("/aliases")
+    mini = "/soc/serial@7e215040"
+    pl011 = "/soc/serial@7e201000"
+    if aliases.text("serial0") != mini or aliases.text("serial1") != pl011:
+        raise BootError("--bluetooth requires serial0 on the mini UART and serial1 on PL011")
+    for path in (mini, pl011, pl011 + "/bluetooth"):
+        if not tree.node(path) or tree.node(path).text("status") not in ("", "ok", "okay"):
+            raise BootError(f"--bluetooth requires {path} enabled")
+    chip = tree.node(pl011 + "/bluetooth")
+    address = chip.properties.get("local-bd-address", bytes(6))
+    if len(address) != 6:
+        raise BootError("local-bd-address must have six bytes")
+    if not any(address):
+        identity = os.fsencode(os.path.realpath(partition.file.name))
+        address = b"\x02" + hashlib.sha256(identity).digest()[:5]
+    chip.properties["local-bd-address"] = address
+    chip.properties.pop("fallback-bd-address", None)
+    if board:
+        board.node("/serial@3f201000/bluetooth").properties["local-bd-address"] = address
+    pins = tree.node("/soc/gpio@7e200000/uart1_pins")
+    if not pins or not tree.node("/soc/aux@7e215000"):
+        raise BootError("--bluetooth requires the mini UART pins and AUX clock")
+    pins.set_cells("brcm,pins", 14, 15)
+    pins.set_cells("brcm,function", 2)
+    pins.set_cells("brcm,pull", 0, 2)
+    chosen = tree.node("/chosen")
+    if not chosen:
+        chosen = tree.root.make_child("chosen")
+    chosen.set_text("stdout-path", "serial0:115200n8")
+    chosen.set_text("bootargs", " ".join(word for word in chosen.text("bootargs").split()
+                                         if not word.startswith(("console=", "earlycon", "earlyprintk"))))
+
+
+def make_program(partition, screen=False, bluetooth=False, board=None):
     """One ELF file with everything that is in the memory when the kernel starts"""
-    settings = Settings(partition)
+    settings = Settings(partition, bluetooth)
     kernel = load_kernel(partition, settings)
     initramfs = partition.read(settings.initramfs_file) if settings.initramfs_file else b""
     if INITRAMFS_AT + len(initramfs) > MEMORY:
@@ -182,9 +228,14 @@ def make_program(partition, screen=False):
     if not partition.exists(settings.devicetree):
         raise BootError(f"there is no {settings.devicetree}: this system is not for a Raspberry Pi Zero 2 W")
     tree = Devicetree(partition.read(settings.devicetree))
-    added = ADDED + (SCREEN_ADDED if screen else ())
+    if bluetooth and any(o.name in ("disable-bt", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
+                         for o in settings.overlays):
+        raise BootError("--bluetooth conflicts with the Bluetooth overlay in config.txt")
+    added = (ADDED[1:] if bluetooth else ADDED) + (SCREEN_ADDED if screen else ())
     apply_overlays(tree, partition, settings, added)
-    missing = switch_off_missing(tree)
+    if bluetooth:
+        bluetooth_console(tree, partition, board)
+    missing = switch_off_missing(tree, bluetooth)
     if not screen:
         for name in SCREEN_PARTS:
             for node in tree.node("/soc").children:
@@ -194,7 +245,7 @@ def make_program(partition, screen=False):
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
-    with open(os.path.join(HERE, "start.bin"), "rb") as file:
+    with open(os.path.join(HERE, "start-bt.bin" if bluetooth else "start.bin"), "rb") as file:
         start = file.read()
     say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
     say(f"not on this board: {', '.join(sorted(set(missing)))}")
@@ -262,12 +313,14 @@ class Machine:
         os.replace(new, copy)
 
     def write_files(self, cable_port):
+        board = Devicetree(board_blob(True)) if self.options.bluetooth else None
         with card.BootPartition(self.path("card.img")) as partition:
-            program = make_program(partition, self.options.screen is not None)
+            program = make_program(partition, self.options.screen is not None, self.options.bluetooth, board)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
-        for name in ("board.dtb", "memory.txt"):
-            shutil.copyfile(os.path.join(BOARD, name), self.path(name))
+        with open(self.path("board.dtb"), "wb") as file:
+            file.write(board.to_bytes() if board else board_blob(False))
+        shutil.copyfile(os.path.join(BOARD, "memory.txt"), self.path("memory.txt"))
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
                  "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img",
                  f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}"]
@@ -358,6 +411,7 @@ def parse():
     parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
                         help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
     parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
+    parser.add_argument("--bluetooth", action="store_true", help="on-board Bluetooth on PL011, console on ttyS0")
     parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
     return parser.parse_args()
