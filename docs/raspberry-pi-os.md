@@ -105,6 +105,21 @@ expects a British one until you change it (`sudo raspi-config`, "Localisation Op
 
 Drawing takes time, so the system is a little slower with a screen.
 
+### The same run again
+
+```bash
+python3 tools/raspberry_pi_os/boot.py my-card.img --fresh --no-network --seed 7
+```
+
+With the same number and the same state of the card (`--fresh`), the system runs the same again,
+in any directory, to the last random number and with the same time of day. **Give each of several
+machines a number of its own:** the random numbers and the Ethernet address come from it alone, so
+two machines with one number have the same ones. A key that you
+press, the network's cable and a screen's viewer come in real time and end that. Machines in one
+`athrill3` on a bus of athrill-device (`--device-bus`) share a virtual time, so they run the same
+again together. **Never make keys or passwords in a machine that was started with `--seed`**: who knows
+the number can make them again, and what it has stored on the card came from it too.
+
 ## 4. End
 
 ```bash
@@ -138,9 +153,12 @@ later firmware and packet stages. The host is disabled by default. A card with
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.
-What your own programs do with these pins therefore does not work here.
 
-Nothing is on the other pins: an I2C bus is there, but no sensor answers.
+`--can` adds the card's `mcp2515-can1` overlay with `oscillator=16000000,interrupt=24`. The chip is on SPI0
+CE1 (GPIO 7). With `--can --no-network` the Ethernet cable is disconnected unless you give `--cable-port`.
+In the guest, use `sudo ip link set can0 up type can bitrate 500000`. For two machines see
+[the CAN tests](testing.md#can-on-the-zero-2-w).
+The I2C buses have no sensors attached.
 
 The tool reads `config.txt` as the firmware does, `[pi02]`, `include`, `dtparam` and `dtoverlay`
 too, and says which settings it leaves out. It adds the overlays `w5500` and `disable-bt`, both

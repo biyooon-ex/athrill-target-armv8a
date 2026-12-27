@@ -16,7 +16,16 @@
 #define LOCAL 0x40000000U
 #define DEVICES 0x3F00B200U
 
+#ifdef ATHRILL_ENABLE_MULTI_INSTANCE
+CpuType *athrill_current_cpu(void)
+{
+	static CpuType cpu;
+
+	return &cpu;
+}
+#else
 CpuType virtual_cpu;
+#endif
 static const Armv8aMmioOps *region_ops[2];
 static void *region_instances[2];
 static uint32 checks;

@@ -134,6 +134,21 @@ def base_blob():
         tree("__overrides__", {"spi": cells(5) + b"status\0", "speed": cells(5) + b"spi-max-frequency:0\0"})))
 
 
+def can_blob():
+    return blob(tree("", {},
+        tree("fragment@0", {"target": cells(0xffffffff)},
+            tree("__overlay__", {}, tree("mcp2515@1", {"compatible": b"microchip,mcp2515\0", "reg": cells(1),
+                 "phandle": cells(1), "interrupts": cells(25, 8), "clocks": cells(2)}))),
+        tree("fragment@1", {"target-path": b"/\0"},
+            tree("__overlay__", {}, tree("can1_osc", {"phandle": cells(2), "clock-frequency": cells(8000000)}))),
+        tree("__fixups__", {"spi0": b"/fragment@0:target:0\0"}),
+        tree("__local_fixups__", {},
+            tree("fragment@0", {}, tree("__overlay__", {}, tree("mcp2515@1", {"clocks": cells(0)}))),
+            tree("__overrides__", {"oscillator": cells(0), "interrupt": cells(0)})),
+        tree("__overrides__", {"oscillator": cells(2) + b"clock-frequency:0\0",
+                               "interrupt": cells(1) + b"interrupts:0\0"})))
+
+
 def w5500_blob():
     """An Ethernet chip below spi0, and its pins below gpio"""
     return blob(tree("", {},
@@ -358,11 +373,12 @@ class BootTest(unittest.TestCase):
                  "bcm2710-rpi-zero-2-w.dtb": base_blob()}
         files.update(changes)
         make_image(self.image, True, [(name, data) for name, data in files.items() if data is not None],
-                   [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob())])
+                   [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob()),
+                    ("mcp2515-can1.dtbo", can_blob())])
 
-    def program(self, screen=False, wifi=False):
+    def program(self, screen=False, can=False, wifi=False):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition, screen, wifi)
+            data = boot.make_program(partition, screen, can, wifi=wifi)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -418,6 +434,59 @@ class BootTest(unittest.TestCase):
         with self.assertRaisesRegex(boot.BootError, "disable-wifi"):
             self.program(wifi=True)
 
+    def test_seed(self):
+        """The number alone makes the Ethernet address, and with the count of the starts the random numbers."""
+        self.make_card()
+
+        def seeds(seed, name, starts=1):
+            options = types.SimpleNamespace(dir=os.path.join(self.directory, name), image=self.image, fresh=True, user=None, size=0,
+                                            screen=None, can=False, seed=seed, wifi=False)
+            machine = boot.Machine(options)
+            with contextlib.redirect_stdout(io.StringIO()):
+                machine.prepare()
+                for _ in range(starts):
+                    machine.write_files(None)
+            with open(os.path.join(options.dir, "system.elf"), "rb") as file:
+                data = file.read()
+            result = Devicetree(data[data.index(b"\xd0\x0d\xfe\xed"):])
+            chosen = result.node("/chosen").properties
+            self.assertEqual((len(chosen["rng-seed"]), len(chosen["kaslr-seed"])), (64, 8))
+            address = result.node("/soc/spi@7e204000/eth1@0").properties["local-mac-address"]
+            return chosen["rng-seed"], chosen["kaslr-seed"], address
+
+        first = seeds(7, "a")
+        self.assertEqual(seeds(7, "a"), first)
+        self.assertEqual(seeds(7, "x/b"), first)
+        for other in (seeds(8, "a"), seeds(7, "a", 2), seeds(None, "a"), seeds(None, "a")):
+            self.assertNotEqual(other[0], first[0])
+            self.assertNotEqual(other[1], first[1])
+        self.assertEqual(seeds(7, "a", 2), seeds(7, "a", 2))
+        self.assertNotEqual(seeds(None, "a")[:2], seeds(None, "a")[:2])
+        self.assertEqual(seeds(None, "a")[2], boot.MAC)
+        self.assertEqual(seeds(7, "a", 2)[2], first[2])
+        self.assertEqual((len(first[2]), first[2][0]), (6, 2))
+        self.assertEqual(len({first[2], seeds(8, "a")[2], boot.MAC, boot.seed_address(7, "bluetooth")}), 4)
+
+    def test_can(self):
+        self.make_card()
+        path = "/soc/spi@7e204000/mcp2515@1"
+        self.assertIsNone(Devicetree(self.program()[1][0x100000]).node(path))
+        guest = Devicetree(self.program(can=True)[1][0x100000])
+        chip = guest.node(path)
+        self.assertEqual(chip.cells("interrupts"), [24, 8])
+        self.assertEqual(chip.cells("clocks"), [guest.node("/can1_osc").phandle])
+        self.assertEqual(guest.node("/can1_osc").cells("clock-frequency"), [16000000])
+        with open(os.path.join(boot.BOARD, "board.dtb"), "rb") as file:
+            board = Devicetree(file.read())
+        boot.add_can(board)
+        spi = board.node("/spi@3f204000")
+        gpio = board.node("/gpio@3f200000").phandle
+        self.assertEqual(spi.cells("cs-gpios"), [gpio, 8, 1, gpio, 7, 1])
+        self.assertEqual(spi.child("mcp2515@1").cells("int-gpios"), [gpio, 24, 1])
+        self.assertEqual(spi.child("ethernet@0").cells("int-gpios"), [gpio, 25, 1])
+        self.assertEqual(spi.child("mcp2515@1").cells("clocks"), [board.node("/can1_osc").phandle])
+        self.assertEqual(board.node("/can1_osc").cells("clock-frequency"), [16000000])
+
     def test_screen(self):
         self.make_card()
         for screen, usb, status in ((False, "", "disabled"), (True, "host", "okay")):
@@ -445,7 +514,7 @@ class BootTest(unittest.TestCase):
                        "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
         os.chmod(athrill, 0o700)
         options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
-                                        cable_port=1, no_network=True, athrill=athrill, screen=None, wifi=False)
+                                        can=False, cable_port=1, no_network=True, athrill=athrill, screen=None, seed=None, wifi=False)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
             self.assertEqual(boot.Machine(options).run(), 0)
@@ -469,12 +538,13 @@ class BootTest(unittest.TestCase):
         for stay_off, status in ((0x555, boot.STATUS_OFF), (0, boot.STATUS_RESTART)):
             self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
             directory = os.path.join(self.directory, "pi")
-            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, wifi=False,
+            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, can=False,
+                                            seed=None, wifi=False,
                                             athrill=os.environ["ATHRILL3"])
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):
                 machine.prepare()
-                machine.write_files(boot.free_port())
+                machine.write_files(None)
             with open(os.path.join(directory, "device.txt")) as file:	# no translation: not every athrill3 has it
                 lines = [line for line in file if "JIT" not in line]
             with open(os.path.join(directory, "device.txt"), "w") as file:
