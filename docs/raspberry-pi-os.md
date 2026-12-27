@@ -133,9 +133,12 @@ at the same time. `--help` shows the rest.
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.
-What your own programs do with these pins therefore does not work here.
 
-Nothing is on the other pins: an I2C bus is there, but no sensor answers.
+`--can` adds the card's `mcp2515-can1` overlay with `oscillator=16000000,interrupt=24`. The chip is on SPI0
+CE1 (GPIO 7). With `--can --no-network` the Ethernet cable is disconnected unless you give `--cable-port`.
+In the guest, use `sudo ip link set can0 up type can bitrate 500000`. For two machines see
+[the CAN tests](testing.md#can-on-the-zero-2-w).
+The I2C buses have no sensors attached.
 
 The tool reads `config.txt` as the firmware does, `[pi02]`, `include`, `dtparam` and `dtoverlay`
 too, and says which settings it leaves out. It adds the overlays `w5500` and `disable-bt`, both

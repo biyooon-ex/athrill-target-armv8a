@@ -578,6 +578,21 @@ look at the pins. The expected values (`rtmouse.expected`) are worked out by han
 The three switches read 0, which is pressed: nothing drives their pins, and the
 GPIO model has no pull-up resistors.
 
+### CAN on the Zero 2 W
+
+Build with `-DATHRILL_ENABLE_MULTI_INSTANCE=ON -DATHRILL_ENABLE_PARALLEL_CORES=OFF` and build the bus
+in athrill-device. The bare-metal test uses Clang and llvm-objcopy to build two small programs. The two
+machines transmit together and check the other machine's ID and payload over SPI. The test compares
+the consoles and the bus counts twice at each of 40 µs and 1 ms.
+
+```sh
+python3 test/raspberry_pi_os/can_machines.py build/athrill3 ../athrill-device/build/athrill_device_bus.so
+python3 test/raspberry_pi_os/can.py build/athrill3 ../athrill-device/build/athrill_device_bus.so pi/card.img
+```
+
+The second command uses a 64-bit Raspberry Pi OS card with Python 3, iproute2 and the MCP2515 driver.
+It copies the card for each machine and starts a shell on the serial console to run the SocketCAN test.
+
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 
 Here the pulses to the motors turn the wheels of a mouse in a physics simulation

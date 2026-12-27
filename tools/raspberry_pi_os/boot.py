@@ -172,7 +172,30 @@ def complete(tree, command_line, initramfs_size):
             node.properties["local-mac-address"] = MAC
 
 
-def make_program(partition, screen=False):
+CAN_OVERLAY = ("mcp2515-can1", (("oscillator", "16000000"), ("interrupt", "24")))
+
+
+def add_can(board, bus=None):
+    """The physical wiring, corresponding to the overlay in the guest's tree."""
+    spi = board.node("/spi@3f204000")
+    gpio = board.node("/gpio@3f200000")
+    spi.set_cells("cs-gpios", *spi.cells("cs-gpios"), gpio.phandle, 7, 1)
+    clock = board.root.make_child("can1_osc")
+    clock.set_text("compatible", "fixed-clock")
+    clock.set_cells("#clock-cells", 0)
+    clock.set_cells("phandle", board.highest_phandle() + 1)
+    clock.set_cells("clock-frequency", int(CAN_OVERLAY[1][0][1]))
+    chip = spi.make_child("mcp2515@1")
+    chip.set_text("compatible", "microchip,mcp2515")
+    chip.set_cells("reg", 1)
+    chip.set_cells("spi-max-frequency", 10000000)
+    chip.set_cells("clocks", clock.phandle)
+    chip.set_cells("int-gpios", gpio.phandle, int(CAN_OVERLAY[1][1][1]), 1)
+    if bus:
+        chip.set_text("athrill,bus", bus)
+
+
+def make_program(partition, screen=False, can=False, serial_init=None):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition)
     kernel = load_kernel(partition, settings)
@@ -183,6 +206,8 @@ def make_program(partition, screen=False):
         raise BootError(f"there is no {settings.devicetree}: this system is not for a Raspberry Pi Zero 2 W")
     tree = Devicetree(partition.read(settings.devicetree))
     added = ADDED + (SCREEN_ADDED if screen else ())
+    if can:
+        added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
     missing = switch_off_missing(tree)
     if not screen:
@@ -190,7 +215,12 @@ def make_program(partition, screen=False):
             for node in tree.node("/soc").children:
                 if node.name.split("@")[0] == name:
                     node.set_text("status", "disabled")
-    complete(tree, settings.command_line, len(initramfs))
+    command_line = settings.command_line
+    if serial_init:
+        # The test shell needs /dev/console on the UART.
+        args = [word for word in command_line.split() if not word.startswith("console=")]
+        command_line = " ".join([*args, "console=ttyAMA0,115200", f"init={serial_init}"])
+    complete(tree, command_line, len(initramfs))
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
@@ -263,14 +293,21 @@ class Machine:
 
     def write_files(self, cable_port):
         with card.BootPartition(self.path("card.img")) as partition:
-            program = make_program(partition, self.options.screen is not None)
+            program = make_program(partition, self.options.screen is not None, self.options.can)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
         for name in ("board.dtb", "memory.txt"):
             shutil.copyfile(os.path.join(BOARD, name), self.path(name))
+        if self.options.can:
+            with open(self.path("board.dtb"), "rb") as file:
+                board = Devicetree(file.read())
+            add_can(board)
+            with open(self.path("board.dtb"), "wb") as file:
+                file.write(board.to_bytes())
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
-                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img",
-                 f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}"]
+                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
+        if cable_port is not None:
+            lines.append(f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}")
         if self.options.screen is not None:
             lines.append(f"DEVICE_CONFIG_SCREEN_VNC_PORT {self.options.screen}")
         with open(self.path("device.txt"), "w") as file:
@@ -278,6 +315,8 @@ class Machine:
 
     def start_network(self, cable_port):
         options = self.options
+        if cable_port is None:
+            return
         if options.no_network:
             say(f"the cable of the Ethernet chip is 127.0.0.1:{cable_port}")
             return
@@ -293,7 +332,9 @@ class Machine:
     def run(self):
         """Starts it, and again when it restarts. The exit status"""
         self.prepare()
-        cable_port = self.options.cable_port or free_port()
+        cable_port = self.options.cable_port
+        if not cable_port and not (self.options.can and self.options.no_network):
+            cable_port = free_port()
         self.write_files(cable_port)
         self.start_network(cable_port)
         try:
@@ -357,6 +398,7 @@ def parse():
     parser.add_argument("--ssh-port", type=int, default=2222, help="the port of 127.0.0.1 that leads to ssh (%(default)s)")
     parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
                         help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
+    parser.add_argument("--can", action="store_true", help="MCP2515 on SPI0 CE1, 16 MHz, interrupt on GPIO 24")
     parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
     parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
