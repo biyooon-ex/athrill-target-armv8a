@@ -13,6 +13,7 @@ SPDX-License-Identifier: MIT
 import argparse
 import getpass
 import gzip
+import hashlib
 import os
 import shutil
 import socket
@@ -42,6 +43,7 @@ STATUS_OFF, STATUS_RESTART, STATUS_CUT = 0, 3, None	# None: by Ctrl+C
 ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
 SCREEN_ADDED = (("dwc2", (("dr_mode", "host"),)),)	# Linux's own USB driver: Raspberry Pi's needs the FIQ
 SCREEN_PARTS = ("fb", "usb")			# drawing and asking the keyboard take time
+RNG_SEED, KASLR_SEED = 64, 8		# bytes
 GRAPHICS = "vc4-"				# Linux's driver ends in an error where the parts for the display are missing
 
 
@@ -149,13 +151,21 @@ def switch_off_missing(tree):
     return missing
 
 
-def complete(tree, command_line, initramfs_size):
+def random_bytes(seed=None, machine="", start=1):
+    """What the kernel's random numbers begin with. With a seed (--seed) they belong to it, the machine's name and the number of the start"""
+    size = RNG_SEED + KASLR_SEED
+    if seed is None:
+        return os.urandom(size)
+    return hashlib.shake_256(f"{seed} {start} {machine}".encode()).digest(size)
+
+
+def complete(tree, command_line, initramfs_size, random):
     """What the firmware knows about the computer"""
     root = tree.root
     chosen = root.make_child("chosen")
     chosen.set_text("bootargs", " ".join(filter(None, (chosen.text("bootargs"), command_line))))
-    chosen.properties["rng-seed"] = os.urandom(64)		# the board's random numbers are always the same
-    chosen.properties["kaslr-seed"] = os.urandom(8)
+    chosen.properties["rng-seed"] = random[:RNG_SEED]		# the board's random numbers are always the same
+    chosen.properties["kaslr-seed"] = random[RNG_SEED:]
     if initramfs_size:
         chosen.set_cells("linux,initrd-start", INITRAMFS_AT)
         chosen.set_cells("linux,initrd-end", INITRAMFS_AT + initramfs_size)
@@ -195,7 +205,7 @@ def add_can(board, bus=None):
         chip.set_text("athrill,bus", bus)
 
 
-def make_program(partition, screen=False, can=False, serial_init=None):
+def make_program(partition, screen=False, can=False, serial_init=None, random=None):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition)
     kernel = load_kernel(partition, settings)
@@ -220,7 +230,7 @@ def make_program(partition, screen=False, can=False, serial_init=None):
         # The test shell needs /dev/console on the UART.
         args = [word for word in command_line.split() if not word.startswith("console=")]
         command_line = " ".join([*args, "console=ttyAMA0,115200", f"init={serial_init}"])
-    complete(tree, command_line, len(initramfs))
+    complete(tree, command_line, len(initramfs), random or random_bytes())
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
@@ -259,6 +269,7 @@ class Machine:
         self.options = options
         self.directory = os.path.abspath(options.dir)
         self.network = None
+        self.starts = 0
 
     def path(self, name):
         return os.path.join(self.directory, name)
@@ -292,8 +303,10 @@ class Machine:
         os.replace(new, copy)
 
     def write_files(self, cable_port):
+        self.starts += 1
+        random = random_bytes(self.options.seed, os.path.basename(self.directory), self.starts)
         with card.BootPartition(self.path("card.img")) as partition:
-            program = make_program(partition, self.options.screen is not None, self.options.can)
+            program = make_program(partition, self.options.screen is not None, self.options.can, random=random)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
         for name in ("board.dtb", "memory.txt"):
@@ -399,6 +412,8 @@ def parse():
     parser.add_argument("--screen", type=int, nargs="?", const=5901, metavar="PORT",
                         help="a display for a VNC viewer at this port of 127.0.0.1 (%(const)s), with keyboard and mouse")
     parser.add_argument("--can", action="store_true", help="MCP2515 on SPI0 CE1, 16 MHz, interrupt on GPIO 24")
+    parser.add_argument("--seed", type=int, metavar="NUMBER", help="starts the random numbers from this number and the name "
+                        "of --dir, to repeat a run; never for a machine that makes keys")
     parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
     parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")

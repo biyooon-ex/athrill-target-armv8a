@@ -105,6 +105,19 @@ expects a British one until you change it (`sudo raspi-config`, "Localisation Op
 
 Drawing takes time, so the system is a little slower with a screen.
 
+### The same run again
+
+```bash
+python3 tools/raspberry_pi_os/boot.py my-card.img --fresh --no-network --seed 7
+```
+
+With the same number, the same name of `--dir` and the same state of the card (`--fresh`), the
+system runs the same again, to the last random number and with the same time of day; machines in
+directories with different names get different random numbers from one number. A key that you
+press, the network, a screen's viewer or another machine on a bus comes in real time and ends
+that. **Never make keys or passwords in a machine that was started with `--seed`**: who knows
+the number can make them again, and what it has stored on the card came from it too.
+
 ## 4. End
 
 ```bash

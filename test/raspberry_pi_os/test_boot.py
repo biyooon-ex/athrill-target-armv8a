@@ -406,6 +406,33 @@ class BootTest(unittest.TestCase):
         self.assertIn("absent has no effect", output)
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
 
+    def test_seed(self):
+        """The number, the directory's name and how often the system has started make the random numbers."""
+        self.make_card()
+
+        def seeds(seed, name, starts=1):
+            options = types.SimpleNamespace(dir=os.path.join(self.directory, name), image=self.image, fresh=True, user=None, size=0,
+                                            screen=None, can=False, seed=seed)
+            machine = boot.Machine(options)
+            with contextlib.redirect_stdout(io.StringIO()):
+                machine.prepare()
+                for _ in range(starts):
+                    machine.write_files(None)
+            with open(os.path.join(options.dir, "system.elf"), "rb") as file:
+                data = file.read()
+            chosen = Devicetree(data[data.index(b"\xd0\x0d\xfe\xed"):]).node("/chosen").properties
+            self.assertEqual((len(chosen["rng-seed"]), len(chosen["kaslr-seed"])), (64, 8))
+            return chosen["rng-seed"], chosen["kaslr-seed"]
+
+        first = seeds(7, "a")
+        self.assertEqual(seeds(7, "a"), first)
+        self.assertEqual(seeds(7, "x/a"), first)
+        for other in (seeds(8, "a"), seeds(7, "b"), seeds(7, "a", 2), seeds(None, "a"), seeds(None, "a")):
+            self.assertNotEqual(other[0], first[0])
+            self.assertNotEqual(other[1], first[1])
+        self.assertEqual(seeds(7, "a", 2), seeds(7, "a", 2))
+        self.assertNotEqual(seeds(None, "a"), seeds(None, "a"))
+
     def test_can(self):
         self.make_card()
         path = "/soc/spi@7e204000/mcp2515@1"
@@ -453,7 +480,7 @@ class BootTest(unittest.TestCase):
                        "test $(wc -l < runs) = 1 && exit 3\nexit ${STATUS:-0}\n")
         os.chmod(athrill, 0o700)
         options = types.SimpleNamespace(dir=os.path.join(self.directory, "pi"), image=self.image, fresh=False, user="me", size=0,
-                                        can=False, cable_port=1, no_network=True, athrill=athrill, screen=None)
+                                        can=False, cable_port=1, no_network=True, athrill=athrill, screen=None, seed=None)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch("getpass.getpass", return_value="secret"):
             self.assertEqual(boot.Machine(options).run(), 0)
@@ -477,7 +504,7 @@ class BootTest(unittest.TestCase):
         for stay_off, status in ((0x555, boot.STATUS_OFF), (0, boot.STATUS_RESTART)):
             self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
             directory = os.path.join(self.directory, "pi")
-            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, can=False,
+            options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, can=False, seed=None,
                                             athrill=os.environ["ATHRILL3"])
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):
