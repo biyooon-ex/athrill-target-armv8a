@@ -1,0 +1,10 @@
+machine linux -c1 -m memory.txt -d device-test.txt build/linux-login.elf
+limit 30s
+wait "athrill login: "
+send "root\n"
+wait "Password: "
+send "athrill\n"
+wait "~ # "
+send "echo $((40 + 2))\n"
+wait "\n42\n"
+wait "~ # "

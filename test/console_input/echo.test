@@ -1,0 +1,4 @@
+machine echo -c1 -m ../uart/memory.txt -d device.txt echo.elf
+wait ">"
+send "hello\n"
+wait "hello\n"
