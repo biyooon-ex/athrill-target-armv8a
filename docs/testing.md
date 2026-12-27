@@ -11,12 +11,17 @@ its first visit.
 programs of 64 instructions, with branches, exceptions, device accesses and
 address translation at EL2, EL1 and EL0, from random registers. Registers,
 flags, memory, clock and exceptions have to be the same. It fails too when one
-of the 220 instructions with a translation of their own did not run.
+of the 222 instructions with a translation of their own did not run.
+Then 100,000 random programs run at EL0, one half of each A32, the other T32, with
+branches between them, IT blocks, wide instructions over a page's end, checked
+alignment and big-endian data. All of the 209 A32 and 265 T32 instructions with a
+translation of their own have to run.
 
 Directed programs in it change what the blocks were made for while these lead
 to each other: the code itself, the translation of a page (TLBI by address and
 by ASID, global pages), the address space (two ASIDs in turn) and the exception
-level. They run with batches of 1 to 40 clocks and
+level. A32 and T32 loops do so with new code, another translation, and one address
+that is A32 and T32 in turn. They run with batches of 1 to 40 clocks and
 in one batch.
 
 Each program also runs as on one of several cores: with a limit after which an
