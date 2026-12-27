@@ -44,7 +44,7 @@ static Std_ReturnType execute_arm(TargetCoreType *core, uint32 insn)
 		return STD_E_OK;
 	}
 	if (id == ARM_UNDEFINED) {
-		return STD_E_DECODE;
+		return aarch32_coprocessor(core, insn);
 	}
 	return arm_executors[id](core, insn);
 }
@@ -63,9 +63,14 @@ static Std_ReturnType execute_thumb(TargetCoreType *core, uint32 insn)
 		return STD_E_OK;
 	}
 	if (id == THUMB_UNDEFINED) {
-		return STD_E_DECODE;
+		if (A64InstructionLength(core) != 4U) {
+			return STD_E_DECODE;
+		}
+		err = aarch32_coprocessor(core, insn);
 	}
-	err = thumb_executors[id](core, insn);
+	else {
+		err = thumb_executors[id](core, insn);
+	}
 	if ((err == STD_E_OK) && ArmInITBlock(it)) {
 		core->reg.pstate.it = (uint8)ArmITAdvance(it);
 	}

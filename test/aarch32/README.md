@@ -2,7 +2,7 @@
 
 ## Instruction tests
 
-From the target checkout, one command builds both ELFs and runs both QEMU
+From the target checkout, one command builds all four ELFs and runs the QEMU
 references in the existing `athrill-armv8a-toolchain` Docker image.
 
 ```sh
@@ -47,6 +47,70 @@ Each row prints the case number, SPSR_EL1, ELR_EL1, ESR_EL1.EC, R0–R14,
 six words at 0x40220038 through 0x4022004c and two words below the initial
 user SP. Fields are eight hex digits. The host test executes the same
 programs and checks the exception class for each.
+
+## System registers, interrupts and tasks
+
+`build.sh` also generates the system cases with `system_cases.py`, builds
+`system.elf` and `tasks32.elf`, and records `system.expected` and
+`tasks32.expected` from QEMU. Run the comparisons from the target checkout.
+
+```sh
+ctest --test-dir ../a3-build -R 'aarch32-(system|tasks32)' -j3 --output-on-failure
+test/run.sh ../a3-build/athrill3 aarch32 system
+ATHRILL_TEST_JIT=0 test/run.sh ../a3-build/athrill3 aarch32 system
+test/run.sh ../a3-build/athrill3 aarch32 tasks32
+ATHRILL_TEST_JIT=0 test/run.sh ../a3-build/athrill3 aarch32 tasks32
+```
+
+The system probe runs 1,434 cases. EL2 configures the traps and EL1
+enters user mode. Each record gives the vector address, case number,
+SPSR, ELR, full ESR, R0–R14, two data words and both halves of TPIDR_EL0,
+low word first. A successful instruction reaches SVC. ARM cases use AL,
+EQ and NE with Z set. Thumb cases use an unconditional instruction or
+one IT slot. The unconditional coprocessor encodings have no EL0
+accessors in this profile.
+
+The timer checks compare CNTFRQ with the A64 reading, bracket each count
+with A64 reads, and require a positive advance of less than 0x100000
+counts. TVAL uses the same bound. CVAL and PMCCNTR use equality with
+their A64 views. The probe prints the comparison results in place of
+the time values. A permitted WFI uses the virtual timer to wake up.
+The first WFE consumes the event from ERET.
+
+A trapped instruction has passed its condition. The architecture lets the
+syndrome then have the condition itself or "always" (CV=1, COND=14). Both
+instruction sets report "always" here, as QEMU does.
+
+QEMU does not have all of this, so that the following is compared with the
+architecture in the host test (`unit.c`) instead:
+
+- SCTLR_EL1.CP15BEN off: QEMU executes the old barriers.
+- PMCCNTR with MRRC and MCRR, MDCR_EL2.TPMCR, and TPM for the event counters.
+- In CP14 the DTR registers with their LDC and STC, DBGDSCRint, JIDR and the
+  trap by MDSCR_EL1.TDCC.
+- WFE that has to wait: QEMU does not trap it. A WFI that traps in an IT
+  block is left out, too, as in the instruction tests.
+
+Identification registers and what the counters implement depend on the
+processor and are not printed. QEMU keeps the IT bits after some register
+reads in a block of one instruction. `build.sh` clears them in the record of
+the SVC that follows, which is outside the block.
+
+In 396 cases EL1 sends itself SGI 1 through the GIC before ERET. Each
+case prints the IRQ record and the final SVC record. It covers ARM and
+Thumb, both byte orders, both Z values, and every slot of every EQ/NE
+pattern from one to four IT instructions. Each remaining slot adds a
+distinct bit to R0 if its predicate passes. The host test also injects
+an IRQ at each of 26 instruction boundaries in a mixed-state program
+with multiple transfers and retrying exclusive stores.
+
+The task guest uses two TTBR0 tables with distinct ASIDs. Both tasks
+use code at 0x10000 and data at 0x20000. The kernel switches on virtual
+timer IRQ 27. Each task checks R0–R14, NZCV, Q, GE, both thread IDs and
+the results of four conditional additions. It increments its own work
+counter and updates TPIDRURW on each pass. The kernel requires work from
+both tasks and 1,200 switches. A failed check prints `errors 1` and
+`end`. Success prints `at least 1200 switches`, `errors 0` and `end`.
 
 ## Regeneration
 

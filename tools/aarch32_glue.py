@@ -477,7 +477,9 @@ def handler(name, width, fields):
         if "_r_" in name:
             return [*check("Rm == 15U"), "return STD_E_OK;"]
         return ["return STD_E_OK;"]
-    if op in ("WFI", "WFE", "SEV", "SEVL"):
+    if op in ("WFI", "WFE"):
+        return [f"return aarch32_wait(core, {flag(op == 'WFE')});"]
+    if op in ("SEV", "SEVL"):
         return [f"return a64_pseudo_{op.lower()}(core);"]
     if op == "BKPT":
         imm = "(imm12 << 4U) | imm4" if arm else "imm8"

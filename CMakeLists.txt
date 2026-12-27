@@ -100,6 +100,7 @@ add_library(athrill_armv8a_cpu STATIC ${ARMV8A_JIT_SOURCES} ${ARMV8A_PARALLEL_SO
   src/cpu/exec/a64_gen.c
   src/cpu/exec/aarch32_exec.c
   src/cpu/exec/aarch32_memory.c
+  src/cpu/exec/aarch32_system.c
   src/cpu/exec/arm_gen.c
   src/cpu/exec/thumb_gen.c
   src/cpu/exec/armv8a_memory.c
@@ -109,7 +110,7 @@ add_library(athrill_armv8a_cpu STATIC ${ARMV8A_JIT_SOURCES} ${ARMV8A_PARALLEL_SO
   "${ATHRILL_SRC_DIR}/lib/dbg_log.c")
 armv8a_target(athrill_armv8a_cpu)
 set_source_files_properties(src/cpu/config/cpu_config.c src/cpu/decoder/a64_decode.c src/cpu/decoder/a64_sysreg.c src/cpu/exec/aarch32_exec.c
-  src/cpu/decoder/arm_decode.c src/cpu/exec/arm_gen.c
+  src/cpu/decoder/arm_decode.c src/cpu/exec/arm_gen.c src/cpu/exec/aarch32_system.c
   src/cpu/decoder/thumb_decode.c src/cpu/exec/thumb_gen.c src/cpu/exec/aarch32_memory.c
   src/cpu/exec/a64_exec.c src/cpu/exec/a64_gen.c src/cpu/exec/armv8a_memory.c src/cpu/exec/armv8a_system.c src/cpu/exec/armv8a_timer.c src/cpu/exec/armv8a_tlb.c
   PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
@@ -239,6 +240,9 @@ if(BUILD_TESTING)
   add_test(NAME aarch32-exceptions COMMAND armv8a-aarch32-test)
   add_athrill_test(aarch32 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32)
   add_athrill_test(aarch32-insn 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 insn)
+  foreach(image system tasks32)
+    add_athrill_test(aarch32-${image} 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 ${image})
+  endforeach()
   if(ATHRILL_ENABLE_JIT)
     # The JIT against the interpreter: random programs, instruction by instruction.
     add_executable(armv8a-jit-diff-test test/jit/jit_diff_test.c test/cpu_fixture.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")

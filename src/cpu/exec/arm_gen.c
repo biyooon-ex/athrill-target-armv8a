@@ -4801,13 +4801,13 @@ static Std_ReturnType exec_YIELD_A1(TargetCoreType *core, uint32 insn)
 static Std_ReturnType exec_WFE_A1(TargetCoreType *core, uint32 insn)
 {
 	(void)insn;
-	return a64_pseudo_wfe(core);
+	return aarch32_wait(core, TRUE);
 }
 
 static Std_ReturnType exec_WFI_A1(TargetCoreType *core, uint32 insn)
 {
 	(void)insn;
-	return a64_pseudo_wfi(core);
+	return aarch32_wait(core, FALSE);
 }
 
 static Std_ReturnType exec_SEV_A1(TargetCoreType *core, uint32 insn)
