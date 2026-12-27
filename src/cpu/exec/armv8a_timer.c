@@ -1,6 +1,6 @@
 /*
  * The Generic Timer. The system counter follows the virtual clock, so that
- * every run counts the same: counter = clock * 54 MHz / CPU frequency.
+ * every run counts the same: counter = clock * counter's frequency / CPU frequency.
  * A count is not a whole number of nanoseconds: never go through a time.
  */
 #include "armv8a_timer.h"
@@ -9,7 +9,7 @@
 #include "cpu.h"
 #include "cpuemu_ops.h"
 #include "device_access.h"
-#include "gic.h"
+#include "interrupt_controller.h"
 #include "std_device_ops.h"
 
 #define FAR_AWAY (1ULL << 48U)	/* counts: more than a month */
@@ -23,8 +23,7 @@ static AthrillClockRate cpu_rate(void)
 
 uint64 A64PhysicalCounter(const TargetCoreType *core)
 {
-	(void)core;
-	return athrill_clock_to_units(cpu_rate(), cpuemu_get_clock(), ARMV8A_COUNTER_HZ);
+	return athrill_clock_to_units(cpu_rate(), cpuemu_get_clock(), core->counter_hz);
 }
 
 static void drive_interrupts(TargetCoreType *core)
@@ -39,7 +38,7 @@ static void drive_interrupts(TargetCoreType *core)
 	}
 	for (i = 0U; i < A64Timer_NUM; i++) {
 		if (((lines ^ core->timer_lines) & (1U << i)) != 0U) {
-			armv8a_gic_set_timer(core->core_id, i, (lines >> i) & 1U);
+			armv8a_interrupt_set_timer(core->core_id, i, (lines >> i) & 1U);
 		}
 	}
 	core->timer_lines = lines;
@@ -56,7 +55,7 @@ static uint64 clocks_until(const TargetCoreType *core, uint64 counts)
 {
 	uint64 target = A64PhysicalCounter(core) + ((counts < FAR_AWAY) ? counts : FAR_AWAY);
 
-	return athrill_clock_at_units_up(cpu_rate(), target, ARMV8A_COUNTER_HZ) - cpuemu_get_clock();
+	return athrill_clock_at_units_up(cpu_rate(), target, core->counter_hz) - cpuemu_get_clock();
 }
 
 uint64 armv8a_timer_tick(TargetCoreType *core)

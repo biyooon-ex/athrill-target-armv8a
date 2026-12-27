@@ -16,7 +16,7 @@
 #include "bus.h"
 #include "std_cpu_ops.h"
 #include "device_access.h"
-#include "gic.h"
+#include "interrupt_controller.h"
 #include "mpu_ops.h"
 #include "a64_jit.h"
 #include "a64_jit_emit.h"
@@ -134,7 +134,7 @@ Std_ReturnType mpu_get_memory_window(CoreIdType id, AthrillAddrType address, Ath
 }
 
 /* The timers' interrupts do not reach the core here. */
-void armv8a_gic_set_timer(CoreIdType core_id, uint32 timer, std_bool asserted)
+void armv8a_interrupt_set_timer(CoreIdType core_id, uint32 timer, std_bool asserted)
 {
 	(void)core_id;
 	(void)timer;

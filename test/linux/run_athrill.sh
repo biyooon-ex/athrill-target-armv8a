@@ -1,11 +1,12 @@
 #!/bin/sh
 # Boots Linux on Athrill three times, with commands.txt typed into its shell:
-#   test/linux/run_athrill.sh <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp]
+#   test/linux/run_athrill.sh <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp|raspizero2w|raspizero2w-smp]
 # virt (build/linux.elf) is the board that QEMU has too, raspi4
 # (build/linux-raspi4.elf) the Raspberry Pi 4, and rtmouse
 # (build/linux-rtmouse.elf) the same with the Raspberry Pi Mouse's own driver.
 # The boards with -smp have four cores, get the lines of commands-smp.txt too and are
 # compared with QEMU's four cores (qemu-smp.expected).
+# raspizero2w is the Raspberry Pi Zero 2 W, compared with QEMU's Raspberry Pi 3A+ from the first line on.
 # It checks that
 #   - the three runs are the same to the last character, with the kernel's
 #     times and the number of instructions
@@ -22,6 +23,7 @@ dir="$(cd "$(dirname "$0")" && pwd)"
 board="${2:-virt}"
 cores=1 qemu=qemu.expected
 case "$board" in *-smp) cores=4 qemu=qemu-smp.expected ;; esac
+case "$board" in raspizero2w*) qemu=qemu-$board.expected ;; esac
 case "$board" in
   virt) elf=linux.elf; devicetree="$dir/build/board.dtb"; memory="$dir/memory.txt"; known=differences.txt; from=1; more= ;;
   raspi4) elf=linux-raspi4.elf; devicetree="$dir/../raspi4/board.dtb"; memory="$dir/../raspi4/memory.txt"
@@ -34,7 +36,10 @@ case "$board" in
   raspi4-smp) elf=linux-raspi4-smp.elf; devicetree="$dir/../raspi4/board.dtb"; memory="$dir/../raspi4/memory.txt"
     known=differences-raspi4-smp.txt; from='/^athrill# /'
     more="$dir/commands-smp.txt" ;;
-  *) echo "usage: $0 <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp]"; exit 1 ;;
+  raspizero2w|raspizero2w-smp) elf=linux-$board.elf; devicetree="$dir/../raspizero2w/board.dtb"; memory="$dir/../raspizero2w/memory.txt"
+    known=differences-$board.txt; from=1; more=
+    [ $cores = 1 ] || more="$dir/commands-smp.txt" ;;
+  *) echo "usage: $0 <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp|raspizero2w|raspizero2w-smp]"; exit 1 ;;
 esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

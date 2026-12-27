@@ -1,0 +1,54 @@
+/*
+ * What the Raspberry Pi Zero 2 W's firmware adds to Linux's own Devicetree of
+ * the board, when config.txt has dtoverlay=disable-bt: the PL011 is on the pins
+ * 14 and 15 and is the console. ROOTFS_START and ROOTFS_END come from
+ * build_in_image.sh, and ONE_CORE for a machine with one.
+ */
+#include "arm64/broadcom/bcm2837-rpi-zero-2-w.dts"
+
+/ {
+	chosen {
+#ifdef ONE_CORE
+		bootargs = "console=ttyAMA0,115200 earlycon=pl011,mmio32,0x3f201000 rdinit=/init initramfs_async=0 nr_cpus=1";
+#else
+		bootargs = "console=ttyAMA0,115200 earlycon=pl011,mmio32,0x3f201000 rdinit=/init initramfs_async=0";
+#endif
+		stdout-path = "serial0:115200n8";
+		linux,initrd-start = <ROOTFS_START>;
+		linux,initrd-end = <ROOTFS_END>;
+	};
+
+	system {
+		linux,revision = <0x00902120>;	/* Zero 2 W, 512 MB, revision 1.0 */
+	};
+};
+
+/* 512 MB, of which the firmware keeps 64 */
+&{/memory@0} {
+	reg = <0x0 0x1c000000>;
+};
+
+/delete-node/ &bt;
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_gpio14>;
+	status = "okay";
+};
+
+&uart1 {
+	status = "disabled";
+};
+
+/* Athrill's network card is a virtio one, in the place of the controller with the Wi-Fi chip. */
+&sdhci {
+	status = "disabled";
+};
+
+/ {
+	ethernet@3f300000 {
+		compatible = "virtio,mmio";
+		reg = <0x3f300000 0x200>;
+		interrupts = <2 30>;
+	};
+};

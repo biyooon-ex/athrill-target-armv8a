@@ -146,6 +146,7 @@ typedef struct TargetCoreTypeTag {
 #endif
 	uint32 interrupt_lines;	/* the physical interrupts, as bits of PSTATE.<A,I,F> */
 	std_bool interrupts;	/* any interrupt, physical or virtual, may be pending */
+	uint32 counter_hz;	/* of the system counter */
 	uint32 timer_lines;	/* the timers' interrupts, a bit for each A64TimerType */
 	std_bool is_halt;
 	const char *fault;	/* why the simulator stopped the core; NULL: running */

@@ -202,7 +202,8 @@ that runs instructions gets the machine as an argument.
   (`src/device/mmio_region.h`).
 - `arm_common/a64_pseudo_timer.h` has the registers of the physical, the
   virtual and the EL2 timer. `src/cpu/exec/armv8a_timer.c` derives the counter
-  from Athrill's clock: 54 MHz, as on the Raspberry Pi 4, for a CPU of
+  from Athrill's clock: 54 MHz, as on the Raspberry Pi 4, or the `clock-frequency`
+  of the timer's node (19.2 MHz on the Raspberry Pi Zero 2 W), for a CPU of
   `DEVICE_CPU_FREQ` MHz. It tells the core's loop the clock of the next
   interrupt, so that one comes at its count and every run is the same.
 - WFI halts the core until an interrupt is pending, masked or not.
@@ -215,6 +216,18 @@ The GIC is what Non-secure software sees after the Raspberry Pi 4's firmware
 has put every interrupt into Group 1: the registers of Group 0 read as zero,
 and all interrupts are IRQs. Left out are the GIC's part for virtual machines
 (GICH and GICV) and the physical SError and FIQ, which nothing raises.
+
+The BCM2837 of the Raspberry Pi Zero 2 W and 3 has no GIC. With the node
+`brcm,bcm2836-l1-intc` in the Devicetree, `src/device/bcm2837_interrupts.c` is in its
+place: the cores' controller, with the timers and the mailboxes that Linux uses for the
+interrupts between cores, and the devices' with its three banks. A device's
+`interrupts` are then `<bank number>`. Left out are the FIQs, the local timer and the
+performance counters' interrupts. `src/device/interrupt_controller.c` hands an
+interrupt to the one that the board has.
+
+With `arm,cortex-a53` as the processor's node the cores have the Cortex-A53's
+identification registers. The instructions are the same as the Cortex-A72's here. As there,
+AArch32 is missing: 32-bit programs, and the 32-bit Raspberry Pi OS, do not run.
 
 ## Generated files
 

@@ -61,9 +61,18 @@ raspi4_devicetree() {
   /b/o/scripts/dtc/dtc -q -I dts -O dtb -o "$2" /tmp/raspi4.dts
 }
 
-# one_file <output> <Devicetree> <root file system> <start of the memory> <address of the UART>
+# The Raspberry Pi Zero 2 W's in the same way, with raspizero2w.dts
+raspizero2w_devicetree() {
+  size=$(stat -c %s "$1")
+  ${CROSS}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I /b/linux/scripts/dtc/include-prefixes \
+    $3 -DROOTFS_START=0x8000000 -DROOTFS_END="$(printf "0x%x" $((0x8000000 + size)))" \
+    /test/raspizero2w.dts > /tmp/raspizero2w.dts
+  /b/o/scripts/dtc/dtc -q -I dts -O dtb -o "$2" /tmp/raspizero2w.dts
+}
+
+# one_file <output> <Devicetree> <root file system> <start of the memory> <address of the UART> [-DNO_GIC]
 one_file() {
-  (cd /out && ${CROSS}gcc -nostdlib -static -Wl,--build-id=none -Wl,--defsym=RAM=$4 -DDEVICETREE="\"$2\"" -DROOTFS="\"$3\"" -DUART=$5 \
+  (cd /out && ${CROSS}gcc $6 -nostdlib -static -Wl,--build-id=none -Wl,--defsym=RAM=$4 -DDEVICETREE="\"$2\"" -DROOTFS="\"$3\"" -DUART=$5 \
     -Wl,--no-warn-rwx-segments -T /test/boot.ld -o "$1" /interrupt/firmware.S /test/boot.S)
 }
 
@@ -74,6 +83,10 @@ one_file linux.elf board.dtb rootfs.cpio 0x40000000 0x09000000
 one_file linux-raspi4.elf raspi4-linux.dtb rootfs.cpio 0 0xfe201000
 one_file linux-smp.elf board-smp.dtb rootfs.cpio 0x40000000 0x09000000
 one_file linux-raspi4-smp.elf raspi4-smp-linux.dtb rootfs.cpio 0 0xfe201000
+raspizero2w_devicetree /out/rootfs.cpio /out/raspizero2w-linux.dtb -DONE_CORE
+raspizero2w_devicetree /out/rootfs.cpio /out/raspizero2w-smp-linux.dtb
+one_file linux-raspizero2w.elf raspizero2w-linux.dtb rootfs.cpio 0 0x3f201000 -DNO_GIC
+one_file linux-raspizero2w-smp.elf raspizero2w-smp-linux.dtb rootfs.cpio 0 0x3f201000 -DNO_GIC
 
 # The same two with stress.c as /root/stress
 ${CROSS}gcc -O2 -Wall -Wextra -Werror -static -pthread -Wl,--build-id=none -o /b/stress /test/stress.c

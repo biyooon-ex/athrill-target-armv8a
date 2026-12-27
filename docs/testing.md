@@ -366,7 +366,7 @@ test/linux/run_athrill.sh build/athrill3 raspi4
 
 `fetch.sh` downloads about 280 MB. Linux and BusyBox are GPL: their sources and
 the built files (`test/linux/build/`) are not part of this repository, and
-CTest has the tests `linux-virt`, `linux-raspi4` and the ones with `-smp` only where they are.
+CTest has the tests `linux-virt`, `linux-raspi4`, `linux-raspizero2w` and the ones with `-smp` only where they are.
 
 `build.sh` puts the kernel, the root file system and the Devicetree
 (`tools/generate_test_dtb.py`) into one file, `linux.elf`, which QEMU's `virt`
@@ -505,6 +505,32 @@ PWM is switched off. The commands themselves take time too, so the counts are
 divided by a tenth of what one second gives: 10 is from 400 to 439 steps on the
 left and from 200 to 219 on the right. QEMU has no PWM of the Raspberry Pi. The
 exact times of the edges are in athrill-device's `tests/test_bcm2835_pwm.c`.
+
+### The Raspberry Pi Zero 2 W's board
+
+`linux-raspizero2w.elf` and `linux-raspizero2w-smp.elf` have the same kernel and root file
+system with Linux's Devicetree of the Raspberry Pi Zero 2 W, and `raspizero2w.dts` for what
+the firmware adds. The console is the PL011, as with `dtoverlay=disable-bt`.
+Athrill's board is `test/raspizero2w/board.dtb`: the BCM2837's interrupt controllers, the
+timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, and a
+virtio network card in the place of the Wi-Fi chip's controller. Wi-Fi, Bluetooth, USB,
+HDMI, the SD card's controller and the firmware's mailbox are not there.
+
+QEMU's Raspberry Pi 3A+ has the same chip and as much memory, and boots the same files:
+
+```bash
+test/linux/run_qemu.sh raspizero2w && test/linux/run_qemu.sh raspizero2w-smp
+test/linux/run_athrill.sh build/athrill3 raspizero2w
+test/linux/run_athrill.sh build/athrill3 raspizero2w-smp
+```
+
+The output is compared from the kernel's first line on. What differs
+(`differences-raspizero2w.txt`, `-smp`) is the timer's frequency, 32-bit programs, the
+cryptographic instructions, which the BCM2837 does not have, the network card, which
+QEMU does not have, and with four cores the free memory.
+
+`bcm2837-interrupts` (`test/bcm2837`) tests the interrupt controllers alone: every line of the
+devices, the timers and the mailboxes of the four cores, from Broadcom's documents.
 
 ### The Raspberry Pi Mouse's driver
 

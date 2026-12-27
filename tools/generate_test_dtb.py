@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY = 1, 2, 3, 4, 5, 6	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS = 1, 2, 3, 4, 5, 6, 7	# the phandles
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
 CPUS = {
@@ -201,6 +201,118 @@ CPRMAN_VALUES = [
 ]
 
 
+def raspizero2w_board():
+    """The parts of a Raspberry Pi Zero 2 W that are there so far, by their physical addresses (BCM2837)."""
+    return {
+        "#address-cells": [2],
+        "#size-cells": [2],
+        "compatible": ("raspberrypi,model-zero-2-w", "brcm,bcm2837"),
+        "athrill,structural": [],
+        "interrupt-parent": [GIC],		# of the devices: <bank number>
+        "cpus": {
+            "#address-cells": [1],
+            "#size-cells": [0],
+            "cpu@0": {"device_type": ("cpu",), "compatible": ("arm,cortex-a53",), "reg": [0]},
+        },
+        "interrupt-controller@40000000": {
+            "compatible": ("brcm,bcm2836-l1-intc",),
+            "#interrupt-cells": [2],
+            "interrupt-controller": [],
+            "reg": [0, 0x40000000, 0, 0x100],
+            "phandle": [LOCAL_INTERRUPTS],
+        },
+        "arm-control@3f00b000": {		# the start of the interrupt controller's page: nothing is known to be there
+            "compatible": ("athrill,register-block",),
+            "reg": [0, 0x3F00B000, 0, 0x200],
+        },
+        "interrupt-controller@3f00b200": {
+            "compatible": ("brcm,bcm2836-armctrl-ic",),
+            "#interrupt-cells": [2],
+            "interrupt-controller": [],
+            "reg": [0, 0x3F00B200, 0, 0x200],
+            "phandle": [GIC],
+        },
+        "cprman@3f101000": {		# the clocks, as the firmware leaves them
+            "compatible": ("athrill,register-block", "brcm,bcm2835-cprman"),
+            "reg": [0, 0x3F101000, 0, 0xA0, 0, 0x3F1010A8, 0, 0x1F58],	# the PWM has its own clock
+            "athrill,reset-values": BCM2837_CPRMAN_VALUES,
+            "athrill,read-set": [0x114, 0x1F00],		# LOCK: the PLLs run
+            "athrill,read-clear": [0x008, 0xFF000000, 0x0F0, 0xFF000000],	# the password
+            "athrill,read-follow": [0x008, 0x008, 0x10, 3, 0x0F0, 0x0F0, 0x10, 3],	# BUSY is ENAB
+        },
+        "gpio@3f200000": {
+            "compatible": ("brcm,bcm2835-gpio",),
+            "reg": [0, 0x3F200000, 0, 0xB4],
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "phandle": [GPIO],
+            "athrill,alternate-gpios": [PWM, 0, 0, PWM, 1, 0, PWM, 0, 0, PWM, 1, 0],
+            "athrill,alternate-pins": [12, 4, 13, 4, 18, 2, 19, 2],
+        },
+        "pwm@3f20c000": {
+            "compatible": ("brcm,bcm2835-pwm",),
+            "reg": [0, 0x3F20C000, 0, 0x28, 0, 0x3F1010A0, 0, 0x8],
+            "athrill,clock-sources": [1, 19200000, 6, 500000000],	# the oscillator and PLLD_PER
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "phandle": [PWM],
+        },
+        "spi@3f204000": {
+            "compatible": ("brcm,bcm2835-spi",),
+            "reg": [0, 0x3F204000, 0, 0x200],
+            "interrupts": [2, 22],
+            "#address-cells": [1],
+            "#size-cells": [0],
+            "cs-gpios": [GPIO, 8, 1],
+        },
+        # Linux switches all three on: 0 of the camera's connector, 1 of the pins 2 and 3, 2 of HDMI
+        **{"i2c@%x" % address: {
+            "compatible": ("brcm,bcm2835-i2c",),
+            "reg": [0, address, 0, 0x1000],
+            "interrupts": [2, 21],
+            "clock-frequency": [100000],
+            "#address-cells": [1],
+            "#size-cells": [0],
+        } for address in (0x3F205000, 0x3F804000, 0x3F805000)},
+        "aux@3f215000": {		# which of the mini UART and the SPI 1 and 2 are on: none
+            "compatible": ("athrill,register-block", "brcm,bcm2835-aux"),
+            "reg": [0, 0x3F215000, 0, 0x8],
+        },
+        "ethernet@3f300000": {		# in the place of the SDIO controller with the Wi-Fi chip
+            "compatible": ("virtio,mmio",),
+            "reg": [0, 0x3F300000, 0, 0x200],
+            "interrupts": [2, 30],
+        },
+        "clock": UART_BAUD_CLOCK,
+        "serial@3f201000": {
+            **PL011,
+            "reg": [0, 0x3F201000, 0, 0x200],
+            "interrupts": [2, 25],
+            "arm,primecell-periphid": [0x00241011],
+        },
+        "timer": {
+            "compatible": ("arm,armv7-timer",),
+            "interrupt-parent": [LOCAL_INTERRUPTS],
+            "interrupts": [0, LEVEL_HIGH, 1, LEVEL_HIGH, 3, LEVEL_HIGH, 2, LEVEL_HIGH],
+            "clock-frequency": [19200000],
+        },
+    }
+
+
+# PLLD is 19.2 MHz * (104 + 0x2AAAB / 2^20) = 2000 MHz. Divided by 5 it is the
+# VPU's clock of 400 MHz, and by 4 and then by 10.4167 the UART's of 48 MHz.
+BCM2837_CPRMAN_VALUES = [
+    0x008, 0x00000056,	# VPUCTL: on, from PLLD_CORE
+    0x00C, 0x00001000,	# VPUDIV: 1
+    0x0F0, 0x00000216,	# UARTCTL: on, from PLLD_PER, with a fraction
+    0x0F4, 0x0000A6AB,	# UARTDIV: 10.4167
+    0x1140, 0x00021068,	# PLLD_CTRL: runs, 19.2 MHz / 1 * 104
+    0x1240, 0x0002AAAB,	# PLLD_FRAC
+    0x1440, 5,		# PLLD_CORE
+    0x1540, 4,		# PLLD_PER
+]
+
+
 def gpio_board():
     """GPIO and the UART of a Raspberry Pi 3, which QEMU has. The GIC is there because Athrill needs one."""
     return board("athrill,armv8a-test", {
@@ -297,7 +409,8 @@ def main():
         with open(sys.argv[3], "wb") as f:
             f.write(blob({**linux_board(int(sys.argv[2])), "cpus": FOUR_CPUS}, (0x40000000, 0x1000)))
         return
-    for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(), "raspimouse": raspimouse_board()}.items():
+    for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
+                          "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)
         if "--check" in sys.argv[1:]:
