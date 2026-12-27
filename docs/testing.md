@@ -709,11 +709,16 @@ python3 test/raspberry_pi_os/bluetooth.py build/athrill3 ../athrill-device/build
 
 The card has a 64-bit Raspberry Pi OS with BlueZ, as Raspberry Pi OS Lite has it. Each machine starts its own copy. One
 offers a value of GATT and advertises. The other finds it with `bluetoothctl`, connects, reads 60 bytes, writes 36, gets
-60 by a notification and disconnects. The test does this twice (`--runs` has another number) and compares both consoles
-and the counts of the bus. The last line is a number made from them, to compare runs with a busy and an idle computer.
+60 by a notification and disconnects. Then it connects three times more. Each time it reads another value than before,
+writes one and disconnects. The test does all this twice (`--runs` has another number) and compares both consoles and the
+counts of the bus. The last line is a number made from them, to compare runs with a busy and an idle computer.
 
 `bluetoothctl` of the older Raspberry Pi OS (bookworm, BlueZ 5.66) cannot send a notification. With that card the test
 says so and checks the rest.
+
+The test sets `Channels = 1` in BlueZ's `main.conf` on its copies. `--as-is` leaves the settings of the card.
+The system of 2026-12-24 (trixie, BlueZ 5.82) passes like this. With bookworm the first connection then does not have the
+services within 30 seconds, and the test fails. The three after it work.
 
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 
