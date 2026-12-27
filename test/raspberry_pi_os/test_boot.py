@@ -376,9 +376,9 @@ class BootTest(unittest.TestCase):
                    [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob()),
                     ("mcp2515-can1.dtbo", can_blob())])
 
-    def program(self, screen=False, can=False, bluetooth=False, wifi=False):
+    def program(self, screen=False, can=False, bluetooth=False, wifi=False, seed=None, board=None):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition, screen, can, bluetooth=bluetooth, wifi=wifi)
+            data = boot.make_program(partition, screen, can, bluetooth=bluetooth, wifi=wifi, seed=seed, board=board)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -416,6 +416,7 @@ class BootTest(unittest.TestCase):
         self.assertEqual(host.cells("dmas")[-1], 11)
         self.assertEqual(board.node("/mmc@3f202000").cells("dmas")[-1], 13)
         self.assertEqual(host.cells("clocks"), board.node("/emmc-clock").cells("phandle"))
+        self.assertNotIn("local-mac-address", host.child("card").properties)
         self.assertEqual(board.node("/emmc-clock").cells("clock-frequency"), [200000000])
         ethernet = board.node("/ethernet@3f500000")
         self.assertEqual(ethernet.cells("reg"), [0, 0x3F500000, 0, 0x200])
@@ -433,6 +434,32 @@ class BootTest(unittest.TestCase):
         self.make_card(**{"config.txt": b"dtoverlay=disable-wifi\n"})
         with self.assertRaisesRegex(boot.BootError, "disable-wifi"):
             self.program(wifi=True)
+
+    def test_wifi_address(self):
+        tree = Devicetree(base_blob())
+        tree.node("/soc/mmcnr@7e300000").make_child("wifi@1").set_cells("reg", 1)
+        self.make_card(**{"bcm2710-rpi-zero-2-w.dtb": tree.to_bytes()})
+
+        def addresses(seed, wifi=True):
+            board = Devicetree(boot.board_blob(False))
+            guest = Devicetree(self.program(seed=seed, board=board, wifi=wifi)[1][0x100000])
+            radio = board.node("/mmcnr@3f300000/card").properties.get("local-mac-address")
+            self.assertEqual(guest.node("/soc/mmcnr@7e300000/wifi@1").properties.get("local-mac-address"), radio)
+            return radio, guest.node("/soc/spi@7e204000/eth1@0").properties["local-mac-address"]
+
+        self.assertIsNone(addresses(7, wifi=False)[0])
+        wifi, ethernet = addresses(7)
+        self.assertEqual(wifi, boot.seed_address(7, "wifi"))
+        self.assertNotEqual(wifi, ethernet)
+        self.assertNotEqual(wifi, addresses(8)[0])
+        unseeded = addresses(None)[0]
+        self.assertEqual(unseeded, addresses(None)[0])
+        self.assertEqual(unseeded[0], 2)
+        other = os.path.join(self.directory, "other.img")
+        os.rename(self.image, other)
+        self.image = other
+        self.assertNotEqual(unseeded, addresses(None)[0])
+        self.assertEqual(addresses(7)[0], wifi)
 
     def test_bluetooth(self):
         tree = Devicetree(base_blob())
@@ -470,8 +497,10 @@ class BootTest(unittest.TestCase):
         self.assertEqual(board.node("/serial@3f201000/bluetooth").cells("shutdown-gpios"), [3, 42, 0])
         self.assertEqual(board.node("/mailbox@3f00b880").cells("athrill,clock-rates")[13:16], [250000000] * 3)
         with card.BootPartition(self.image) as partition:
-            boot.make_program(partition, seed=7, bluetooth=True, board=board)
+            boot.make_program(partition, seed=7, bluetooth=True, board=board, wifi=True)
         self.assertEqual(board.node("/serial@3f201000/bluetooth").properties["local-bd-address"], boot.seed_address(7, "bluetooth"))
+        self.assertEqual(board.node("/mmcnr@3f300000/card").properties["local-mac-address"], boot.seed_address(7, "wifi"))
+        self.assertNotEqual(boot.seed_address(7, "wifi"), boot.seed_address(7, "bluetooth"))
         explicit = bytes.fromhex("021122334455")
         tree.node("serial1/bluetooth").properties["local-bd-address"] = explicit
         self.make_card(**{"bcm2710-rpi-zero-2-w.dtb": tree.to_bytes()})

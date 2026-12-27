@@ -250,6 +250,19 @@ def configure_wifi(tree, settings, wifi):
             node.set_text("status", "disabled")
 
 
+def wifi_address(tree, partition, board, seed):
+    if seed is None:
+        identity = os.fsencode(os.path.realpath(partition.file.name))
+        address = b"\x02" + hashlib.sha256(identity + b" wifi").digest()[:5]
+    else:
+        address = seed_address(seed, "wifi")
+    chip = tree.node("/soc/mmcnr@7e300000/wifi@1")
+    if chip:
+        chip.properties["local-mac-address"] = address
+    if board:
+        board.node("/mmcnr@3f300000/card").properties["local-mac-address"] = address
+
+
 CAN_OVERLAY = ("mcp2515-can1", (("oscillator", "16000000"), ("interrupt", "24")))
 
 
@@ -292,6 +305,8 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
         added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
     configure_wifi(tree, settings, wifi)
+    if wifi:
+        wifi_address(tree, partition, board, seed)
     if bluetooth:
         bluetooth_console(tree, partition, board, seed)
     missing = switch_off_missing(tree, bluetooth)

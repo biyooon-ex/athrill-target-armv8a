@@ -528,10 +528,16 @@ system with Linux's Devicetree of the Raspberry Pi Zero 2 W, and `raspizero2w.dt
 the firmware adds. The console is the PL011, as with `dtoverlay=disable-bt`.
 Athrill's board is `test/raspizero2w/board.dtb`: the BCM2837's interrupt controllers, the
 timer at 19.2 MHz, the PL011, GPIO, SPI 0, the three I2C controllers and PWM 0, the DMA
-controller, the SD card, the firmware's mailbox, and a virtio network card in the place of
-the Wi-Fi chip's controller. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w5500` has it
+controller, the SD card, the firmware's mailbox, the SDIO Wi-Fi controller at `0x3f300000`
+and a virtio network card at `0x3f500000`. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w5500` has it
 (chip select GPIO 8, interrupt GPIO 25). The USB controller has a keyboard and a pointer, and the
-mailbox a display, both for a VNC viewer. Wi-Fi and the GPU are not there.
+mailbox a display, both for a VNC viewer. The GPU is absent.
+
+The Wi-Fi chip is the `card` child of `mmcnr@3f300000`. The test board omits
+`local-mac-address`, so the model uses `02:00:00:00:00:03`. The Raspberry Pi OS launcher
+sets the address when started with `--wifi`. The device tests `brcm-boot`, `sdpcm` and
+`bcdc` exercise download validation, packet framing and control responses with synthetic
+inputs. The launcher tests cover the seeded and path-based addresses and Bluetooth together.
 
 [Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
 image of its card. No test here does this, because the image is not part of the repository.

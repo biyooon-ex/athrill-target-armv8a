@@ -113,7 +113,7 @@ python3 tools/raspberry_pi_os/boot.py my-card.img --fresh --no-network --seed 7
 
 With the same number and the same state of the card (`--fresh`), the system runs the same again,
 in any directory, to the last random number and with the same time of day. **Give each of several
-machines a number of its own:** the random numbers and the Ethernet and Bluetooth addresses come from it alone, so
+machines a number of its own:** the random numbers and the Ethernet, Wi-Fi and Bluetooth addresses come from it alone, so
 two machines with one number have the same ones. A key that you
 press, the network's cable and a screen's viewer come in real time and end that. Machines in one
 `athrill3` on a bus of athrill-device (`--device-bus`) share a virtual time, so they run the same
@@ -139,17 +139,39 @@ python3 tools/raspberry_pi_os/boot.py
 has another directory for another system, `--ssh-port` another port than 2222, so that two run
 at the same time. `--help` shows the rest.
 
-`--wifi` enables the non-removable SDIO host for testing the on-board radio's discovery.
-The model covers identification and the firmware request. A wireless network needs the
-later firmware and packet stages. The host is disabled by default. A card with
+`--wifi` enables the non-removable SDIO host and the on-board Wi-Fi chip. The stock driver
+loads its firmware, settings and region file and registers `wlan0`. The model checks the
+download and answers the driver itself. It supports one 2.4 GHz station with channels 1–11.
+You can bring the interface up and down. Scanning, association and network traffic are
+outside this stage. The host is disabled by default. A card with
 `dtoverlay=disable-wifi` conflicts with `--wifi` and the launcher reports the conflict.
+
+The launcher supplies a locally administered Wi-Fi address in `local-mac-address` on the
+board's SDIO card. With `--seed` the address depends on the seed. Otherwise it depends on
+the path of the card copy. Wi-Fi, Ethernet and Bluetooth use separate addresses.
+
+On Raspberry Pi OS Lite the radio can start soft blocked. To test the interface at the
+console, release it from NetworkManager and unblock it for this session.
+
+```sh
+iw dev
+rfkill list
+nmcli dev set wlan0 managed no
+sudo rfkill unblock wifi
+sudo ip link set wlan0 up
+ip link show wlan0
+sudo ip link set wlan0 down
+```
+
+The `UP` flag indicates administrative state. Without an association, `NO-CARRIER` and
+`state DOWN` are expected even with `UP` set.
 
 ## What is there
 
 | | |
 | --- | --- |
 | There | four cores (one after the other, in one thread of the host), 448 MB of memory, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (temperature, clocks and voltages, which never change); with `--screen` a display, a USB keyboard and a USB mouse; with `--bluetooth` Bluetooth LE |
-| Not there | Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
+| Not there | Wi-Fi scanning and networking, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system and 32-bit programs |
 
 A Zero 2 W has no Ethernet. Here it has a WIZnet W5500 on SPI 0 with chip select 0 (GPIO 8)
 and interrupt GPIO 25, a chip that can be bought and that Raspberry Pi OS has the driver for.
