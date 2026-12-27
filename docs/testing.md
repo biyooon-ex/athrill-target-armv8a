@@ -384,7 +384,7 @@ checks that
 | Lines | Why |
 |---|---|
 | `arch_timer`, `clocksource`, `sched_clock`, `Calibrating delay loop`, `BogoMIPS` | the timer runs at 54 MHz, as on the Raspberry Pi 4; QEMU's at 62.5 MHz |
-| `32-bit EL0 Support` | AArch32 is left out (docs/design.md) |
+| `32-bit EL0 Support` | AArch32 is off by default (docs/design.md) |
 | `Features` without `aes pmull sha1 sha2` | the Raspberry Pi 4 does not have the cryptographic instructions; QEMU's Cortex-A72 does |
 
 ### Four cores
@@ -434,6 +434,36 @@ the order (`stress.expected`; Linux on a real Arm processor prints the same):
 
 CTest: `linux-virt-threads` and `linux-raspi4-threads`, with `-jit` too, and
 `linux-network-threads`, the network's test below with four cores.
+
+### 32-bit programs
+
+`linux-user32.elf` is Linux for the Raspberry Pi Zero 2 W with `CONFIG_COMPAT`, after
+`build.sh`:
+
+```bash
+docker build -t athrill-armv8a-toolchain32 docker/aarch32
+test/linux/build_user32.sh
+test/linux/run_user32.sh build/athrill3
+test/linux/run_user32.sh build/athrill3 threads
+```
+
+`user32.cc` is in it twice, in A32 without and in T32 with shared libraries, both with hard
+float and Neon. The numbers do not depend on the order, and `build_user32.sh` takes them from
+QEMU's Raspberry Pi 3A+ (`user32.expected`):
+
+| Part | What |
+|---|---|
+| atomics | 8, 16, 32 and 64 bits and a mutex, eight threads |
+| thread's own data, queue | the thread register; threads that sleep and wake each other |
+| calculations | VFP, Neon and long division in eight threads, with signals whose handler uses the same registers |
+| page faults | lists of registers, doubles, Neon structures and unaligned words over the edge of a page that is not there yet |
+| errors | the signals for an undefined instruction, alignment, a missing page and a missing function |
+| new code | functions in A32 and T32 at the same address, by turns |
+| processes | `fork()`, pipes, `exec()` |
+| library | C++ exceptions, a deep stack, a file above 4 GB, printed numbers |
+| kernel functions | the page of helpers at 0xFFFF0000 and the clock without a system call |
+
+CTest: `linux-user32` and `linux-user32-threads`, with `-jit` too.
 
 ### The Raspberry Pi 4's board
 

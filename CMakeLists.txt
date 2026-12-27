@@ -287,6 +287,18 @@ if(BUILD_TESTING)
     add_athrill_test(linux-network 16
       "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/network.py" athrill $<TARGET_FILE:athrill3>)
   endif()
+  # With 32-bit programs: test/linux/build_user32.sh
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-user32.elf")
+    set(user32 "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_user32.sh" $<TARGET_FILE:athrill3>)
+    add_athrill_test(linux-user32 16 ${user32})
+    if(ATHRILL_ENABLE_PARALLEL_CORES)
+      add_athrill_test(linux-user32-threads 16 ${user32} threads)
+      set_tests_properties(linux-user32-threads PROPERTIES PROCESSORS 4)
+      if(ATHRILL_ENABLE_JIT)
+        set_tests_properties(linux-user32-threads-jit PROPERTIES PROCESSORS 4)
+      endif()
+    endif()
+  endif()
   # So is the Raspberry Pi Mouse's driver, which build.sh takes as its second argument.
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-rtmouse.elf")
     add_athrill_test(linux-rtmouse 16

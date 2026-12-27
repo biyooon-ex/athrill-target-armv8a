@@ -133,6 +133,9 @@ void armv8a_system_reset(TargetCoreType *core)
 	core->aarch32_el0 = (cpuemu_get_devcfg_value("DEVICE_CONFIG_ARMV8A_AARCH32_EL0", &enabled) == STD_E_OK)
 		&& (enabled == 1U);
 	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
+	if (core->aarch32_el0) {
+		core->reg.system[A64_SYSREG_ID_AA64PFR0_EL1] = 0x00000112U;	/* EL0 has both states */
+	}
 	core->counter_hz = ARMV8A_COUNTER_HZ;
 	core->reg.system[A64_SYSREG_MPIDR_EL1] |= core->core_id;	/* Aff0 */
 	core->reg.system[A64_SYSREG_VMPIDR_EL2] |= core->core_id;

@@ -324,7 +324,8 @@ class Machine:
             with open(self.path("board.dtb"), "wb") as file:
                 file.write(board.to_bytes())
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
-                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
+                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1",
+                 "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
         if cable_port is not None:
             lines.append(f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}")
         if self.options.screen is not None:
