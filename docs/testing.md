@@ -621,6 +621,9 @@ offers a value of GATT and advertises. The other finds it with `bluetoothctl`, c
 60 by a notification and disconnects. The test does this twice (`--runs` has another number) and compares both consoles
 and the counts of the bus. The last line is a number made from them, to compare runs with a busy and an idle computer.
 
+`bluetoothctl` of the older Raspberry Pi OS (bookworm, BlueZ 5.66) cannot send a notification. With that card the test
+says so and checks the rest.
+
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 
 Here the pulses to the motors turn the wheels of a mouse in a physics simulation
