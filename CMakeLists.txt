@@ -155,6 +155,9 @@ if(BUILD_TESTING)
     add_test(NAME ${generator}-up-to-date
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/${generator}.py" --check)
   endforeach()
+  add_test(NAME raspberry-pi-os
+    COMMAND "${CMAKE_COMMAND}" -E env "ATHRILL3=$<TARGET_FILE:athrill3>"
+      "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test/raspberry_pi_os/test_boot.py")
   # A test of athrill3, and with ATHRILL_ENABLE_JIT the same with the JIT: code
   # is translated when it was visited more often than threshold.
   function(add_athrill_test name threshold)

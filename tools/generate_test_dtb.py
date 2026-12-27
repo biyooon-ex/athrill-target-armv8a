@@ -327,7 +327,7 @@ def bcm2837_firmware():
             "reg": [0, 0x3F00B840, 0, 0x40],
         },
         "power@3f100000": {		# power domains, the watchdog and the restart
-            "compatible": ("athrill,register-block", "brcm,bcm2835-pm"),
+            "compatible": ("brcm,bcm2835-pm",),
             "reg": [0, 0x3F100000, 0, 0x114],
         },
         "bridges@3f00a000": {		# of the power domains to the rest: they stop and start when asked

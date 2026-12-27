@@ -85,6 +85,7 @@ the devices that support it are asked again only when their next event is due.
 
 ## Documents
 
+- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start the Raspberry Pi OS of your SD card on the Raspberry Pi Zero 2 W's board
 - [docs/design.md](docs/design.md): how an instruction runs, and the sources
 - [docs/testing.md](docs/testing.md): how the instructions, floating point and SIMD, exceptions, address translation, interrupts, several cores, the UART, GPIO, a small operating system and Linux are checked
 

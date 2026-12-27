@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Starts Raspberry Pi OS (64-bit) from the image of an SD card on Athrill's Raspberry Pi Zero 2 W.
+
+    boot.py <card.img or card.img.xz>	the first time: makes a copy, which the machine works on
+    boot.py				goes on with the copy
+
+The card's own kernel, Devicetree, overlays, config.txt and cmdline.txt are used, as the
+Raspberry Pi's firmware does it. The image itself is only read. docs/raspberry-pi-os.md.
+
+Copyright 2026 Hakoniwa Laboratory
+SPDX-License-Identifier: MIT
+"""
+import argparse
+import getpass
+import gzip
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+
+import card
+import first_user
+from devicetree import Devicetree, DevicetreeError
+from settings import CONSOLE, Settings
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+BOARD = os.path.join(ROOT, "test", "raspizero2w")
+NETWORK = os.path.join(os.path.dirname(ROOT), "athrill-device", "tools", "ethernet_user.py")
+PROGRAM = "athrill3.exe" if sys.platform == "win32" else "athrill3"
+
+GIB = 1 << 30
+CPU_MHZ = 300
+MEMORY = 448 << 20				# what the ARM has of the 512 MB
+REVISION = 0x00902120				# Zero 2 W 1.0, as the board's mailbox tells
+SERIAL = 0
+MAC = bytes.fromhex("020000000002")
+DEVICETREE_AT, KERNEL_AT, INITRAMFS_AT = 0x100000, 0x200000, 0x8000000	# start.S
+STATUS_OFF, STATUS_RESTART, STATUS_CUT = 0, 3, None	# None: by Ctrl+C
+ADDED = ("disable-bt", "w5500")			# the UART for the console; the Ethernet chip
+GRAPHICS = "vc4-"				# Linux's driver ends in an error where the parts for the display are missing
+
+
+class BootError(Exception):
+    pass
+
+
+def say(text):
+    print(f"[boot.py] {text}", flush=True)
+
+
+# What the firmware gives to the kernel
+
+def load_kernel(partition, settings):
+    if not settings.is_64_bit:
+        raise BootError("config.txt asks for a 32-bit system (arm_64bit=0); only 64-bit ones run")
+    if not partition.exists(settings.kernel):
+        raise BootError(f"there is no {settings.kernel}: only 64-bit Raspberry Pi OS runs")
+    data = partition.read(settings.kernel)
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
+    if data[56:60] != b"ARM\x64":
+        raise BootError(f"{settings.kernel} is not a 64-bit kernel")
+    if KERNEL_AT + max(len(data), struct.unpack("<Q", data[16:24])[0]) > INITRAMFS_AT:
+        raise BootError(f"{settings.kernel} is too large")
+    return data
+
+
+def apply_overlays(tree, partition, settings):
+    for overlay, name, value in settings.parameters:
+        if overlay is None:
+            set_base_parameter(tree, name, value)
+        else:
+            overlay.parameters.append((name, value))
+    names = [overlay.name for overlay in settings.overlays]
+    for overlay in settings.overlays:
+        apply_overlay(tree, partition, settings, overlay.name, overlay.parameters)
+    for name in ADDED:
+        if name not in names and not apply_overlay(tree, partition, settings, name, ()):
+            raise BootError(f"without the overlay {name} there is no way to use this system here")
+
+
+def set_base_parameter(tree, name, value):
+    try:
+        tree.set_parameter(name, value)
+    except DevicetreeError as error:
+        say(f"dtparam={name}={value} has no effect: {error}")
+
+
+def apply_overlay(tree, partition, settings, name, parameters):
+    """What the overlay does not know among the parameters is for the base, also if the overlay is not used."""
+    file = settings.overlay_file(name)
+    before = tree.to_bytes()
+    applied, own = False, []
+    try:
+        if partition.exists(file):
+            overlay = Devicetree(partition.read(file))
+            own = [parameter for parameter in parameters if overlay.has_parameter(parameter[0])]
+            if name.startswith(GRAPHICS):
+                say(f"dtoverlay={name} is left out: the board has no display")
+            else:
+                tree.apply(overlay, own)
+                applied = True
+        else:
+            say(f"dtoverlay={name} has no effect: there is no {file}")
+    except DevicetreeError as error:
+        say(f"dtoverlay={name} has no effect: {error}")
+        tree.__init__(before)
+    for parameter in parameters:
+        if parameter not in own:
+            set_base_parameter(tree, *parameter)
+    return applied
+
+
+def board_addresses():
+    """What the board has, from its Devicetree: (first address, last address)"""
+    with open(os.path.join(BOARD, "board.dtb"), "rb") as file:
+        board = Devicetree(file.read())
+    places = []
+    for _, node in board.root.walk():
+        cells = node.cells("reg")
+        if len(cells) >= 4 and b"virtio,mmio" not in node.properties.get("compatible", b""):
+            places.append((cells[1], cells[1] + cells[3] - 1))
+    return places
+
+
+def switch_off_missing(tree):
+    """A driver must not look for what the board does not have: there is nothing at its address."""
+    places = board_addresses()
+    soc = tree.node("/soc")
+    ranges = soc.cells("ranges")
+    missing = []
+    for node in soc.children:
+        cells = node.cells("reg")
+        if not cells or node.text("status") not in ("", "ok", "okay"):
+            continue
+        address = cells[0]
+        for bus, cpu, size in zip(ranges[0::3], ranges[1::3], ranges[2::3]):
+            if bus <= address < bus + size:
+                address += cpu - bus
+                break
+        if not any(first <= address <= last for first, last in places):
+            node.set_text("status", "disabled")
+            missing.append(node.name.split("@")[0])
+    return missing
+
+
+def complete(tree, command_line, initramfs_size):
+    """What the firmware knows about the computer"""
+    root = tree.root
+    chosen = root.make_child("chosen")
+    chosen.set_text("bootargs", " ".join(filter(None, (chosen.text("bootargs"), command_line))))
+    chosen.properties["rng-seed"] = os.urandom(64)		# the board's random numbers are always the same
+    chosen.properties["kaslr-seed"] = os.urandom(8)
+    if initramfs_size:
+        chosen.set_cells("linux,initrd-start", INITRAMFS_AT)
+        chosen.set_cells("linux,initrd-end", INITRAMFS_AT + initramfs_size)
+    memory = root.child("memory") or root.make_child("memory@0")
+    memory.set_text("device_type", "memory")
+    address_cells, size_cells = (root.cells(f"#{name}-cells")[0] for name in ("address", "size"))
+    memory.set_cells("reg", *[0] * address_cells, *[0] * (size_cells - 1), MEMORY)
+    system = root.make_child("system")
+    system.set_cells("linux,revision", REVISION)
+    system.set_cells("linux,serial", 0, SERIAL)
+    root.set_text("serial-number", f"{SERIAL:016x}")
+    for _, node in root.walk():
+        if b"wiznet,w5500" in node.properties.get("compatible", b""):
+            node.properties["local-mac-address"] = MAC
+
+
+def make_program(partition):
+    """One ELF file with everything that is in the memory when the kernel starts"""
+    settings = Settings(partition)
+    kernel = load_kernel(partition, settings)
+    initramfs = partition.read(settings.initramfs_file) if settings.initramfs_file else b""
+    if INITRAMFS_AT + len(initramfs) > MEMORY:
+        raise BootError("the initramfs is too large")
+    if not partition.exists(settings.devicetree):
+        raise BootError(f"there is no {settings.devicetree}: this system is not for a Raspberry Pi Zero 2 W")
+    tree = Devicetree(partition.read(settings.devicetree))
+    apply_overlays(tree, partition, settings)
+    missing = switch_off_missing(tree)
+    complete(tree, settings.command_line, len(initramfs))
+    blob = tree.to_bytes()
+    if DEVICETREE_AT + len(blob) > KERNEL_AT:
+        raise BootError("the Devicetree is too large")
+    with open(os.path.join(HERE, "start.bin"), "rb") as file:
+        start = file.read()
+    say(f"kernel {settings.kernel}, with {' and '.join(ADDED)} beside what config.txt has")
+    say(f"not on this board: {', '.join(sorted(set(missing)))}")
+    return elf([(0, start), (DEVICETREE_AT, blob), (KERNEL_AT, kernel), (INITRAMFS_AT, initramfs)])
+
+
+def elf(segments):
+    segments = [segment for segment in segments if segment[1]]
+    at = 0x1000
+    heads, body = b"", b""
+    for address, data in segments:
+        body = body.ljust(at - 0x1000, b"\0")
+        heads += struct.pack("<IIQQQQQQ", 1, 7, at, address, address, len(data), len(data), 0x1000)
+        body += data
+        at = (at + len(data) + 0xFFF) & ~0xFFF
+    # Athrill needs a symbol table: with one symbol, start
+    names = b"\0start\0.symtab\0.strtab\0"
+    symbols = bytes(24) + struct.pack("<IBBHQQ", 1, 0x12, 0, 0xFFF1, segments[0][0], 0)
+    body = body.ljust(at - 0x1000, b"\0") + symbols + names
+    sections = bytes(64)
+    sections += struct.pack("<IIQQQQIIQQ", names.index(b".symtab"), 2, 0, 0, at, len(symbols), 2, 1, 8, 24)
+    sections += struct.pack("<IIQQQQIIQQ", names.index(b".strtab"), 3, 0, 0, at + len(symbols), len(names), 0, 0, 1, 0)
+    head = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\2\1\1", 2, 183, 1, segments[0][0], 64, 0x1000 + len(body), 0, 64, 56,
+                       len(segments), 64, 3, 2)
+    return (head + heads).ljust(0x1000, b"\0") + body + sections
+
+
+# The machine
+
+class Machine:
+    def __init__(self, options):
+        self.options = options
+        self.directory = os.path.abspath(options.dir)
+        self.network = None
+
+    def path(self, name):
+        return os.path.join(self.directory, name)
+
+    def prepare(self):
+        """The copy of the card"""
+        copy, options = self.path("card.img"), self.options
+        if os.path.exists(copy) and not options.fresh:
+            if options.user:
+                raise BootError(f"--user is for a new copy; {copy} is already there (--fresh makes a new one)")
+            if options.image:
+                say(f"goes on with {copy}; --fresh makes a new copy of {options.image}")
+            return
+        if not options.image:
+            raise BootError(f"there is no {copy} yet: name the image of a card" if not options.fresh
+                            else "--fresh needs the image of a card")
+        if not os.path.isfile(options.image):
+            raise BootError(f"there is no file {options.image}")
+        if options.user and not first_user.is_name(options.user):
+            raise BootError("a user's name begins with a small letter and has only small letters, digits and -")
+        password = ask_password(options.user) if options.user else None
+        os.makedirs(self.directory, exist_ok=True)
+        say(f"copies {options.image} to {copy}")
+        new = copy + ".new"
+        card.copy_image(options.image, new, options.size * GIB)
+        with card.BootPartition(new, writable=True) as partition:
+            if options.user:
+                partition.add_file("userconf.txt", first_user.userconf(options.user, password))
+                if not partition.exists("ssh"):
+                    partition.add_file("ssh", b"")
+        os.replace(new, copy)
+
+    def write_files(self, cable_port):
+        with card.BootPartition(self.path("card.img")) as partition:
+            program = make_program(partition)
+        with open(self.path("system.elf"), "wb") as file:
+            file.write(program)
+        for name in ("board.dtb", "memory.txt"):
+            shutil.copyfile(os.path.join(BOARD, name), self.path(name))
+        lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
+                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img",
+                 f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}"]
+        with open(self.path("device.txt"), "w") as file:
+            file.write("\n".join(lines) + "\n")
+
+    def start_network(self, cable_port):
+        options = self.options
+        if options.no_network:
+            say(f"the cable of the Ethernet chip is 127.0.0.1:{cable_port}")
+            return
+        command = [sys.executable, options.network, f"127.0.0.1:{cable_port}", "--forward", f"{options.ssh_port}:22"]
+        self.network = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+        try:
+            self.network.wait(0.5)
+        except subprocess.TimeoutExpired:
+            say(f"when the system is up: ssh -p {options.ssh_port} <user>@127.0.0.1")
+            return
+        raise BootError(f"the network does not start; is the port {options.ssh_port} in use? --ssh-port has another one")
+
+    def run(self):
+        """Starts it, and again when it restarts. The exit status"""
+        self.prepare()
+        cable_port = self.options.cable_port or free_port()
+        self.write_files(cable_port)
+        self.start_network(cable_port)
+        try:
+            say("Ctrl+C is as if the power was cut; sudo poweroff ends the system as it should")
+            while True:
+                status = self.run_once()
+                if status == STATUS_OFF:
+                    say("the system is off")
+                    return 0
+                if status == STATUS_CUT:
+                    say("the power is cut")
+                    return 0
+                if status != STATUS_RESTART:
+                    with open(self.path("athrill.log"), errors="replace") as log:
+                        print("".join(log.readlines()[-3:]), end="")
+                    say(f"Athrill ended with the status {status}; all its messages are in {self.path('athrill.log')}")
+                    return 1
+                say("the system starts again")
+                self.write_files(cable_port)
+        finally:
+            if self.network is not None:
+                self.network.terminate()
+                self.network.wait()
+
+    def run_once(self):
+        command = [os.path.abspath(self.options.athrill), "-c4", "-m", "memory.txt", "-d", "device.txt",
+                   "-t", "100000000000000", "system.elf"]
+        with open(self.path("athrill.log"), "w") as log:
+            process = subprocess.Popen(command, cwd=self.directory, stderr=log)
+            interrupted = False
+            while True:
+                try:
+                    status = process.wait()
+                    return STATUS_CUT if interrupted else status
+                except KeyboardInterrupt:
+                    interrupted = True			# Athrill has got it, too
+
+
+def ask_password(user):
+    password = getpass.getpass(f"A password for {user} on the machine: ")
+    if not password or getpass.getpass("Again: ") != password:
+        raise BootError("the passwords are empty or not the same")
+    return password
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def parse():
+    parser = argparse.ArgumentParser(description="Starts Raspberry Pi OS (64-bit) from the image of an SD card on "
+                                     "Athrill's Raspberry Pi Zero 2 W. The image itself is only read.")
+    parser.add_argument("image", nargs="?", help="the image of the whole card, or an .img.xz; without it the copy goes on")
+    parser.add_argument("--dir", default="raspberry-pi", help="where the copy and the other files are (%(default)s)")
+    parser.add_argument("--fresh", action="store_true", help="makes a new copy; what was done on the old one is lost")
+    parser.add_argument("--user", help="for an image without a user: its name; the password is asked, and ssh is on")
+    parser.add_argument("--size", type=int, default=8, metavar="GB", help="a smaller card gets as large as this (%(default)s)")
+    parser.add_argument("--athrill", default=os.path.join(ROOT, "build", PROGRAM), help="the program (%(default)s)")
+    parser.add_argument("--ssh-port", type=int, default=2222, help="the port of 127.0.0.1 that leads to ssh (%(default)s)")
+    parser.add_argument("--no-network", action="store_true", help="only the cable, for ethernet_tap.py")
+    parser.add_argument("--cable-port", type=int, help="the port of the cable (a free one)")
+    parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
+    return parser.parse_args()
+
+
+def main():
+    options = parse()
+    try:
+        for file in [options.athrill] + ([] if options.no_network else [options.network]):
+            if not os.path.isfile(file):
+                raise BootError(f"there is no {file}")
+        return Machine(options).run()
+    except (BootError, card.CardError, DevicetreeError, OSError) as error:
+        say(f"ERROR: {error}")
+        return 1
+    except KeyboardInterrupt:
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

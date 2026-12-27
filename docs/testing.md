@@ -518,10 +518,15 @@ the Wi-Fi chip's controller. A W5500 Ethernet chip is on SPI 0 as `dtoverlay=w55
 (chip select GPIO 8, interrupt GPIO 25). Wi-Fi, Bluetooth, USB, HDMI and the GPU are not
 there.
 
-Raspberry Pi OS Lite (64-bit, Debian 12) boots on it to the login with its own kernel and
-Devicetree, from the image of its card, with the overlays `w5500`, `disable-bt` and
-`disable-wifi`; ssh goes through the W5500. No test here does this, because the image is
-not part of the repository.
+[Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
+image of its card. No test here does this, because the image is not part of the repository.
+`raspberry-pi-os` (`test/raspberry_pi_os`) tests the tool that starts it, with images,
+Devicetrees and settings that the test makes, and with a kernel of 14 instructions that shows
+the Devicetree's address and switches the board off or restarts it.
+
+How the tool applies overlays was compared with Raspberry Pi's own `dtmerge`, on that system: each
+of the 293 overlays that `dtmerge` applies to the Zero 2 W's Devicetree, and 29 uses of parameters.
+The results are the same.
 
 QEMU's Raspberry Pi 3A+ has the same chip and as much memory, and boots the same files:
 

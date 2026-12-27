@@ -16,6 +16,8 @@
 #define PPI 1U
 #define PPI_BASE 16U
 #define PPI_NUM 16U
+#define ARMV8A_REASON_OFF 1U		/* of a reset: the machine stays off (athrill-device's bcm2835_pm.c) */
+#define ARMV8A_EXIT_RESTART 3
 
 static std_bool console_read(void *target, uint32 channel, uint64 since, uint8 *data)
 {
@@ -37,6 +39,20 @@ void target_console_input_arrived(void)
 	(void)athrill_device_console_arrived(virtual_cpu.target_state.device.runtime, 0U);
 }
 
+/*
+ * A restart needs what only the start of a program does: the image in the memory. So the machine ends, and the exit
+ * status says whether it wants to be started again. One of several machines only tells it: the others go on.
+ */
+static void request_system_reset(void *target, uint32 reason)
+{
+	(void)target;
+	printf("\nEXIT: the machine %s\n", (reason == ARMV8A_REASON_OFF) ? "is switched off" : "restarts");
+	(void)fflush(stdout);
+	if (armv8a_is_process()) {
+		exit((reason == ARMV8A_REASON_OFF) ? 0 : ARMV8A_EXIT_RESTART);
+	}
+}
+
 static const AthrillDeviceTargetOps target_ops = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -54,6 +70,7 @@ static const AthrillDeviceTargetOps target_ops = {
 	.host_value = armv8a_host_value,
 	.console_write = armv8a_host_console_write,
 	.end_batch = armv8a_host_end_batch,
+	.request_system_reset = request_system_reset,
 	.console_read = console_read,
 };
 
