@@ -6,7 +6,8 @@
 settings.** Log in on the serial console or with ssh. The card is only read. With `--board pi4` it starts on a
 Raspberry Pi 4.
 
-On macOS or Linux, run `python3 tools/raspberry_pi_os/boot.py my-card.img` after building. A whole `.img.xz` works too.
+On macOS or Linux, run `python3 tools/raspberry_pi_os/boot.py my-card.img` after building, or with a
+[downloaded](#download) `athrill3`. A whole `.img.xz` works too.
 Use `--user me` for a new system. The guest writes to `raspberry-pi/card.img`. With ssh enabled, use `127.0.0.1:2222`.
 Use `--screen` for VNC at `127.0.0.1:5901`, `--wifi` for the open 2.4 GHz `athrill` network, `--bluetooth` or `--can`.
 
@@ -18,6 +19,7 @@ emulator with an exact virtual clock. With cores taking turns, the same virtual-
 | You want to | Go to |
 | --- | --- |
 | **Start the Raspberry Pi OS of an SD card** | [Raspberry Pi OS from your SD card](docs/raspberry-pi-os.md) (macOS, Linux) |
+| Try it without building | [Download](#download) |
 | Build `athrill3` and run a first program | [Build and test](#build-and-test) |
 | Know how it works, and how it is checked | [docs/design.md](docs/design.md), [docs/testing.md](docs/testing.md) |
 
@@ -42,6 +44,30 @@ A64 includes floating point and SIMD. With `DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1`,
 Up to four cores run (`-c 4`). By default they take turns on one host thread. On macOS and Linux, a single-machine
 build can run each core in its own thread with `DEBUG_FUNC_PARALLEL_CORES 1`. This experimental mode tests concurrency.
 Runs can differ in timing and order ([design](docs/design.md#cores-in-threads-of-their-own-experimental)).
+
+## Download
+
+[The release](https://github.com/hakoniwalab/athrill-target-armv8a/releases) has `athrill3` for macOS 14 or later on
+Apple silicon (`macos-arm64`), Linux x86_64 with glibc 2.39 or later (`linux-x86_64`, Ubuntu 24.04) and Windows 10 or 11
+(`windows-x64`), with the JIT and tick skip built in. In an empty directory (on Windows, in Git Bash):
+
+```bash
+NAME=athrill3-armv8a-v0.1.0-macos-arm64		# or -linux-x86_64, -windows-x64
+URL=https://github.com/hakoniwalab/athrill-target-armv8a/releases/download/v0.1.0
+curl -LO "$URL/$NAME.tar.gz"
+curl -LO "$URL/SHA256SUMS"
+grep "$NAME" SHA256SUMS | shasum -a 256 -c	# Linux and Windows: sha256sum -c
+tar xzf "$NAME.tar.gz"
+cd "$NAME"
+./athrill3 -c1 -m hello/memory.txt -t 3000000 hello/hello.elf
+```
+
+`-t` is a limit in clocks: the run ends there with exit status 1. `BUILD-INFO.txt` has the commits and options of the build.
+
+For a Raspberry Pi OS card (macOS, Linux), check out this repository at `v0.1.0`, with
+[athrill-device](https://github.com/hakoniwalab/athrill-device) at the commit of [versions.txt](versions.txt) next to it
+for the network, and give the launcher the program:
+`python3 tools/raspberry_pi_os/boot.py my-card.img --athrill <the unpacked folder>/athrill3`.
 
 ## Build and test
 
