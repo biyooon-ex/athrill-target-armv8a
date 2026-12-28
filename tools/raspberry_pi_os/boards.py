@@ -1,0 +1,42 @@
+"""The Raspberry Pis that boot.py starts: what differs between them.
+
+Copyright 2026 Hakoniwa Laboratory
+SPDX-License-Identifier: MIT
+"""
+from collections import namedtuple
+
+Board = namedtuple("Board", (
+    "title",
+    "directory",		# in test/: board.dtb and memory.txt
+    "devicetree",		# the file on the card
+    "sections",			# of config.txt, the ones that are for it
+    "revision",			# as the board's mailbox tells
+    "memory",			# what the ARM has
+    "start",			# the first code (start.S)
+    "missing",			# nodes for what is not there although its address is
+    "options",			# of boot.py, the ones that it has
+))
+
+ZERO2W = Board(
+    title="Raspberry Pi Zero 2 W",
+    directory="raspizero2w",
+    devicetree="bcm2710-rpi-zero-2-w.dtb",
+    sections=("all", "pi0", "pi0w", "pi02", "board-type=0x12"),
+    revision=0x00902120,			# 1.0
+    memory=448 << 20,				# of 512 MB
+    start="start.bin",
+    missing=(),
+    options=("screen", "can", "wifi", "bluetooth"),
+)
+PI4 = Board(
+    title="Raspberry Pi 4",
+    directory="raspi4_system",
+    devicetree="bcm2711-rpi-4-b.dtb",
+    sections=("all", "pi4", "board-type=0x11"),
+    revision=0x00A03111,			# B, 1.1
+    memory=948 << 20,				# of 1 GB
+    start="start-pi4.bin",
+    missing=("dma@7e007b00",),			# the channels for 40-bit addresses
+    options=("screen",),
+)
+BOARDS = {"zero2w": ZERO2W, "pi4": PI4}

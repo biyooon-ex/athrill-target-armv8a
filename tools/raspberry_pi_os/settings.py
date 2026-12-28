@@ -1,4 +1,4 @@
-"""What the firmware of a Raspberry Pi Zero 2 W reads from the boot partition: config.txt and cmdline.txt.
+"""What the firmware of a Raspberry Pi reads from the boot partition: config.txt and cmdline.txt.
 
 As Raspberry Pi's documentation describes config.txt; only what starts a 64-bit system.
 
@@ -7,8 +7,8 @@ SPDX-License-Identifier: MIT
 """
 import re
 
-DEVICETREE = "bcm2710-rpi-zero-2-w.dtb"
-MODELS = ("all", "pi0", "pi0w", "pi02", "board-type=0x12")
+import boards
+
 CONSOLE = "ttyAMA0"
 INCLUDE_DEPTH = 8
 
@@ -20,7 +20,8 @@ class Overlay:
 
 
 class Settings:
-    def __init__(self, partition, bluetooth=False):
+    def __init__(self, partition, bluetooth=False, board=boards.ZERO2W):
+        self.board = board
         self.partition = partition
         self.bluetooth = bluetooth
         self.values = {}
@@ -39,7 +40,7 @@ class Settings:
             line = line.split("#")[0].strip()
             section = re.fullmatch(r"\[(.*)\]", line)
             if section:
-                applies = section[1].strip().lower() in MODELS
+                applies = section[1].strip().lower() in self.board.sections
             elif line and applies:
                 self._take(line, depth)
 
@@ -80,7 +81,7 @@ class Settings:
 
     @property
     def devicetree(self):
-        return self._file(self.values.get("device_tree") or DEVICETREE)
+        return self._file(self.values.get("device_tree") or self.board.devicetree)
 
     def overlay_file(self, name):
         return f"{self._file(self.values.get('overlay_prefix', 'overlays/'))}{name}.dtbo"

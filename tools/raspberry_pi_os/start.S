@@ -10,9 +10,13 @@
  * start.bin is made from it by
  *   aarch64-linux-gnu-gcc -c -o start.o start.S
  *   aarch64-linux-gnu-objcopy -O binary -j .text start.o start.bin
- * For start-bt.bin compile with -DBLUETOOTH.
+ * For start-bt.bin compile with -DBLUETOOTH, for start-pi4.bin with -DRASPI4.
  */
+#ifdef RASPI4
+	.equ	UART, 0xfe201000
+#else
 	.equ	UART, 0x3f201000
+#endif
 	.equ	DEVICETREE, 0x100000
 	.equ	KERNEL, 0x200000
 

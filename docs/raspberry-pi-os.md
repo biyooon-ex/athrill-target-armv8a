@@ -3,7 +3,7 @@
 `tools/raspberry_pi_os/boot.py` starts the Raspberry Pi OS of an SD card on Athrill's
 Raspberry Pi Zero 2 W: with the kernel, the Devicetree and the settings that are on the
 card. The card is not changed. You give the tool an image of it, and the system works on a
-copy of the image.
+copy of the image. `--board pi4` starts it on a [Raspberry Pi 4](#raspberry-pi-4) instead.
 
 These instructions are for macOS and Linux.
 
@@ -192,11 +192,30 @@ is still there. Add `--wifi-port 7700` to connect your own program to `127.0.0.1
 Use different ports for Wi-Fi and Ethernet. The card's Devicetree needs an enabled
 `mmcnr@7e300000`. Remove `dtoverlay=disable-wifi` before using `--wifi`.
 
+## Raspberry Pi 4
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi4 --dir raspberry-pi-4 --user me my-download.img.xz
+```
+
+The same image starts on a Raspberry Pi 4 Model B with 1 GB, with the card's
+`bcm2711-rpi-4-b.dtb` and the sections `[all]`, `[pi4]` and `[board-type=0x11]` of `config.txt`.
+Name the board at every start, and give each board a directory of its own. ssh, `--screen`, `--seed`,
+`--no-network`, `poweroff` and `reboot` work as on the Zero 2 W. With `--screen` the keyboard and the mouse are on
+the USB-C socket, which `dtoverlay=dwc2,dr_mode=host` makes a host.
+
+| | |
+| --- | --- |
+| There | four Cortex-A72 cores taking turns, 948 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card on its own controller (EMMC2), the serial console, GPIO, SPI 0, I2C 0 and 1, PWM 0, the watchdog, Ethernet by a W5500 on SPI 0, `vcgencmd` with bookworm, not with trixie's Linux 6.18.65, 32-bit programs, a display and USB keyboard and mouse with `--screen` |
+| Not there | the board's own Ethernet (GENET), PCIe with the USB sockets behind it, Wi-Fi, Bluetooth, CAN, the GPU, the DMA channels 11 to 14, virtual machines in the guest (KVM says that it is there, but it has no second translation stage) |
+
+`--wifi`, `--bluetooth` and `--can` are for the Zero 2 W only.
+
 ## What is there
 
 | | |
 | --- | --- |
-| There | four cores taking turns on one host thread, 448 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (fixed temperature, clocks and voltages), 32-bit programs (`armhf`), a display and USB keyboard and mouse with `--screen`, Bluetooth LE with `--bluetooth`, Wi-Fi with `--wifi` and CAN with `--can` |
+| There | four cores taking turns on one host thread, 448 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` with bookworm (fixed temperature, clocks and voltages; with trixie's Linux 6.18.65 it fails: `ioctl_set_msg failed`), 32-bit programs (`armhf`), a display and USB keyboard and mouse with `--screen`, Bluetooth LE with `--bluetooth`, Wi-Fi with `--wifi` and CAN with `--can` |
 | Not there | WPA and 5 GHz Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system |
 
 A Zero 2 W has no Ethernet. Here it has a W5500 on SPI 0 with chip select 0 (GPIO 8)
