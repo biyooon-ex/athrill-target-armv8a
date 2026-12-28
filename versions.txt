@@ -4,6 +4,6 @@
 athrill-target-armv8a v0.1.0
 athrill d5cd84d58bdfded09b1f75a004dabce2e424046e
 athrill-arm-common f4d54a871d718a113bad770a17ba51abbd7c2fe1
-athrill-device acb352c1642dfd07e87d37ed134b7655ac0e724a
+athrill-device 2f85ca3f0841f0fa5ed41c724b5dca3ff00bef2f
 sljit 23d64b71b8f5fa51d774a01459770f7e1b68d371
 libyaml 1ebd83d894d4fc476a23977e85a2164c28aadf6b
