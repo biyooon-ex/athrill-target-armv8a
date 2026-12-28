@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 if [ -n "${ATHRILL_INSTRUCTIONS_JSON:-}" ]; then
-  python3 -B tools/generate_aarch32.py --check --common "${ATHRILL_ARM_COMMON_DIR:-../arm-common}" "$ATHRILL_INSTRUCTIONS_JSON"
+  python3 -B tools/generate_aarch32.py --check --common "${ATHRILL_ARM_COMMON_DIR:-../athrill-arm-common}" "$ATHRILL_INSTRUCTIONS_JSON"
 fi
 docker run --pull never --rm -v "$PWD/test:/work" -w /work/aarch32 athrill-armv8a-toolchain sh -eu -c '
   python3 -B system_cases.py > /tmp/system_cases.inc
