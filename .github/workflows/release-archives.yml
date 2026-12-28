@@ -55,9 +55,13 @@ jobs:
           tar xzf dist/*.tar.gz -C unpacked
           cd unpacked/*
           version=$(awk '$1 == "athrill-target-armv8a" { print substr($2, 2) }' "$GITHUB_WORKSPACE/athrill-target-armv8a/versions.txt")
-          ./athrill3 | tee /dev/stderr | grep -F "TARGET:$version)" > /dev/null
+          ./athrill3 > ../banner.txt
+          cat ../banner.txt
+          grep -qF "TARGET:$version)" ../banner.txt
           # it ends at the limit of clocks, with exit status 1
-          (./athrill3 -c1 -m hello/memory.txt -t 3000000 hello/hello.elf || true) | tee /dev/stderr | grep -F 'fibonacci(20) = 6765' > /dev/null
+          ./athrill3 -c1 -m hello/memory.txt -t 3000000 hello/hello.elf > ../hello.txt || true
+          cat ../hello.txt
+          grep -qF 'fibonacci(20) = 6765' ../hello.txt
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
