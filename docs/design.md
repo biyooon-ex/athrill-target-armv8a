@@ -1,12 +1,10 @@
 # Design
 
-## How an instruction runs
+## How an A64 instruction runs
 
 1. `src/cpu/config/cpu_config.c` fetches the word at the pc. A page's
    instructions keep their executor after the first time, as long as the word
    in memory is the same.
-   A32 and T32 have a table of their own in the page, with a place every 2 bytes,
-   made when the first such instruction runs there (`src/cpu/exec/aarch32_exec.c`).
 2. `src/cpu/decoder/` (generated) names the instruction and gives its fields.
 3. `src/cpu/exec/a64_gen.c` (generated from `tools/glue_table.py` and `tools/glue_table_fp.py`) turns the
    fields into the inputs of the instruction's pseudo-code. Every instruction
@@ -16,13 +14,18 @@
    reaches the registers and the memory through
    `src/cpu/exec/a64_target_profile.h`.
 
+A32 and T32 use their own decoders and generated executors. They share a cache
+with one entry every 2 bytes, made when the first such instruction runs on the
+page (`src/cpu/exec/aarch32_exec.c`).
+
 One instruction takes one clock.
 
 ## The JIT
 
-A block is a run of instructions within one 4 KiB page. One is translated when
-the pc has come to its first instruction 16 times
-(`DEVICE_CONFIG_ARMV8A_JIT_THRESHOLD`).
+A block is a run of instructions within one 4 KiB page. By default the first
+16 visits to its first instruction use the interpreter. The 17th visit can
+translate the block. `DEVICE_CONFIG_ARMV8A_JIT_THRESHOLD 0` allows translation
+on the first visit. Values above 60000 are ignored.
 
 - `src/cpu/jit/a64_jit_gen.c` comes from the same tables as the executors. For
   each instruction it says what a block does with it: host code of its own
@@ -138,20 +141,19 @@ program's entry; `MPIDR_EL1.Aff0` tells them apart. The registers, the TLB, the
 decode cache, the JIT's blocks and the exclusive monitor belong to a core, the
 memory and the devices to all.
 
-The cores run in turn in one thread of the host, each many instructions at a
-time (`src/main/athrill_core_scheduler.h` in Athrill's core). So several cores do
-not make a simulation faster: they make one with several cores possible. What
-the other cores do in the meantime is seen late:
+By default the cores take turns on one host thread
+(`src/main/athrill_core_scheduler.h` in Athrill's core). Each runs for up to
+1,024 clocks per round. `DEBUG_FUNC_MAX_BATCH_CLOCKS` sets the limit from 1
+to 8192 clocks. Zero or a value above 8192 selects 8192.
 
-- A write to the memory is seen by the others up to a round late: 1,024 clocks,
-  or what `DEBUG_FUNC_MAX_BATCH_CLOCKS` says. 1 makes the cores take turns after
-  every instruction.
+- A write to memory is seen by the others up to a round late. A limit of 1
+  makes the cores take turns after every instruction.
 - Accesses to devices and to the timers, and reads of the system counter,
   happen in the order of the clocks. A core that is ahead of another one stops
   before such an instruction (`ARMV8A_E_ORDER`) and does it when the others have
   come as far. An interrupt from another core is seen like a write.
 
-Neither depends on the host, so two runs do exactly the same, with the JIT and
+With the same virtual-time inputs, the order is repeatable with the JIT and
 without.
 
 - Linux starts the cores as on the Raspberry Pi 4 (`spin-table`): the program file
@@ -166,11 +168,12 @@ without.
 
 ### Cores in threads of their own (experimental)
 
-With `DEBUG_FUNC_PARALLEL_CORES 1` each core has a thread of the host
-(`src/main/athrill_core_parallel.h` in Athrill's core). It is there to meet what
-really happens at the same time, as on the real chip; two runs are not the same.
-Without the line nothing changes, and `-DATHRILL_ENABLE_PARALLEL_CORES=OFF`
-leaves the code out.
+On macOS and Linux, a single-machine build includes this mode by default.
+`DEBUG_FUNC_PARALLEL_CORES 1` gives each core a host thread
+(`src/main/athrill_core_parallel.h` in Athrill's core). It needs at least two
+cores, a batch above one clock and a run without the interactive debugger.
+Timing and the order of operations can vary between runs.
+`-DATHRILL_ENABLE_PARALLEL_CORES=OFF` leaves the code out.
 
 - Only computing and accesses to memory run at the same time. Before anything
   that others could notice in Athrill's own data the core stops
@@ -187,10 +190,10 @@ leaves the code out.
 - Small programs, locks, changed translations and changed code are tested
   (`test/order`), and Linux with a load on its four cores
   (`test/linux/run_parallel.sh`), and its network (`test/linux/network.py`).
-  ROS 2 nodes ran in it too, which is not a test of this repository.
-- It is there to be like the real board, not to be fast: the cores wait for each
-  other at each access to a device or the timer and at each TLBI. Under the
-  load program of the test it takes about twice the time of the standard mode.
+  The Ethernet test checks pings in both directions. For container networking
+  see `docs/configuration.md` in athrill-device.
+- The cores wait for each other at each access to a device or the timer and
+  at each TLBI.
 
 ## Several machines
 
@@ -206,7 +209,8 @@ that runs instructions gets the machine as an argument.
   HCR_EL2. The loop asks before an instruction, and only when a line or a
   virtual interrupt is set: programs without interrupts lose no speed.
 - `arm_common/arm_gicv2.h` is the interrupt controller, a GIC-400 with 256
-  interrupts and 16 priorities. `src/device/gic.c` puts it on the bus and
+  interrupts and 16 priorities visible to non-secure software.
+  `src/device/gic.c` puts it on the bus and
   drives the cores' IRQ lines after every change. Its registers are kept for
   each core, so an access carries the core's number
   (`src/device/mmio_region.h`).
@@ -218,25 +222,34 @@ that runs instructions gets the machine as an argument.
   interrupt, so that one comes at its count and every run is the same.
 - WFI halts the core until an interrupt is pending, masked or not.
   `DEBUG_FUNC_ENABLE_SKIP_CLOCK` lets the clock jump to the next one.
-- `src/device/device_tree.c` builds the board: the addresses of the GIC and
-  the timers' interrupts from the nodes `arm,gic-400` and `arm,armv8-timer`,
-  the devices with athrill-device's models, their interrupts at the GIC.
+- `src/device/device_tree.c` builds the board with athrill-device's models.
+  For a GIC board, use `arm,gic-400` or `arm,cortex-a15-gic` with `reg` for
+  the distributor and CPU interface. The `arm,armv8-timer` node gives the
+  timer interrupts as PPIs.
 
 The GIC is what Non-secure software sees after the Raspberry Pi 4's firmware
 has put every interrupt into Group 1: the registers of Group 0 read as zero,
 and all interrupts are IRQs. Left out are the GIC's part for virtual machines
 (GICH and GICV) and the physical SError and FIQ, which nothing raises.
 
-The BCM2837 of the Raspberry Pi Zero 2 W and 3 has no GIC. With the node
-`brcm,bcm2836-l1-intc` in the Devicetree, `src/device/bcm2837_interrupts.c` is in its
-place: the cores' controller, with the timers and the mailboxes that Linux uses for the
-interrupts between cores, and the devices' with its three banks. A device's
+The BCM2837 of the Raspberry Pi Zero 2 W and 3 has no GIC. It needs both
+`brcm,bcm2836-l1-intc` and `brcm,bcm2836-armctrl-ic`, each with `reg`.
+`src/device/bcm2837_interrupts.c` models the cores' controller, with fixed
+timer interrupts and the mailboxes for interrupts between cores, and the
+devices' controller with its three banks. The Zero 2 W test board gives the
+19.2 MHz counter frequency in `arm,armv7-timer`. A device's
 `interrupts` are then `<bank number>`. Left out are the FIQs, the local timer and the
 performance counters' interrupts. `src/device/interrupt_controller.c` hands an
 interrupt to the one that the board has.
 
 With `arm,cortex-a53` as the processor's node the cores have the Cortex-A53's
 identification registers. The instructions are the same as the Cortex-A72's here.
+
+The `virt` and Raspberry Pi 4 test boards use a GIC. The Pi 4 models a Cortex-A72,
+GPIO, SPI, I2C, PWM and virtio Ethernet. The Zero 2 W models a Cortex-A53,
+448 MiB of RAM, SD, GPIO, SPI, three I2C controllers, PWM and a watchdog.
+Its small Linux image uses virtio Ethernet. Raspberry Pi OS uses a W5500 on
+SPI0 by default. See [the Linux tests](testing.md#linux-testlinux).
 
 ## 32-bit programs
 
@@ -261,6 +274,16 @@ python3 ../athrill-arm-common/tools/generate_a64_decoder.py armv8a <Instructions
 python3 ../athrill-arm-common/tools/generate_a64_sysreg.py armv8a <Registers.json> AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09 src/cpu/decoder
 python3 tools/generate_glue.py
 ```
+
+For the A32 and T32 decoders, executors, JIT tables and tests, set
+`ATHRILL_INSTRUCTIONS_JSON` to the path of the same `Instructions.json`:
+
+```bash
+python3 -B tools/generate_aarch32.py --common ../athrill-arm-common "$ATHRILL_INSTRUCTIONS_JSON"
+```
+
+Add `--check` to verify the files. Pass `-DATHRILL_INSTRUCTIONS_JSON=path/to/Instructions.json`
+to CMake to add `generate_aarch32-up-to-date` to CTest.
 
 ## Choices the architecture leaves open
 

@@ -1,38 +1,56 @@
-# athrill-target-armv8a
+# Athrill Armv8-A: a Raspberry Pi on your computer
 
-An Armv8-A (AArch64) target for the [Athrill](https://github.com/toppers/athrill)
-CPU emulator. The goal is to run the Linux of a Raspberry Pi 4 (Cortex-A72),
-and on it the unmodified software of the
-[Raspberry Pi Mouse](https://github.com/rt-net/raspimouse_description), as a
-Hakoniwa simulation.
+[![ctest](https://github.com/hakoniwalab/athrill-target-armv8a/actions/workflows/ctest.yml/badge.svg)](https://github.com/hakoniwalab/athrill-target-armv8a/actions/workflows/ctest.yml)
 
-## Status
+**The Raspberry Pi OS of your SD card starts on an emulated Raspberry Pi Zero 2 W, with its own kernel, drivers and
+settings.** Log in on the serial console or with ssh. The card is only read.
 
-Stages 1 to 4 of 6 are done: Raspberry Pi's Linux 6.12 boots to a shell on the
-board of a Raspberry Pi 4, and the mouse's own driver runs on it unmodified. In
-stage 5 the mouse finds its way through a maze in a physics simulation.
+On macOS or Linux, run `python3 tools/raspberry_pi_os/boot.py my-card.img` after building. A whole `.img.xz` works too.
+Use `--user me` for a new system. The guest writes to `raspberry-pi/card.img`. With ssh enabled, use `127.0.0.1:2222`.
+Use `--screen` for VNC at `127.0.0.1:5901`, `--wifi` for the open 2.4 GHz `athrill` network, `--bluetooth` or `--can`.
 
-| Stage | What | State |
-|---|---|---|
-| 1 | Integer instructions (Armv8.0-A and CRC32), bare-metal programs, a console | done |
-| 2 | Exceptions, system registers, virtual memory, interrupts and timers, a small operating system with two tasks | done |
-| 3 | Linux | boots to a shell on the Raspberry Pi 4's board |
-| 4 | The Raspberry Pi 4's devices for the mouse's driver | GPIO, SPI with the distance sensors, I2C with the pulse counters, PWM for the motors: the mouse's own driver runs unmodified |
-| 5 | Hakoniwa and MuJoCo | the motors turn the wheels of a mouse in a physics simulation, its distance sensors see the walls there, and a program on Linux finds the way through a maze |
-| 6 | ROS 2 | Linux has a network with other machines, such as a container with ROS 2 |
+This is the Armv8-A (Cortex-A53 and Cortex-A72) target of [Athrill](https://github.com/toppers/athrill), a lightweight
+emulator with an exact virtual clock. With cores taking turns, the same virtual-time inputs give the same run.
 
-Up to four cores run (`-c 4`), with Linux too. They take turns in one thread of
-the host: programs that need more than one core keep their times, but a
-simulation does not get faster by them.
+## Where to start
+
+| You want to | Go to |
+| --- | --- |
+| **Start the Raspberry Pi OS of an SD card** | [Raspberry Pi OS from your SD card](docs/raspberry-pi-os.md) (macOS, Linux) |
+| Build `athrill3` and run a first program | [Build and test](#build-and-test) |
+| Know how it works, and how it is checked | [docs/design.md](docs/design.md), [docs/testing.md](docs/testing.md) |
+
+## What runs
+
+| Board | What is there |
+| --- | --- |
+| Raspberry Pi Zero 2 W | Raspberry Pi OS Lite (64-bit) from the image of an SD card: four cores, SD card, serial console, GPIO, SPI, I2C, PWM, Ethernet (a W5500 on SPI), Wi-Fi to an open access point, Bluetooth LE between machines, CAN (an MCP2515 on SPI), a screen with keyboard and mouse for a VNC viewer. 32-bit programs (`armhf`) run on the 64-bit system |
+| Raspberry Pi 4 | Raspberry Pi's Linux 6.12.123 with BusyBox, built for the tests, with up to four cores and virtio Ethernet. The [Raspberry Pi Mouse driver](docs/testing.md#the-raspberry-pi-mouses-driver) uses GPIO, SPI, I2C and PWM with its board number set to 4 |
+| QEMU's `virt` | the same Linux, for comparison with QEMU |
+| None, or one of your own from a Devicetree | bare-metal programs and a two-task OS, with A64, A32 and T32 code |
+
+`virt` and Pi 4 use a GIC. The Zero 2 W uses BCM2837 interrupts and 448 MiB of RAM. It also boots the small Linux
+image with virtio Ethernet. Raspberry Pi OS uses the W5500 by default. See [Linux](docs/testing.md#linux-testlinux).
+
+Not there: the GPU, the camera, sound, WPA and 5 GHz Wi-Fi, Classic Bluetooth, and a 32-bit Raspberry Pi OS. The whole
+list for the Zero 2 W is in [What is there](docs/raspberry-pi-os.md#what-is-there).
+
+A64 includes floating point and SIMD. With `DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1`, a 64-bit kernel can run
+32-bit ARM and Thumb programs with VFP and Advanced SIMD. The card launcher sets this option and requests the JIT.
+
+Up to four cores run (`-c 4`). By default they take turns on one host thread. On macOS and Linux, a single-machine
+build can run each core in its own thread with `DEBUG_FUNC_PARALLEL_CORES 1`. This experimental mode tests concurrency.
+Runs can differ in timing and order ([design](docs/design.md#cores-in-threads-of-their-own-experimental)).
 
 ## Build and test
 
-Expected next to this checkout: `athrill` (the core),
-[athrill-arm-common](https://github.com/hakoniwalab/athrill-arm-common) (the
-meaning of the instructions, the interrupt controller) and
-[athrill-device](https://github.com/hakoniwalab/athrill-device) (the board from
-a Devicetree), which needs libyaml (`brew install libyaml`,
-`apt install libyaml-dev`).
+Check out `athrill` (the core), [athrill-arm-common](https://github.com/hakoniwalab/athrill-arm-common)
+(instructions and interrupts) and [athrill-device](https://github.com/hakoniwalab/athrill-device)
+(the board from a Devicetree) next to this checkout. Use the commits in [versions.txt](versions.txt).
+
+Use C and C++ compilers, CMake 3.16 or newer and threads. CMake finds libyaml through `pkg-config` (`yaml-0.1`).
+Install libyaml with `brew install libyaml` or `apt install libyaml-dev`, or set `ATHRILL_DEVICE_YAML_SOURCE_DIR`
+to its sources. The tests need Python 3 and a POSIX shell.
 
 ```bash
 cmake -S . -B build
@@ -40,9 +58,9 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-`tools/hako.py` does the same with Python alone, for the Recipe `athrill-armv8a-build` of the
-[Hakoniwa Business Pack](https://github.com/hakoniwalab/hakoniwa-business-pack): it builds `athrill3` with the JIT, runs
-the first program and installs it as `athrill3-armv8a`. It takes [sljit](https://github.com/zherczeg/sljit) and
+`tools/hako.py` drives CMake from Python. It uses `cmake --fresh` and enables the JIT by default. `build` builds
+only `athrill3`, `smoke` checks the hello program, `test` builds and runs the CTest suite, and `install` installs
+`athrill3-armv8a`. It takes [sljit](https://github.com/zherczeg/sljit) and
 [libyaml](https://github.com/yaml/libyaml) from checkouts next to this one. On Windows it builds with
 [Zig](https://ziglang.org) and Ninja; Visual Studio is not needed.
 
@@ -50,6 +68,7 @@ the first program and installs it as `athrill3-armv8a`. It takes [sljit](https:/
 python3 tools/hako.py doctor
 python3 tools/hako.py build
 python3 tools/hako.py smoke
+python3 tools/hako.py test
 python3 tools/hako.py --install-dir ../install install
 ```
 
@@ -77,18 +96,24 @@ computers side by side, each in a thread of its own. The cores of one machine th
 STM32, runs these computers beside its own machines
 ([docs/multi-instance.md](https://github.com/toppers/athrill/blob/master/docs/multi-instance.md) in the core).
 
+Build CPU modules on macOS or Linux from the same core checkout. Use `--console-port` with `athrill-console`
+for individual consoles, or `--device-bus <module> --bus-config <json>` for shared buses.
+`athrill3 --test FILE --record run.txt --junit result.xml` runs console tests in virtual time.
+On macOS and Linux, named tests can fork from one boot.
+
 ## The JIT
 
-`-DATHRILL_ENABLE_JIT=ON` builds a JIT in, which turns blocks of instructions
-into the host's code. It needs [sljit](https://github.com/zherczeg/sljit) at
-the commit 23d64b7 next to this checkout, or at `ATHRILL_SLJIT_DIR`. It is off
+`-DATHRILL_ENABLE_JIT=ON` builds a JIT that translates A64, A32 and T32 blocks into host code.
+It needs [sljit](https://github.com/zherczeg/sljit) at
+the commit of [versions.txt](versions.txt) next to this checkout, or at `ATHRILL_SLJIT_DIR`. It is off
 until the device configuration says
 
 ```text
 DEVICE_CONFIG_ARMV8A_JIT 1
 ```
 
-Results, clocks and output are the same with it and without. With
+With cores taking turns and the same virtual-time inputs, the JIT and interpreter should give the same results,
+clocks and output. Device tick skipping is built in by default. Enable it for a run with
 
 ```text
 DEVICE_CONFIG_DEVICE_TICK_SKIP 1
@@ -98,9 +123,9 @@ the devices that support it are asked again only when their next event is due.
 
 ## Documents
 
-- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start the Raspberry Pi OS of your SD card on the Raspberry Pi Zero 2 W's board
+- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start Raspberry Pi OS from your SD card on the Zero 2 W
 - [docs/design.md](docs/design.md): how an instruction runs, and the sources
-- [docs/testing.md](docs/testing.md): how the instructions, floating point and SIMD, exceptions, address translation, interrupts, several cores, the UART, GPIO, a small operating system and Linux are checked
+- [docs/testing.md](docs/testing.md): how to run the tests, from single instructions to Linux on several cores
 
 ## Licence
 
