@@ -1,21 +1,56 @@
 # Testing
 
+## What CTest runs
+
+From the root of the checkout, `ctest --test-dir build -N` lists the tests
+for that build. The bare-metal ELFs, expected output and board files are in
+the checkout. The suite needs Python 3 and a POSIX shell.
+
+- Generated files: `generate_glue-up-to-date`, `generate_insn_tests-up-to-date`,
+  `generate_fpsimd_tests-up-to-date`, `generate_exception_tests-up-to-date`
+  and `generate_test_dtb-up-to-date`. Setting `ATHRILL_INSTRUCTIONS_JSON`
+  adds `generate_aarch32-up-to-date`.
+- Programs: `hello`, `insn`, `fpsimd`, `exception`, `fptrap`, `mmu`,
+  `interrupt`, `tasks`, `uart`, `gpio`, `smp`, `parallel` and `order`.
+- AArch32: `aarch32-exceptions` and the programs `aarch32`, `aarch32-insn`,
+  `aarch32-system`, `aarch32-tasks32`, `aarch32-vfp` and `aarch32-neon`.
+  The runner uses the ELFs, `.expected` files, `memory.txt` and `device.txt`
+  in `test/aarch32/` and the board in `test/interrupt/board.dtb`.
+- The interrupt controllers and card launcher: `bcm2837-interrupts` and
+  `raspberry-pi-os`.
+- With parallel cores: `parallel-threads` and `order-threads`. With the JIT
+  too, `order-threads-jit-visits` uses a threshold of 2.
+- With multi-instance in place of parallel cores: `machines`, `machines-end`
+  and `test-file-echo`. On POSIX this adds `console-input` and, with a CPU
+  module, `console-input-module`. With the JIT it also adds `machines-jit`.
+
+For optional images see [Linux](#linux-testlinux). To remake the QEMU
+references, first build the toolchain image. For example, for AArch32:
+
+```bash
+docker build -t athrill-armv8a-toolchain docker/
+test/aarch32/build.sh
+```
+
 ## The JIT (`test/jit`)
 
-With `ATHRILL_ENABLE_JIT` every test of `athrill3` is there twice: `<name>`
-and `<name>-jit`, which has to give the same output with the JIT
-(`ATHRILL_TEST_JIT` in the scripts). The small programs translate everything at
-its first visit.
+With `ATHRILL_ENABLE_JIT`, each test registered by `add_athrill_test` also
+has a `-jit` variant. The scripts use `ATHRILL_TEST_JIT` for the threshold:
+0 for the small programs and their threaded variants, 16 for the Linux tests.
+The launcher, console, test-file and unit tests have separate registrations.
 
-`jit-diff` compares the JIT with the interpreter directly: 200,000 random
-programs of 64 instructions, with branches, exceptions, device accesses and
-address translation at EL2, EL1 and EL0, from random registers. Registers,
-flags, memory, clock and exceptions have to be the same. It fails too when one
-of the 222 instructions with a translation of their own did not run.
-Then 100,000 random programs run at EL0, one half of each A32, the other T32, with
-branches between them, IT blocks, wide instructions over a page's end, checked
-alignment and big-endian data. All of the 209 A32 and 265 T32 instructions with a
-translation of their own have to run.
+`jit-diff` compares the JIT with the interpreter directly. By default it
+makes 200,000 random A64 programs of 64 words, with branches, exceptions,
+device accesses and address translation at EL2, EL1 and EL0, from random
+registers. Registers, flags, memory, clock and exceptions have to be the same.
+
+Then 100,000 mixed programs run at EL0. Each has half its code area in A32
+and half in T32, with branches between them, IT blocks, wide instructions
+over a page's end, checked alignment and big-endian data.
+
+The test checks that all 217 A64, 209 A32 and 265 T32 entries with their own
+translators run. Its A64 coverage count also includes five entries that call
+the executor and end the block, giving 222 in all.
 
 Directed programs in it change what the blocks were made for while these lead
 to each other: the code itself, the translation of a page (TLBI by address and
@@ -324,13 +359,14 @@ In the debugger, send a byte with `serial 0 a` while the CPU is stopped.
 On POSIX, use `--console stdio` for one machine or `--console-port` before the first
 `--machine` and connect with `athrill-console --port <port> --machine-id <n>`.
 
-With `ATHRILL_ENABLE_MULTI_INSTANCE=ON`, build the echo program with the same
-AArch64 GNU tools as `test/uart` and run the two-machine TCP test.
-CTest skips it until `echo.elf` exists.
+Use a multi-instance POSIX build for the two-machine TCP test. The checkout
+includes `test/console_input/echo.elf`. If it is missing, `console-input`
+skips with status 77 and CMake disables `test-file-echo` at configure time.
+`test/console_input/build.sh` rebuilds the ELF with the AArch64 GNU tools.
+Run CMake again after restoring it.
 With `ATHRILL_BUILD_CPU_MODULE=ON` a second test runs machine 1 with `--cpu`.
 
 ```bash
-test/console_input/build.sh
 ctest --test-dir build -R console-input --output-on-failure
 ```
 
@@ -363,9 +399,9 @@ test/run.sh build/athrill3 gpio
 ```
 
 The levels of inputs and the Raspberry Pi 4's registers are in athrill-device's
-`tests/test_bcm2835_gpio.c`. The model has no events (interrupts) and the pull
-resistors have no effect: the mouse's driver does not use the former, and an
-input that nothing drives is low.
+`tests/test_bcm2835_gpio.c`. With interrupt lines in the Devicetree, the model
+detects enabled input edges and levels, latches them in GPEDS and raises IRQs.
+It generates no output events. Pull resistors have no effect on input levels.
 
 ## Linux (`test/linux`)
 
@@ -381,9 +417,35 @@ test/linux/run_athrill.sh build/athrill3 virt
 test/linux/run_athrill.sh build/athrill3 raspi4
 ```
 
-`fetch.sh` downloads about 280 MB. Linux and BusyBox are GPL: their sources and
-the built files (`test/linux/build/`) are not part of this repository, and
-CTest has the tests `linux-virt`, `linux-raspi4`, `linux-raspizero2w` and the ones with `-smp` only where they are.
+Linux and BusyBox are GPL. Their sources and the built files are separate
+from the checkout. Run CMake again after making the images. It checks for
+the files below at configure time. Generated files are in `test/linux/build/`.
+The scripts also use the checked-in board, memory, command and reference files.
+
+For the first four rows CMake needs `linux-raspi4.elf` as well as the files
+listed. The Pi 4 and network tests use `test/raspi4/board.dtb`. The Zero 2 W
+and user32 tests use `test/raspizero2w/board.dtb`.
+
+| CTest names | Other checks at configure time |
+|---|---|
+| `linux-virt`, `linux-raspi4`, `linux-network` | None |
+| `linux-raspizero2w`, `linux-raspizero2w-smp` | `linux-raspizero2w-smp.elf` |
+| `linux-virt-smp`, `linux-raspi4-smp` | `linux-raspi4-smp.elf` |
+| `linux-virt-threads`, `linux-raspi4-threads`, `linux-network-threads` | Parallel cores and `linux-raspi4-stress.elf` |
+| `linux-user32`, `linux-user32-threads` | `linux-user32.elf`. The second needs parallel cores. |
+| `test-file-login` | Multi-instance and `linux-login.elf` |
+| `test-file-two` | Multi-instance and `linux.elf` |
+
+To run the tests, also supply these files:
+
+- `linux-virt`, `linux-virt-smp` and `linux-virt-threads` all need `board.dtb`.
+  Their images are `linux.elf`, `linux-smp.elf` and `linux-stress.elf`, respectively.
+- `linux-raspizero2w` needs `linux-raspizero2w.elf`.
+- `linux-network-threads` needs `linux-raspi4-smp.elf`.
+- `test-file-login` needs `board-login.dtb` and `test-file-two` needs `board.dtb`.
+
+JIT builds add a `-jit` variant to each `linux-` test in the table. The
+`test-file-` tests have no separate JIT variants.
 
 `build.sh` puts the kernel, the root file system and the Devicetree
 (`tools/generate_test_dtb.py`) into one file, `linux.elf`, which QEMU's `virt`
@@ -428,10 +490,9 @@ QEMU are those above, the processor's once for each core.
 
 `linux-stress.elf` and `linux-raspi4-stress.elf` have the load program `stress.c`
 too. `run_parallel.sh` boots them once in the standard mode and then again and
-again with a thread for each core. No two of these runs are the same, but the
-shell has to print the same 111 lines each time. Only the kernel's notice
-`hrtimer: interrupt took <n> ns` is taken out of both: it comes once at most, when
-timers follow each other closely, in the standard mode too.
+again with a thread for each core. Each threaded run must match the standard
+run's shell output after filtering the kernel's `hrtimer: interrupt took <n> ns`
+notice.
 
 ```bash
 ATHRILL_TEST_JIT=16 test/linux/run_parallel.sh build/athrill3 raspi4 10
@@ -449,8 +510,7 @@ the order (`stress.expected`; Linux on a real Arm processor prints the same):
 | code | a function is written anew while the other cores call it |
 | moves | floating point that goes from core to core, with signals |
 
-CTest: `linux-virt-threads` and `linux-raspi4-threads`, with `-jit` too, and
-`linux-network-threads`, the network's test below with four cores.
+The `linux-network-threads` test below also uses four cores.
 
 ### 32-bit programs
 
@@ -481,7 +541,8 @@ QEMU's Raspberry Pi 3A+ (`user32.expected`):
 | library | C++ exceptions, a deep stack, a file above 4 GB, printed numbers |
 | kernel functions | the page of helpers at 0xFFFF0000 and the clock without a system call |
 
-CTest: `linux-user32` and `linux-user32-threads`, with `-jit` too.
+`run_user32.sh` enables AArch32 at EL0 and compares the shell output with
+`user32.expected`.
 
 ### The Raspberry Pi 4's board
 
@@ -580,7 +641,8 @@ inputs. The launcher tests cover the seeded and path-based addresses and Bluetoo
 queries. `brcm-data` checks split CMD53 transfers in both directions for every Ethernet
 length from 14 to 1518 bytes, frame abort and recovery, BDC headers, address filters,
 credits across sequence wrap and room for a control reply. The launcher tests check the
-ports and `device.txt` with and without `--wifi`. Run these without sockets.
+ports and `device.txt` with and without `--wifi`. For the device tests, use the separate
+[athrill-device build](#can-on-the-zero-2-w) below.
 
 ```bash
 ctest --test-dir ../athrill-device/build -R '^(brcm-|sdpcm|bcdc|sdio-)'
@@ -624,15 +686,12 @@ Expect no replies. The TX packet count should rise with zero errors and no SDIO
 failure in `dmesg`. After disconnect, `iw` should report `Not connected`.
 The `carrier` file still reads 1 there. This was not compared with a real board.
 
-[Raspberry Pi OS](raspberry-pi-os.md) boots on it with its own kernel and Devicetree, from the
-image of its card. No test here does this, because the image is not part of the repository.
-`raspberry-pi-os` (`test/raspberry_pi_os`) tests the tool that starts it, with images,
-Devicetrees and settings that the test makes, and with a kernel of 14 instructions that shows
-the Devicetree's address and switches the board off or restarts it.
-
-How the tool applies overlays was compared with Raspberry Pi's own `dtmerge`, on that system: each
-of the 293 overlays that `dtmerge` applies to the Zero 2 W's Devicetree, and 29 uses of parameters.
-The results are the same.
+The `raspberry-pi-os` CTest checks the [card launcher](raspberry-pi-os.md) with
+synthetic images, Devicetrees, overlays and settings. A small kernel reads
+the first two bytes at the Devicetree address, sends them to the UART and
+switches the board off or restarts it.
+The manual CAN and Bluetooth tests below boot Raspberry Pi OS from a supplied
+card image.
 
 QEMU's Raspberry Pi 3A+ has the same chip and as much memory, and boots the same files:
 
@@ -652,7 +711,7 @@ devices, the timers and the mailboxes of the four cores, from Broadcom's documen
 
 ### The Raspberry Pi Mouse's driver
 
-RT Corporation's kernel module `rtmouse` runs on this board. It is GPL and not
+The kernel module `rtmouse` runs on this board. It is GPL and not
 part of this repository; `build.sh` takes the directory with its sources
 (`src/drivers` of <https://github.com/rt-net/RaspberryPiMouse>, tested at commit
 2671fd0) as a second argument:
@@ -665,7 +724,8 @@ test/linux/run_athrill.sh build/athrill3 rtmouse
 The sources are used as they are but for `RASPBERRYPI`, the board's number,
 which users of the driver set too: 4 for the Raspberry Pi 4. The driver needs a
 driver for every device on the SPI bus, so the kernel has `spidev`, as Raspberry
-Pi OS has. CTest has the test `linux-rtmouse` where the driver has been built.
+Pi OS has. CMake registers `linux-rtmouse` and its JIT variant in a JIT build
+when `test/linux/build/linux-rtmouse.elf` exists at configure time.
 
 `commands-rtmouse.txt` uses the driver's files in `/dev` only, and `devmem` to
 look at the pins. The expected values (`rtmouse.expected`) are worked out by hand:
@@ -686,39 +746,48 @@ GPIO model has no pull-up resistors.
 
 ### CAN on the Zero 2 W
 
-Build with `-DATHRILL_ENABLE_MULTI_INSTANCE=ON -DATHRILL_ENABLE_PARALLEL_CORES=OFF` and build the bus
-in athrill-device. The bare-metal test uses Clang and llvm-objcopy to build two small programs. The two
+Build the target with `-DATHRILL_ENABLE_MULTI_INSTANCE=ON -DATHRILL_ENABLE_PARALLEL_CORES=OFF`.
+For the device tests and `athrill_device_bus.so`, build athrill-device separately:
+
+```sh
+cmake -S ../athrill-device -B ../athrill-device/build -DBUILD_TESTING=ON -DATHRILL_DEVICE_BUILD_BUS=ON
+cmake --build ../athrill-device/build -j4
+```
+
+The bare-metal test uses Clang and llvm-objcopy to build two small programs. The two
 machines transmit together and check the other machine's ID and payload over SPI. The test compares
 the consoles and the bus counts twice at each of 40 µs and 1 ms.
 
 ```sh
 python3 test/raspberry_pi_os/can_machines.py build/athrill3 ../athrill-device/build/athrill_device_bus.so
-python3 test/raspberry_pi_os/can.py build/athrill3 ../athrill-device/build/athrill_device_bus.so pi/card.img
+python3 test/raspberry_pi_os/can.py build/athrill3 ../athrill-device/build/athrill_device_bus.so my-card.img
 ```
 
-The second command uses a 64-bit Raspberry Pi OS card with Python 3, iproute2 and the MCP2515 driver.
-It copies the card for each machine and starts a shell on the serial console to run the SocketCAN test.
+For `can.py`, supply a whole, uncompressed 64-bit Raspberry Pi OS image with Python 3,
+iproute2 and the MCP2515 driver. Each machine boots its own copy. The script compares
+the CAN records from two runs and checks an unacknowledged transmission on a single
+machine. Use `--alone` to run only that last check.
 
 ### Bluetooth on the Zero 2 W
 
-With the same build and the bus of athrill-device:
+Use the same build and bus. Here the image can also be an `.img.xz` file.
 
 ```sh
-python3 test/raspberry_pi_os/bluetooth.py build/athrill3 ../athrill-device/build/athrill_device_bus.so pi/card.img
+python3 test/raspberry_pi_os/bluetooth.py build/athrill3 ../athrill-device/build/athrill_device_bus.so my-card.img
 ```
 
-The card has a 64-bit Raspberry Pi OS with BlueZ, as Raspberry Pi OS Lite has it. Each machine starts its own copy. One
-offers a value of GATT and advertises. The other finds it with `bluetoothctl`, connects, reads 60 bytes, writes 36, gets
-60 by a notification and disconnects. Then it connects three times more. Each time it reads another value than before,
-writes one and disconnects. The test does all this twice (`--runs` has another number) and compares both consoles and the
-counts of the bus. The last line is a number made from them, to compare runs with a busy and an idle computer.
+Each machine boots a copy of 64-bit Raspberry Pi OS with BlueZ. The server advertises a
+GATT value on the shared radio bus. The client finds it with `bluetoothctl`, connects,
+reads 60 bytes, writes 36 and disconnects. With local notifications it also checks a
+60-byte notification.
 
-`bluetoothctl` of the older Raspberry Pi OS (bookworm, BlueZ 5.66) cannot send a notification. With that card the test
-says so and checks the rest.
+On each of three reconnects, the client checks the preceding value and writes another.
+With local notifications the server supplies the new value. With BlueZ 5.66 the client
+reads its preceding write and the test skips the notification check.
 
-The test sets `Channels = 1` in BlueZ's `main.conf` on its copies. `--as-is` leaves the settings of the card.
-The system of 2026-12-24 (trixie, BlueZ 5.82) passes like this. With bookworm the first connection then does not have the
-services within 30 seconds, and the test fails. The three after it work.
+The test sets `Channels = 1` in BlueZ's `main.conf` on its copies. `--as-is` keeps the
+card's settings. The script compares both consoles and the bus counts across two runs
+by default. Use `--runs` to change the number of runs.
 
 ### The Raspberry Pi Mouse in a world (`test/raspimouse`)
 
@@ -739,9 +808,10 @@ The model has to have the mouse's four distance sensors. If their implementation
 is in a library of its own, give it and the name of the function that registers it
 as two more arguments. CTest has the tests
 `raspimouse-motors`, `raspimouse-odometry`, `raspimouse-sensors` and `raspimouse-maze` when `ATHRILL_RASPIMOUSE_PLUGIN`,
-`ATHRILL_RASPIMOUSE_MANIFEST` and, for sensors, `ATHRILL_RASPIMOUSE_SENSORS`
-(`<library>;<function>`) are given to CMake. Three runs have to give the same
-output and the same trace of the world, with all digits.
+`ATHRILL_RASPIMOUSE_MANIFEST` and `test/linux/build/linux-rtmouse.elf` are
+present at configure time. With the JIT each has a `-jit` variant with threshold 16.
+The optional `ATHRILL_RASPIMOUSE_SENSORS` (`<library>;<function>`) applies to all four.
+Three runs have to give the same output and the same trace of the world, with all digits.
 
 `motors` tests the way from the driver to the wheels' motors. The mouse drives
 forward and back, in a curve and turns on the spot, by `/dev/rtmotor0`; then the
@@ -752,13 +822,12 @@ follow the motors is up to the model.
 `odometry` tests the model too. `drive.c`, a program on Linux, drives by
 `/dev/rtmotor_raw_l0` and `/dev/rtmotor_raw_r0` and works out from
 `/dev/rtcounter_l1` and `/dev/rtcounter_r1` where the mouse is: with wheels of
-48 mm, 92.5 mm apart, and 400 pulses a turn, as RT Corporation's
+48 mm, 92.5 mm apart, and 400 pulses a turn, as the
 [ROS 2 driver](https://github.com/rt-net/raspimouse2) has them. The place and the
 direction may be 3 % off those in the world. The program speeds up and slows down
-in 200 ms. When the motors start and stop at once, the mouse skids by 1 to 3 mm,
-which is up to 5 % of a movement of half a second. Two things in a model matter
+in 200 ms. Two things in a model matter
 most: its motors have to hold the angle as stepper motors do, not only the speed,
-and the body's underside has to slide easily (RT Corporation's model has friction
+and the body's underside has to slide easily (the model has friction
 0.1 there and 2 at the wheels).
 
 `sensors` tests the way from the walls to `/dev/rtlightsensor0`. The mouse, in a
@@ -776,9 +845,7 @@ with nothing but the files of the mouse's driver. The world must have such a maz
 cells of 18 cm, the start at x = y = 0 with the way open in the direction of x,
 and the goal 7 cells ahead and 7 to the right. The mouse has to go through the
 cells that the program says, to end within 2 cm of the middle of the goal, and
-never to touch a wall. In the maze used so far these are 92 moves in 132 s of
-simulated time, and the mouse is never nearer to a wall than 6.6 mm; when it turns
-in the very middle of a cell, 9 mm are left. A model whose wheels do not follow
+never to touch a wall. A model whose wheels do not follow
 the motors' steps closely enough does not get to the goal.
 
 ## The decoder
@@ -805,8 +872,7 @@ arm-linux-gnueabihf-gcc -O2 -mfpu=neon-vfpv4 -static -mthumb -o speed-t32 test/l
 aarch64-linux-gnu-gcc -O2 -static -o speed-a64 test/linux/speed/speed.c
 ```
 
-`speed-t32 calls 60` writes `begin calls`, does the work 60 times and writes `end calls` with the guest's time and a
-number made from the results. The number is the same for all three programs. The host's time between the two lines is the
-one to compare. The guest's time is a number of instructions, because an instruction takes one clock.
-`speed-a64 run gzip /bin/gzip -kf file` does the same around another program. A program that waits, as Perl does for the
-first random numbers after the start, has the time it waits in the guest's time too.
+`speed-t32 calls 60` writes `begin calls`, does the work 60 times and writes `end calls`
+with elapsed guest time in nanoseconds from `CLOCK_MONOTONIC` and a result checksum.
+`speed-a64 run gzip /bin/gzip -kf file` reports the child's wait status in the last field.
+The guest time includes waits. Compare host elapsed time between `begin` and `end` for performance.
