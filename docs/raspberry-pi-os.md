@@ -3,7 +3,7 @@
 `tools/raspberry_pi_os/boot.py` starts the Raspberry Pi OS of an SD card on Athrill's
 Raspberry Pi Zero 2 W: with the kernel, the Devicetree and the settings that are on the
 card. The card is not changed. You give the tool an image of it, and the system works on a
-copy of the image.
+copy of the image. `--board pi4` starts it on a [Raspberry Pi 4](#raspberry-pi-4) instead.
 
 These instructions are for macOS and Linux.
 
@@ -191,6 +191,24 @@ separate program such as `ethernet_tap.py`. With `--wifi --no-network` the acces
 is still there. Add `--wifi-port 7700` to connect your own program to `127.0.0.1:7700`.
 Use different ports for Wi-Fi and Ethernet. The card's Devicetree needs an enabled
 `mmcnr@7e300000`. Remove `dtoverlay=disable-wifi` before using `--wifi`.
+
+## Raspberry Pi 4
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi4 --dir raspberry-pi-4 --user me my-download.img.xz
+```
+
+The same image starts on a Raspberry Pi 4 Model B with 1 GB, with the card's
+`bcm2711-rpi-4-b.dtb` and the sections `[all]`, `[pi4]` and `[board-type=0x11]` of `config.txt`.
+Name the board at every start, and give each board a directory of its own. ssh, `--seed`,
+`--no-network`, `poweroff` and `reboot` work as on the Zero 2 W.
+
+| | |
+| --- | --- |
+| There | four Cortex-A72 cores taking turns, 948 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card on its own controller (EMMC2), the serial console, GPIO, SPI 0, I2C 0 and 1, PWM 0, the watchdog, Ethernet by a W5500 on SPI 0, `vcgencmd` |
+| Not there | the board's own Ethernet (GENET), PCIe with the USB sockets behind it, Wi-Fi, Bluetooth, CAN, the GPU, the DMA channels 11 to 14, virtual machines in the guest (KVM says that it is there, but it has no second translation stage) |
+
+`--wifi`, `--bluetooth` and `--can` are for the Zero 2 W only.
 
 ## What is there
 

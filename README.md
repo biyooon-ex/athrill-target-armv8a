@@ -3,7 +3,8 @@
 [![ctest](https://github.com/hakoniwalab/athrill-target-armv8a/actions/workflows/ctest.yml/badge.svg)](https://github.com/hakoniwalab/athrill-target-armv8a/actions/workflows/ctest.yml)
 
 **The Raspberry Pi OS of your SD card starts on an emulated Raspberry Pi Zero 2 W, with its own kernel, drivers and
-settings.** Log in on the serial console or with ssh. The card is only read.
+settings.** Log in on the serial console or with ssh. The card is only read. With `--board pi4` it starts on a
+Raspberry Pi 4.
 
 On macOS or Linux, run `python3 tools/raspberry_pi_os/boot.py my-card.img` after building. A whole `.img.xz` works too.
 Use `--user me` for a new system. The guest writes to `raspberry-pi/card.img`. With ssh enabled, use `127.0.0.1:2222`.
@@ -25,7 +26,7 @@ emulator with an exact virtual clock. With cores taking turns, the same virtual-
 | Board | What is there |
 | --- | --- |
 | Raspberry Pi Zero 2 W | Raspberry Pi OS Lite (64-bit) from the image of an SD card: four cores, SD card, serial console, GPIO, SPI, I2C, PWM, Ethernet (a W5500 on SPI), Wi-Fi to an open access point, Bluetooth LE between machines, CAN (an MCP2515 on SPI), a screen with keyboard and mouse for a VNC viewer. 32-bit programs (`armhf`) run on the 64-bit system |
-| Raspberry Pi 4 | Raspberry Pi's Linux 6.12.123 with BusyBox, built for the tests, with up to four cores and virtio Ethernet. The [Raspberry Pi Mouse driver](docs/testing.md#the-raspberry-pi-mouses-driver) uses GPIO, SPI, I2C and PWM with its board number set to 4 |
+| Raspberry Pi 4 | Raspberry Pi OS Lite (64-bit) from the image of an SD card ([how](docs/raspberry-pi-os.md#raspberry-pi-4)): four cores, SD card, serial console, GPIO, SPI, I2C, PWM and Ethernet by a W5500 on SPI, not the board's own. Also Raspberry Pi's Linux 6.12.123 with BusyBox, built for the tests, with up to four cores and virtio Ethernet. The [Raspberry Pi Mouse driver](docs/testing.md#the-raspberry-pi-mouses-driver) uses GPIO, SPI, I2C and PWM with its board number set to 4 |
 | QEMU's `virt` | the same Linux, for comparison with QEMU |
 | None, or one of your own from a Devicetree | bare-metal programs and a two-task OS, with A64, A32 and T32 code |
 

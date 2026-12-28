@@ -121,7 +121,8 @@ def base_blob():
         tree("aliases", {"serial0": b"/soc/serial@7e201000\0"}),
         tree("chosen", {"bootargs": b"from=dtb\0"}),
         tree("memory@0", {"reg": cells(0, 0)}),
-        tree("soc", {"ranges": cells(0x7E000000, 0x3F000000, 0x1000000)},
+        tree("soc", {"compatible": b"simple-bus\0", "#address-cells": cells(1), "#size-cells": cells(1),
+                     "ranges": cells(0x7E000000, 0x3F000000, 0x1000000)},
             tree("serial@7e201000", {"reg": cells(0x7E201000, 0x200), "status": b"okay\0"}),
             tree("spi@7e204000", {"reg": cells(0x7E204000, 0x200), "status": b"disabled\0", "phandle": cells(5)}),
             tree("mmc@7e300000", {"reg": cells(0x7E300000, 0x100)}),
@@ -133,6 +134,26 @@ def base_blob():
         tree("__symbols__", {"spi0": b"/soc/spi@7e204000\0", "gpio": b"/soc/gpio@7e200000\0", "uart": b"/soc/serial@7e201000\0",
                              "usb": b"/soc/usb@7e980000\0"}),
         tree("__overrides__", {"spi": cells(5) + b"status\0", "speed": cells(5) + b"spi-max-frequency:0\0"})))
+
+
+def pi4_blob():
+    """The nodes that a Raspberry Pi 4 has on buses of their own, whose addresses have two cells"""
+    root = Devicetree(base_blob()).root
+    root.properties["#address-cells"] = cells(2)
+    soc = root.child("soc")
+    soc.properties = {"compatible": b"simple-bus\0", "#address-cells": cells(1), "#size-cells": cells(1),
+                      "ranges": cells(0x7E000000, 0, 0xFE000000, 0x1800000, 0x7C000000, 0, 0xFC000000, 0x2000000)}
+    soc.children += [tree("avs-monitor@7d5d2000", {"reg": cells(0x7D5D2000, 0xF00)}), tree("i2c@7e205600", {"reg": cells(0x7E205600, 0x200)})]
+    emmc2 = {"compatible": b"brcm,bcm2711-emmc2\0", "reg": cells(0, 0x7E340000, 0x100), "status": b"okay\0"}
+    root.children += [
+        tree("emmc2bus", {"compatible": b"simple-bus\0", "#address-cells": cells(2), "#size-cells": cells(1),
+                          "ranges": cells(0, 0x7E000000, 0, 0xFE000000, 0x1800000)}, tree("mmc@7e340000", emmc2)),
+        tree("scb", {"compatible": b"simple-bus\0", "#address-cells": cells(2), "#size-cells": cells(2),
+                     "ranges": cells(0, 0x7C000000, 0, 0xFC000000, 0, 0x3800000, 6, 0, 6, 0, 0, 0x40000000)},
+             tree("pcie@7d500000", {"reg": cells(0, 0x7D500000, 0, 0x9310)}),
+             tree("ethernet@7d580000", {"reg": cells(0, 0x7D580000, 0, 0x10000), "status": b"okay\0"}),
+             tree("dma@7e007b00", {"reg": cells(0, 0x7E007B00, 0, 0x400)}))]
+    return blob(root)
 
 
 def can_blob():
@@ -377,9 +398,9 @@ class BootTest(unittest.TestCase):
                    [("vc4-kms-v3d.dtbo", blob(tree(""))), ("w5500.dtbo", w5500_blob()), ("disable-bt.dtbo", blob(tree(""))), ("dwc2.dtbo", dwc2_blob()),
                     ("mcp2515-can1.dtbo", can_blob())])
 
-    def program(self, screen=False, can=False, bluetooth=False, wifi=False, seed=None, board=None):
+    def program(self, screen=False, can=False, bluetooth=False, wifi=False, seed=None, board=None, model=boot.boards.ZERO2W):
         with contextlib.redirect_stdout(io.StringIO()) as output, card.BootPartition(self.image) as partition:
-            data = boot.make_program(partition, screen, can, bluetooth=bluetooth, wifi=wifi, seed=seed, board=board)
+            data = boot.make_program(partition, screen, can, bluetooth=bluetooth, wifi=wifi, seed=seed, board=board, model=model)
         entry, offset, count = struct.unpack("<QQ", data[24:40]) + struct.unpack("<H", data[56:58])
         segments = {}
         for i in range(count):
@@ -409,7 +430,7 @@ class BootTest(unittest.TestCase):
         self.assertNotEqual(chosen.properties["rng-seed"], Devicetree(self.program()[1][0x100000]).node("/chosen").properties["rng-seed"])
 
     def test_wifi_board(self):
-        with open(os.path.join(boot.BOARD, "board.dtb"), "rb") as file:
+        with open(boot.board_file(boot.boards.ZERO2W, "board.dtb"), "rb") as file:
             board = Devicetree(file.read())
         host = board.node("/mmcnr@3f300000")
         self.assertEqual(host.cells("reg"), [0, 0x3F300000, 0, 0x100])
@@ -563,6 +584,38 @@ class BootTest(unittest.TestCase):
         with self.assertRaisesRegex(boot.BootError, "conflicts"):
             self.program(bluetooth=True)
 
+    def test_pi4(self):
+        """Its own Devicetree, settings, memory and first code; what the board lacks is off on all buses."""
+        self.make_card(**{"bcm2711-rpi-4-b.dtb": pi4_blob(),
+                          "config.txt": b"[pi4]\ninitramfs i\n[pi02]\ninitramfs absent\n[all]\n"})
+        _, segments, output = self.program(model=boot.boards.PI4)
+        with open(os.path.join(boot.HERE, "start-pi4.bin"), "rb") as file:
+            self.assertEqual(segments[0], file.read())
+        self.assertEqual(segments[0][0xD8:0xF8], bytes(32))
+        self.assertIn(struct.pack("<I", 0xFE201000), segments[0])		# the UART
+        self.assertEqual(segments[0x8000000], b"initramfs")
+        result = Devicetree(segments[0x100000])
+        self.assertEqual(result.node("/system").cells("linux,revision"), [0xA03111])
+        self.assertEqual(result.node("/memory@0").cells("reg"), [0, 0, 948 << 20])
+        for path in ("/emmc2bus/mmc@7e340000", "/soc/serial@7e201000", "/soc/spi@7e204000", "/soc/avs-monitor@7d5d2000",
+                     "/soc/gpio@7e200000"):
+            self.assertIn(result.node(path).text("status"), ("", "okay"), path)
+        for path in ("/scb/pcie@7d500000", "/scb/ethernet@7d580000", "/scb/dma@7e007b00", "/soc/mmcnr@7e300000", "/soc/i2c@7e205600"):
+            self.assertEqual(result.node(path).text("status"), "disabled", path)
+        self.assertIn("not on this board: dma, ethernet, i2c, pcie", output)
+        self.make_card()
+        with self.assertRaisesRegex(boot.BootError, "not for a Raspberry Pi 4"):
+            self.program(model=boot.boards.PI4)
+
+    def test_pi4_options(self):
+        def parsed(*words):
+            with mock.patch("sys.argv", ["boot.py", *words]), contextlib.redirect_stderr(io.StringIO()):
+                return boot.parse()
+        self.assertEqual(parsed().board, "zero2w")
+        self.assertEqual(parsed("--board", "pi4", "--screen").screen, 5901)
+        for option in ("--wifi", "--bluetooth", "--can"):
+            self.assertRaises(SystemExit, parsed, "--board", "pi4", option)
+
     def test_seed(self):
         """The number alone makes the Ethernet address, and with the count of the starts the random numbers."""
         self.make_card()
@@ -605,7 +658,7 @@ class BootTest(unittest.TestCase):
         self.assertEqual(chip.cells("interrupts"), [24, 8])
         self.assertEqual(chip.cells("clocks"), [guest.node("/can1_osc").phandle])
         self.assertEqual(guest.node("/can1_osc").cells("clock-frequency"), [16000000])
-        with open(os.path.join(boot.BOARD, "board.dtb"), "rb") as file:
+        with open(boot.board_file(boot.boards.ZERO2W, "board.dtb"), "rb") as file:
             board = Devicetree(file.read())
         boot.add_can(board)
         spi = board.node("/spi@3f204000")
@@ -665,11 +718,13 @@ class BootTest(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("ATHRILL3"), "ATHRILL3 names no athrill3")
     def test_athrill(self):
         """The first code, the Devicetree's address and both ends of a system, on Athrill itself"""
-        for stay_off, status in ((0x555, boot.STATUS_OFF), (0, boot.STATUS_RESTART)):
-            self.make_card(**{"kernel8.img": self.small_kernel(stay_off)})
+        for board, stay_off, status in (("zero2w", 0x555, boot.STATUS_OFF), ("zero2w", 0, boot.STATUS_RESTART),
+                                        ("pi4", 0x555, boot.STATUS_OFF), ("pi4", 0, boot.STATUS_RESTART)):
+            self.make_card(**{"kernel8.img": self.small_kernel(stay_off, 0xFE if board == "pi4" else 0x3F),
+                              "bcm2711-rpi-4-b.dtb": pi4_blob()})
             directory = os.path.join(self.directory, "pi")
             options = types.SimpleNamespace(dir=directory, image=self.image, fresh=True, user=None, size=0, screen=None, can=False,
-                                            seed=None, bluetooth=False, wifi=False,
+                                            seed=None, bluetooth=False, wifi=False, board=board,
                                             athrill=os.environ["ATHRILL3"])
             machine = boot.Machine(options)
             with contextlib.redirect_stdout(io.StringIO()):
@@ -685,13 +740,13 @@ class BootTest(unittest.TestCase):
             self.assertIn(b"\xd0\x0d", result.stdout)
 
     @staticmethod
-    def small_kernel(stay_off):
+    def small_kernel(stay_off, peripherals=0x3F):
         """Writes the first two bytes of the Devicetree at x0 to the UART and has the watchdog reset the board."""
-        code = (0xD2A7E406,			# mov	x6, #0x3f200000
+        code = (0xD2A00406 | peripherals << 13,	# mov	x6, #0x3f200000, or 0xfe200000
                 0x914004C6,			# add	x6, x6, #0x1000
                 0xB9400001, 0xB90000C1,		# ldr	w1, [x0];  str	w1, [x6]
                 0x53087C21, 0xB90000C1,		# lsr	w1, w1, #8;  str	w1, [x6]
-                0xD2A7E207,			# mov	x7, #0x3f100000
+                0xD2A00207 | peripherals << 13,	# mov	x7, #0x3f100000
                 0x52AB4001,			# mov	w1, #0x5a000000
                 0x11000022 | stay_off << 10, 0xB90020E2,	# add	w2, w1, #stay_off;  str	w2, [x7, #0x20]
                 0x11000422, 0xB90024E2,		# add	w2, w1, #1;  str	w2, [x7, #0x24]
