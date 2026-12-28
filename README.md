@@ -150,7 +150,7 @@ the devices that support it are asked again only when their next event is due.
 
 ## Documents
 
-- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start Raspberry Pi OS from your SD card on the Zero 2 W
+- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start Raspberry Pi OS from your SD card on the Zero 2 W or the Raspberry Pi 4
 - [docs/design.md](docs/design.md): how an instruction runs, and the sources
 - [docs/testing.md](docs/testing.md): how to run the tests, from single instructions to Linux on several cores
 
