@@ -200,12 +200,13 @@ python3 tools/raspberry_pi_os/boot.py --board pi4 --dir raspberry-pi-4 --user me
 
 The same image starts on a Raspberry Pi 4 Model B with 1 GB, with the card's
 `bcm2711-rpi-4-b.dtb` and the sections `[all]`, `[pi4]` and `[board-type=0x11]` of `config.txt`.
-Name the board at every start, and give each board a directory of its own. ssh, `--seed`,
-`--no-network`, `poweroff` and `reboot` work as on the Zero 2 W.
+Name the board at every start, and give each board a directory of its own. ssh, `--screen`, `--seed`,
+`--no-network`, `poweroff` and `reboot` work as on the Zero 2 W. With `--screen` the keyboard and the mouse are on
+the USB-C socket, which `dtoverlay=dwc2,dr_mode=host` makes a host.
 
 | | |
 | --- | --- |
-| There | four Cortex-A72 cores taking turns, 948 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card on its own controller (EMMC2), the serial console, GPIO, SPI 0, I2C 0 and 1, PWM 0, the watchdog, Ethernet by a W5500 on SPI 0, `vcgencmd` |
+| There | four Cortex-A72 cores taking turns, 948 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card on its own controller (EMMC2), the serial console, GPIO, SPI 0, I2C 0 and 1, PWM 0, the watchdog, Ethernet by a W5500 on SPI 0, 32-bit programs, a display and USB keyboard and mouse with `--screen` |
 | Not there | the board's own Ethernet (GENET), PCIe with the USB sockets behind it, Wi-Fi, Bluetooth, CAN, the GPU, the DMA channels 11 to 14, virtual machines in the guest (KVM says that it is there, but it has no second translation stage) |
 
 `--wifi`, `--bluetooth` and `--can` are for the Zero 2 W only.
