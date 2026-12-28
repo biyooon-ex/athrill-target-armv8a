@@ -174,9 +174,23 @@ if(BUILD_TESTING)
   add_test(NAME raspberry-pi-os
     COMMAND "${CMAKE_COMMAND}" -E env "ATHRILL3=$<TARGET_FILE:athrill3>"
       "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test/raspberry_pi_os/test_boot.py")
+  # The shell-script tests start by themselves, on Windows with the sh of Git for
+  # Windows; without one they are not registered.
+  set(ARMV8A_TEST_SH)
+  if(WIN32)
+    find_program(ARMV8A_TEST_SH_EXECUTABLE NAMES sh
+      HINTS "$ENV{ProgramFiles}/Git/bin" "$ENV{ProgramFiles}/Git/usr/bin")
+    set(ARMV8A_TEST_SH "${ARMV8A_TEST_SH_EXECUTABLE}")
+    if(NOT ARMV8A_TEST_SH_EXECUTABLE)
+      message(STATUS "shell-script tests not registered: no sh (Git for Windows)")
+    endif()
+  endif()
   # A test of athrill3, and with ATHRILL_ENABLE_JIT the same with the JIT: code
   # is translated when it was visited more often than threshold.
   function(add_athrill_test name threshold)
+    if(WIN32 AND NOT ARMV8A_TEST_SH_EXECUTABLE)
+      return()
+    endif()
     add_test(NAME ${name} COMMAND ${ARGN})
     if(ATHRILL_ENABLE_JIT)
       add_test(NAME ${name}-jit COMMAND ${ARGN})
@@ -184,8 +198,10 @@ if(BUILD_TESTING)
     endif()
   endfunction()
   foreach(program hello insn fpsimd exception fptrap mmu interrupt tasks uart gpio smp parallel order)
-    add_athrill_test(${program} 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> ${program})
-    set_tests_properties(${program} PROPERTIES TIMEOUT 120)
+    add_athrill_test(${program} 0 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> ${program})
+    if(TEST ${program})
+      set_tests_properties(${program} PROPERTIES TIMEOUT 120)
+    endif()
   endforeach()
   if(ATHRILL_ENABLE_MULTI_INSTANCE)
     function(add_test_file name file runs)
@@ -234,15 +250,15 @@ if(BUILD_TESTING)
   if(ATHRILL_ENABLE_PARALLEL_CORES)
     # A thread for each core: no two runs are the same, so there are many.
     add_athrill_test(parallel-threads 0 "${CMAKE_COMMAND}" -E env ATHRILL_TEST_PARALLEL=20
-      "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> parallel)
+      ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> parallel)
     set_tests_properties(parallel-threads PROPERTIES PROCESSORS 4)
     add_athrill_test(order-threads 0 "${CMAKE_COMMAND}" -E env ATHRILL_TEST_PARALLEL=8
-      "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> order)
+      ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> order)
     set_tests_properties(order-threads PROPERTIES PROCESSORS 4)
     if(ATHRILL_ENABLE_JIT)
       # Blocks are made beside the other cores' writes only when code has been visited before.
       add_test(NAME order-threads-jit-visits COMMAND "${CMAKE_COMMAND}" -E env ATHRILL_TEST_PARALLEL=8 ATHRILL_TEST_JIT=2
-        "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> order)
+        ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> order)
       set_tests_properties(parallel-threads-jit order-threads-jit order-threads-jit-visits PROPERTIES PROCESSORS 4)
     endif()
   endif()
@@ -255,10 +271,10 @@ if(BUILD_TESTING)
   target_link_libraries(armv8a-aarch32-test PRIVATE athrill_armv8a_cpu athrill_armv8a_config)
   target_compile_options(armv8a-aarch32-test PRIVATE -Wall -Wextra)
   add_test(NAME aarch32-exceptions COMMAND armv8a-aarch32-test)
-  add_athrill_test(aarch32 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32)
-  add_athrill_test(aarch32-insn 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 insn)
+  add_athrill_test(aarch32 0 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32)
+  add_athrill_test(aarch32-insn 0 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 insn)
   foreach(image system tasks32 vfp neon)
-    add_athrill_test(aarch32-${image} 0 "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 ${image})
+    add_athrill_test(aarch32-${image} 0 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> aarch32 ${image})
   endforeach()
   if(ATHRILL_ENABLE_JIT)
     # The JIT against the interpreter: random programs, instruction by instruction.
@@ -271,24 +287,24 @@ if(BUILD_TESTING)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspi4.elf")
     foreach(board virt raspi4)
       add_athrill_test(linux-${board} 16
-        "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
+        ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
     endforeach()
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspizero2w-smp.elf")
       foreach(board raspizero2w raspizero2w-smp)
         add_athrill_test(linux-${board} 16
-          "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
+          ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
       endforeach()
     endif()
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspi4-smp.elf")
       foreach(board virt-smp raspi4-smp)
         add_athrill_test(linux-${board} 16
-          "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
+          ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
       endforeach()
     endif()
     if(ATHRILL_ENABLE_PARALLEL_CORES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspi4-stress.elf")
       foreach(board virt raspi4)
         add_athrill_test(linux-${board}-threads 16
-          "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_parallel.sh" $<TARGET_FILE:athrill3> ${board} 3)
+          ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_parallel.sh" $<TARGET_FILE:athrill3> ${board} 3)
         set_tests_properties(linux-${board}-threads PROPERTIES PROCESSORS 4)
         if(ATHRILL_ENABLE_JIT)
           set_tests_properties(linux-${board}-threads-jit PROPERTIES PROCESSORS 4)
@@ -306,7 +322,7 @@ if(BUILD_TESTING)
   endif()
   # With 32-bit programs: test/linux/build_user32.sh
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-user32.elf")
-    set(user32 "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_user32.sh" $<TARGET_FILE:athrill3>)
+    set(user32 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_user32.sh" $<TARGET_FILE:athrill3>)
     add_athrill_test(linux-user32 16 ${user32})
     if(ATHRILL_ENABLE_PARALLEL_CORES)
       add_athrill_test(linux-user32-threads 16 ${user32} threads)
@@ -319,7 +335,7 @@ if(BUILD_TESTING)
   # So is the Raspberry Pi Mouse's driver, which build.sh takes as its second argument.
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-rtmouse.elf")
     add_athrill_test(linux-rtmouse 16
-      "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> rtmouse)
+      ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> rtmouse)
     # The mouse in a world: docs/testing.md
     set(ATHRILL_RASPIMOUSE_PLUGIN "" CACHE FILEPATH "athrill-device's athrill_raspimouse.so")
     set(ATHRILL_RASPIMOUSE_MANIFEST "" CACHE FILEPATH "The Robot Runtime's manifest of the mouse")
@@ -327,7 +343,7 @@ if(BUILD_TESTING)
     if(ATHRILL_RASPIMOUSE_PLUGIN AND ATHRILL_RASPIMOUSE_MANIFEST)
       foreach(test motors odometry sensors maze)
         add_athrill_test(raspimouse-${test} 16
-          "${CMAKE_CURRENT_SOURCE_DIR}/test/raspimouse/run.sh" ${test} $<TARGET_FILE:athrill3>
+          ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/raspimouse/run.sh" ${test} $<TARGET_FILE:athrill3>
             "${ATHRILL_RASPIMOUSE_PLUGIN}" "${ATHRILL_RASPIMOUSE_MANIFEST}" ${ATHRILL_RASPIMOUSE_SENSORS})
         set_tests_properties(raspimouse-${test} PROPERTIES PROCESSORS 3)	# three runs at a time
         if(ATHRILL_ENABLE_JIT)

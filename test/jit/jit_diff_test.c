@@ -31,6 +31,12 @@
 
 #include "../cpu_fixture.h"
 
+#ifdef _WIN32
+#define NO_OUTPUT	"NUL"
+#else
+#define NO_OUTPUT	"/dev/null"
+#endif
+
 #define CODE 0x1000U
 #define CODE_WORDS 64U
 #define VECTORS 0x2000U
@@ -1177,7 +1183,7 @@ int main(int argc, char **argv)
 	uint32 failures = 0U;
 	uint32 i;
 
-	if (freopen("/dev/null", "w", stdout) == NULL) {	/* the processor's messages about addresses without memory */
+	if (freopen(NO_OUTPUT, "w", stdout) == NULL) {	/* the processor's messages about addresses without memory */
 		return 1;
 	}
 	random_state = (argc > 2) ? strtoull(argv[2], NULL, 0) : 1U;
