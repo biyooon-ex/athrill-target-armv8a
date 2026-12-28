@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Starts Raspberry Pi OS (64-bit) from the image of an SD card on Athrill's Raspberry Pi Zero 2 W.
+"""Starts Raspberry Pi OS (64-bit) from the image of an SD card on Athrill's Raspberry Pi
+Zero 2 W or 4 (--board pi4).
 
     boot.py <card.img or card.img.xz>	the first time: makes a copy, which the machine works on
     boot.py				goes on with the copy
@@ -21,6 +22,7 @@ import struct
 import subprocess
 import sys
 
+import boards
 import card
 import first_user
 from devicetree import Devicetree, DevicetreeError
@@ -28,14 +30,11 @@ from settings import CONSOLE, Settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-BOARD = os.path.join(ROOT, "test", "raspizero2w")
 NETWORK = os.path.join(os.path.dirname(ROOT), "athrill-device", "tools", "ethernet_user.py")
 PROGRAM = "athrill3.exe" if sys.platform == "win32" else "athrill3"
 
 GIB = 1 << 30
 CPU_MHZ = 300
-MEMORY = 448 << 20				# what the ARM has of the 512 MB
-REVISION = 0x00902120				# Zero 2 W 1.0, as the board's mailbox tells
 SERIAL = 0
 MAC = bytes.fromhex("020000000002")
 DEVICETREE_AT, KERNEL_AT, INITRAMFS_AT = 0x100000, 0x200000, 0x8000000	# start.S
@@ -118,7 +117,11 @@ def apply_overlay(tree, partition, settings, name, parameters):
     return applied
 
 
-def board_blob(bluetooth):
+def board_file(model, name):
+    return os.path.join(ROOT, "test", model.directory, name)
+
+
+def board_blob(bluetooth, model=boards.ZERO2W):
     if bluetooth:
         sys.path.insert(0, os.path.dirname(HERE))
         try:
@@ -126,13 +129,13 @@ def board_blob(bluetooth):
             return generate_test_dtb.blob(generate_test_dtb.bluetooth_board())
         finally:
             sys.path.pop(0)
-    with open(os.path.join(BOARD, "board.dtb"), "rb") as file:
+    with open(board_file(model, "board.dtb"), "rb") as file:
         return file.read()
 
 
-def board_addresses(bluetooth=False):
+def board_addresses(bluetooth=False, model=boards.ZERO2W):
     """What the board has, from its Devicetree: (first address, last address)"""
-    board = Devicetree(board_blob(bluetooth))
+    board = Devicetree(board_blob(bluetooth, model))
     places = []
     for _, node in board.root.walk():
         cells = node.cells("reg")
@@ -141,24 +144,43 @@ def board_addresses(bluetooth=False):
     return places
 
 
-def switch_off_missing(tree, bluetooth=False):
+def bus_ranges(bus, root):
+    """What a bus of the Devicetree has where: (its own address, the processor's, the size)"""
+    own, parent = bus.cells("#address-cells")[0], root.cells("#address-cells")[0]
+    entry = own + parent + bus.cells("#size-cells")[0]
+    cells = bus.cells("ranges")
+    for at in range(0, len(cells) - entry + 1, entry):
+        yield (number(cells[at:at + own]), number(cells[at + own:at + own + parent]),
+               number(cells[at + own + parent:at + entry]))
+
+
+def number(cells):
+    value = 0
+    for cell in cells:
+        value = value << 32 | cell
+    return value
+
+
+def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
     """A driver must not look for what the board does not have: there is nothing at its address."""
-    places = board_addresses(bluetooth)
-    soc = tree.node("/soc")
-    ranges = soc.cells("ranges")
+    places = board_addresses(bluetooth, model)
     missing = []
-    for node in soc.children:
-        cells = node.cells("reg")
-        if not cells or node.text("status") not in ("", "ok", "okay"):
+    for bus in tree.root.children:
+        if b"simple-bus" not in bus.properties.get("compatible", b"") or not bus.cells("ranges"):
             continue
-        address = cells[0]
-        for bus, cpu, size in zip(ranges[0::3], ranges[1::3], ranges[2::3]):
-            if bus <= address < bus + size:
-                address += cpu - bus
-                break
-        if not any(first <= address <= last for first, last in places):
-            node.set_text("status", "disabled")
-            missing.append(node.name.split("@")[0])
+        ranges = list(bus_ranges(bus, tree.root))
+        for node in bus.children:
+            cells = node.cells("reg")
+            if not cells or node.text("status") not in ("", "ok", "okay"):
+                continue
+            address = number(cells[:bus.cells("#address-cells")[0]])
+            for start, processor, size in ranges:
+                if start <= address < start + size:
+                    address += processor - start
+                    break
+            if node.name in model.missing or not any(first <= address <= last for first, last in places):
+                node.set_text("status", "disabled")
+                missing.append(node.name.split("@")[0])
     return missing
 
 
@@ -175,7 +197,7 @@ def seed_address(seed, chip):
     return b"\x02" + hashlib.shake_256(f"{seed} {chip}".encode()).digest(5)
 
 
-def complete(tree, command_line, initramfs_size, seed, start):
+def complete(tree, command_line, initramfs_size, seed, start, model=boards.ZERO2W):
     """What the firmware knows about the computer"""
     random = random_bytes(seed, start)
     root = tree.root
@@ -189,9 +211,9 @@ def complete(tree, command_line, initramfs_size, seed, start):
     memory = root.child("memory") or root.make_child("memory@0")
     memory.set_text("device_type", "memory")
     address_cells, size_cells = (root.cells(f"#{name}-cells")[0] for name in ("address", "size"))
-    memory.set_cells("reg", *[0] * address_cells, *[0] * (size_cells - 1), MEMORY)
+    memory.set_cells("reg", *[0] * address_cells, *[0] * (size_cells - 1), model.memory)
     system = root.make_child("system")
-    system.set_cells("linux,revision", REVISION)
+    system.set_cells("linux,revision", model.revision)
     system.set_cells("linux,serial", 0, SERIAL)
     root.set_text("serial-number", f"{SERIAL:016x}")
     for _, node in root.walk():
@@ -287,15 +309,15 @@ def add_can(board, bus=None):
 
 
 def make_program(partition, screen=False, can=False, serial_init=None, seed=None, start=1,
-                 bluetooth=False, board=None, wifi=False, ethernet=True):
+                 bluetooth=False, board=None, wifi=False, ethernet=True, model=boards.ZERO2W):
     """One ELF file with everything that is in the memory when the kernel starts"""
-    settings = Settings(partition, bluetooth)
+    settings = Settings(partition, bluetooth, model)
     kernel = load_kernel(partition, settings)
     initramfs = partition.read(settings.initramfs_file) if settings.initramfs_file else b""
-    if INITRAMFS_AT + len(initramfs) > MEMORY:
+    if INITRAMFS_AT + len(initramfs) > model.memory:
         raise BootError("the initramfs is too large")
     if not partition.exists(settings.devicetree):
-        raise BootError(f"there is no {settings.devicetree}: this system is not for a Raspberry Pi Zero 2 W")
+        raise BootError(f"there is no {settings.devicetree}: this system is not for a {model.title}")
     tree = Devicetree(partition.read(settings.devicetree))
     if bluetooth and any(o.name in ("disable-bt", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
                          for o in settings.overlays):
@@ -313,7 +335,7 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
                     node.set_text("status", "disabled")
     if bluetooth:
         bluetooth_console(tree, partition, board, seed)
-    missing = switch_off_missing(tree, bluetooth)
+    missing = switch_off_missing(tree, bluetooth, model)
     if not screen:
         for name in SCREEN_PARTS:
             for node in tree.node("/soc").children:
@@ -325,11 +347,11 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
         args = [word for word in command_line.split() if not word.startswith("console=")]
         console = "ttyS0" if bluetooth else "ttyAMA0"
         command_line = " ".join([*args, f"console={console},115200", f"init={serial_init}"])
-    complete(tree, command_line, len(initramfs), seed, start)
+    complete(tree, command_line, len(initramfs), seed, start, model)
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
-    with open(os.path.join(HERE, "start-bt.bin" if bluetooth else "start.bin"), "rb") as file:
+    with open(os.path.join(HERE, "start-bt.bin" if bluetooth else model.start), "rb") as file:
         start = file.read()
     say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
     say(f"not on this board: {', '.join(sorted(set(missing)))}")
@@ -363,6 +385,7 @@ class Machine:
     def __init__(self, options):
         self.options = options
         self.directory = os.path.abspath(options.dir)
+        self.model = boards.BOARDS[getattr(options, "board", "zero2w")]
         self.network = None
         self.starts = 0
 
@@ -399,14 +422,15 @@ class Machine:
 
     def write_files(self, cable_port, wifi_port=None):
         self.starts += 1
-        board = Devicetree(board_blob(self.options.bluetooth))
+        board = Devicetree(board_blob(self.options.bluetooth, self.model))
         with card.BootPartition(self.path("card.img")) as partition:
             program = make_program(partition, self.options.screen is not None, self.options.can, seed=self.options.seed,
                                    start=self.starts, bluetooth=self.options.bluetooth, board=board,
-                                   wifi=self.options.wifi, ethernet=not self.options.wifi or cable_port is not None)
+                                   wifi=self.options.wifi, ethernet=not self.options.wifi or cable_port is not None,
+                                   model=self.model)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
-        shutil.copyfile(os.path.join(BOARD, "memory.txt"), self.path("memory.txt"))
+        shutil.copyfile(board_file(self.model, "memory.txt"), self.path("memory.txt"))
         if self.options.can:
             add_can(board)
         with open(self.path("board.dtb"), "wb") as file:
@@ -514,8 +538,9 @@ def free_port():
 
 def parse():
     parser = argparse.ArgumentParser(description="Starts Raspberry Pi OS (64-bit) from the image of an SD card on "
-                                     "Athrill's Raspberry Pi Zero 2 W. The image itself is only read.")
+                                     "Athrill's Raspberry Pi. The image itself is only read.")
     parser.add_argument("image", nargs="?", help="the image of the whole card, or an .img.xz; without it the copy goes on")
+    parser.add_argument("--board", choices=boards.BOARDS, default="zero2w", help="the Raspberry Pi: Zero 2 W or 4 (%(default)s)")
     parser.add_argument("--dir", default="raspberry-pi", help="where the copy and the other files are (%(default)s)")
     parser.add_argument("--fresh", action="store_true", help="makes a new copy; what was done on the old one is lost")
     parser.add_argument("--user", help="for an image without a user: its name; the password is asked, and ssh is on")
@@ -534,6 +559,10 @@ def parse():
     parser.add_argument("--wifi-port", type=int, help="Wi-Fi cable port with --wifi (a free one for the network program)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
     options = parser.parse_args()
+    model = boards.BOARDS[options.board]
+    for name in boards.ZERO2W.options:
+        if name not in model.options and getattr(options, name) not in (None, False):
+            parser.error(f"--{name} is not there for the {model.title}")
     if options.wifi_port is not None:
         if not options.wifi:
             parser.error("--wifi-port needs --wifi")

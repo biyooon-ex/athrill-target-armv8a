@@ -188,6 +188,134 @@ def raspi4_board():
     }
 
 
+def raspi4_system_board():
+    """The Raspberry Pi 4 for an unmodified Raspberry Pi OS: with the firmware, the SD card and its Ethernet chip on the SPI."""
+    devices = raspi4_board()
+    for name in ("ethernet@fd580000", "light-sensors"):		# of the tests with a kernel of their own
+        del devices[name]
+    devices["cprman@fe101000"] = {
+        **devices["cprman@fe101000"],
+        "athrill,reset-values": [*CPRMAN_VALUES, 0x1D0, 0x00000216, 0x1D4, 0x00007800],	# EMMC2: PLLD_PER / 7.5 = 100 MHz
+        "athrill,read-clear": [0x008, 0xFF000000, 0x0F0, 0xFF000000, 0x1D0, 0xFF000000],
+        "athrill,read-follow": [],
+        "athrill,read-copy": [cell for at in (0x008, 0x0F0, 0x1D0) for cell in (at, at, 4, 1, 7)],	# BUSY is ENAB
+    }
+    devices["gpio@fe200000"] = {**devices["gpio@fe200000"], "interrupts": [SPI, 113, LEVEL_HIGH, SPI, 114, LEVEL_HIGH]}
+    devices["spi@fe204000"] = {
+        "compatible": ("brcm,bcm2835-spi",),
+        "reg": [0, 0xFE204000, 0, 0x200],
+        "interrupts": [SPI, 118, LEVEL_HIGH],
+        "dmas": [DMA, 6, DMA, 7],
+        "dma-names": ("tx", "rx"),
+        "#address-cells": [1],
+        "#size-cells": [0],
+        "cs-gpios": [GPIO, 8, 1],
+        "ethernet@0": {		# as dtoverlay=w5500 of Raspberry Pi OS has it
+            "compatible": ("wiznet,w5500",),
+            "reg": [0],
+            "spi-max-frequency": [30000000],
+            "int-gpios": [GPIO, 25, 1],
+        },
+    }
+    for address, size in ((0xFE205000, 0x200), (0xFE804000, 0x1000)):
+        devices["i2c@%x" % address] = {
+            "compatible": ("brcm,bcm2835-i2c",),
+            "reg": [0, address, 0, size],
+            "interrupts": [SPI, 117, LEVEL_HIGH],
+            "clock-frequency": [100000],
+            "#address-cells": [1],
+            "#size-cells": [0],
+        }
+    return {
+        **devices,
+        "mailbox@fe00b880": {
+            "compatible": ("brcm,bcm2835-mbox",),
+            "reg": [0, 0xFE00B880, 0, 0x40],
+            "interrupts": [SPI, 33, LEVEL_HIGH],
+            "athrill,board-revision": [0x00A03111],		# 4 B, revision 1.1, 1 GB
+            "athrill,arm-memory": [0, 0x3B400000],
+            "athrill,framebuffer-memory": [0x3E000000, 0x01000000],	# in the GPU's part
+            "athrill,screen-input": [USB],
+            "athrill,dma-channels": [0x07F5],
+            "athrill,clock-rates": BCM2711_FIRMWARE_CLOCKS,
+        },
+        "virtual-interrupts@ff844000": {	# the GIC's part for virtual machines, which KVM looks at while it starts
+            "compatible": ("athrill,register-block",),
+            "reg": [0, 0xFF844000, 0, 0x2000, 0, 0xFF846000, 0, 0x2000],
+            "athrill,reset-values": [0x4, 0x90000003],		# as a GIC-400 has it: four list registers
+        },
+        "arm-control@fe00b000": {		# the start of the mailbox's page: nothing is known to be there
+            "compatible": ("athrill,register-block",),
+            "reg": [0, 0xFE00B000, 0, 0x840],
+        },
+        "doorbells@fe00b840": {		# to the GPU, which does not answer
+            "compatible": ("athrill,register-block", "brcm,bcm2711-vchiq"),
+            "reg": [0, 0xFE00B840, 0, 0x3C],
+        },
+        "power@fe100000": {		# power domains, the watchdog and the restart
+            "compatible": ("brcm,bcm2835-pm",),
+            "reg": [0, 0xFE100000, 0, 0x114],
+        },
+        # Of the power domains to the rest; the second is the one of the 3D and video parts
+        **{"bridges@%x" % address: {
+            "compatible": ("athrill,register-block",),
+            "reg": [0, address, 0, 0x24],
+            "athrill,reset-values": [0x20, 0x62726467],		# "brdg"
+            "athrill,read-follow": [cell for at in range(0x8, 0x20, 4) for cell in (at, at, 1, 1)],	# ACK is REQ
+        } for address in (0xFE00A000, 0xFEC11000)},
+        "random@fe104000": {		# the same numbers in each run
+            "compatible": ("athrill,register-block", "brcm,bcm2711-rng200"),
+            "reg": [0, 0xFE104000, 0, 0x28],
+            "athrill,read-set": [0x0C, 0x00080000, 0x24, 4],	# enough bits were made; four words are there
+            "athrill,read-random": [0x20],
+        },
+        "avs-monitor@fd5d2000": {
+            "compatible": ("athrill,register-block", "brcm,bcm2711-avs-monitor"),
+            "reg": [0, 0xFD5D2000, 0, 0xF00],
+            "athrill,reset-values": [0x200, 0x10400 | 750],	# valid; 410.040 - 0.487 * 750 = 45 degrees
+        },
+        "dma-controller@fe007000": {	# the channels 11 to 14 are of another kind, which is not there
+            "compatible": ("brcm,bcm2835-dma",),
+            "reg": [0, 0xFE007000, 0, 0x1000],
+            "interrupts": [cell for line in [*range(80, 88), 87, 88, 88] for cell in (SPI, line, LEVEL_HIGH)],
+            "#dma-cells": [1],
+            "phandle": [DMA],
+        },
+        "mmc@fe340000": {
+            "compatible": ("brcm,bcm2711-emmc2",),
+            "reg": [0, 0xFE340000, 0, 0x100],
+            "interrupts": [SPI, 126, LEVEL_HIGH],
+            "card": {"compatible": ("zephyr,sdmmc-disk",)},
+        },
+        "usb@fe980000": {		# the one of the USB-C socket, with a keyboard and a pointer
+            "compatible": ("brcm,bcm2835-usb",),
+            "reg": [0, 0xFE980000, 0, 0x10000],
+            "interrupts": [SPI, 73, LEVEL_HIGH],
+            "athrill,usb-input": [],
+            "phandle": [USB],
+        },
+    }
+
+
+# id, rate, lowest and highest rate: the values without settings in config.txt
+BCM2711_FIRMWARE_CLOCKS = [
+    1, 250000000, 250000000, 250000000,		# EMMC
+    2, 48000000, 0, 1000000000,			# UART
+    3, 1500000000, 600000000, 1500000000,	# ARM
+    4, 500000000, 200000000, 500000000,		# core
+    5, 500000000, 250000000, 500000000,		# V3D
+    6, 500000000, 250000000, 500000000,		# H264
+    7, 500000000, 250000000, 500000000,		# ISP
+    8, 400000000, 400000000, 400000000,		# SDRAM
+    9, 0, 0, 2400000000,			# pixel
+    10, 0, 0, 500000000,			# PWM
+    11, 500000000, 250000000, 500000000,	# HEVC
+    12, 100000000, 100000000, 100000000,	# EMMC2
+    13, 120000000, 120000000, 600000000,	# M2MC
+    14, 75000000, 75000000, 600000000,		# pixel bus
+]
+
+
 # PLLD is 54 MHz * (55 + 0x8E38E / 2^20) = 3000 MHz. Divided by 6 it is the
 # VPU's clock of 500 MHz, and by 4 and then by 15.625 the UART's of 48 MHz.
 CPRMAN_VALUES = [
@@ -541,6 +669,7 @@ def main():
             f.write(blob({**linux_board(int(sys.argv[2])), "cpus": FOUR_CPUS}, (0x40000000, 0x1000)))
         return
     for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
+                          "raspi4_system": raspi4_system_board(),
                           "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)

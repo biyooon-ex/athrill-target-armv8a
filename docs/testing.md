@@ -709,6 +709,21 @@ QEMU does not have, and with four cores the free memory.
 `bcm2837-interrupts` (`test/bcm2837`) tests the interrupt controllers alone: every line of the
 devices, the timers and the mailboxes of the four cores, from Broadcom's documents.
 
+### The Raspberry Pi 4 of the card launcher
+
+`boot.py --board pi4` uses `test/raspi4_system/board.dtb`, not the board of the Linux tests above. It has the
+SD card on `brcm,bcm2711-emmc2`, the mailbox, the DMA controller, the power domains, the random numbers, the thermal
+sensor, the W5500 on SPI 0, and the USB controller of the USB-C socket. The memory is 948 MiB, and the firmware's
+mailbox tells of revision `a03111`. athrill-device's test of the SD card controller is `bcm2711-emmc2`.
+
+The GIC's registers for virtual machines keep what is written, so that KVM starts. No virtual machine runs.
+
+The `raspberry-pi-os` CTest checks both boards. A start of the real system needs an image:
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi4 --fresh --no-network --seed 7 --user me --dir pi4-test my-download.img.xz
+```
+
 ### The Raspberry Pi Mouse's driver
 
 The kernel module `rtmouse` runs on this board. It is GPL and not
