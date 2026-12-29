@@ -182,6 +182,7 @@ connect from the host:
 ssh -p 2222 me@127.0.0.1
 ```
 
+Checked with the Raspberry Pi OS releases trixie (Linux 6.18.65) and bookworm (Linux 6.12.119).
 The stock driver sees one open 2.4 GHz access point. The model supports station mode
 only, with no WPA or 5 GHz. Signal and speed are fixed because there is no radio.
 
@@ -206,7 +207,7 @@ the USB-C socket, which `dtoverlay=dwc2,dr_mode=host` makes a host.
 
 | | |
 | --- | --- |
-| There | four Cortex-A72 cores taking turns, 948 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card on its own controller (EMMC2), the serial console, GPIO, SPI 0, I2C 0 and 1, PWM 0, the watchdog, Ethernet by a W5500 on SPI 0, `vcgencmd` with bookworm, not with trixie's Linux 6.18.65, 32-bit programs, a display and USB keyboard and mouse with `--screen` |
+| There | four Cortex-A72 cores taking turns, 948 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card on its own controller (EMMC2), the serial console, GPIO, SPI 0, I2C 0 and 1, PWM 0, the watchdog, Ethernet by a W5500 on SPI 0, `vcgencmd`, 32-bit programs, a display and USB keyboard and mouse with `--screen` |
 | Not there | the board's own Ethernet (GENET), PCIe with the USB sockets behind it, Wi-Fi, Bluetooth, CAN, the GPU, the DMA channels 11 to 14, virtual machines in the guest (KVM says that it is there, but it has no second translation stage) |
 
 `--wifi`, `--bluetooth` and `--can` are for the Zero 2 W only.
@@ -215,7 +216,7 @@ the USB-C socket, which `dtoverlay=dwc2,dr_mode=host` makes a host.
 
 | | |
 | --- | --- |
-| There | four cores taking turns on one host thread, 448 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` with bookworm (fixed temperature, clocks and voltages; with trixie's Linux 6.18.65 it fails: `ioctl_set_msg failed`), 32-bit programs (`armhf`), a display and USB keyboard and mouse with `--screen`, Bluetooth LE with `--bluetooth`, Wi-Fi with `--wifi` and CAN with `--can` |
+| There | four cores taking turns on one host thread, 448 MiB of guest RAM, a simulated CPU frequency of 300 MHz, the SD card, the serial console, GPIO, SPI 0, the three I2C controllers, PWM 0, the watchdog, Ethernet, `vcgencmd` (fixed temperature, clocks and voltages), 32-bit programs (`armhf`), a display and USB keyboard and mouse with `--screen`, Bluetooth LE with `--bluetooth`, Wi-Fi with `--wifi` and CAN with `--can` |
 | Not there | WPA and 5 GHz Wi-Fi, Classic Bluetooth, other USB devices, the camera, sound, the GPU and what draws with it, and the 32-bit system |
 
 A Zero 2 W has no Ethernet. Here it has a W5500 on SPI 0 with chip select 0 (GPIO 8)

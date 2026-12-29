@@ -52,8 +52,8 @@ Apple silicon (`macos-arm64`), Linux x86_64 with glibc 2.39 or later (`linux-x86
 (`windows-x64`), with the JIT and tick skip built in. In an empty directory (on Windows, in Git Bash):
 
 ```bash
-NAME=athrill3-armv8a-v0.1.0-macos-arm64		# or -linux-x86_64, -windows-x64
-URL=https://github.com/hakoniwalab/athrill-target-armv8a/releases/download/v0.1.0
+NAME=athrill3-armv8a-v0.1.1-macos-arm64		# or -linux-x86_64, -windows-x64
+URL=https://github.com/hakoniwalab/athrill-target-armv8a/releases/download/v0.1.1
 curl -LO "$URL/$NAME.tar.gz"
 curl -LO "$URL/SHA256SUMS"
 grep "$NAME" SHA256SUMS | shasum -a 256 -c	# Linux and Windows: sha256sum -c
@@ -64,7 +64,7 @@ cd "$NAME"
 
 `-t` is a limit in clocks: the run ends there with exit status 1. `BUILD-INFO.txt` has the commits and options of the build.
 
-For a Raspberry Pi OS card (macOS, Linux), check out this repository at `v0.1.0`, with
+For a Raspberry Pi OS card (macOS, Linux), check out this repository at `v0.1.1`, with
 [athrill-device](https://github.com/hakoniwalab/athrill-device) at the commit of [versions.txt](versions.txt) next to it
 for the network, and give the launcher the program:
 `python3 tools/raspberry_pi_os/boot.py my-card.img --athrill <the unpacked folder>/athrill3`.
