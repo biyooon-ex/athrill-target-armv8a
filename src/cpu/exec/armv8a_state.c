@@ -167,16 +167,17 @@ void armv8a_core_loaded(TargetCoreType *core, const MpuAddressMapType *map, cons
 {
 	Armv8aExclusiveMonitor *monitor = &core->exclusive;
 	const MpuAddressRegionType *region;
+	uint64 physical = monitor->physical;
 
 	armv8a_system_loaded(core);
 	monitor->host = NULL;
-	if (!monitor->valid || (monitor->physical == NOWHERE)) {
+	if (!monitor->valid || (physical == NOWHERE)) {
 		return;
 	}
-	region = region_of(map, monitor->physical, monitor->size);
+	region = region_of(map, physical, monitor->size);
 	if ((region == NULL) || (region->data == NULL)) {
 		parts->refuse(parts->context, "cpu", "", "no memory for an exclusive access");
 		return;
 	}
-	monitor->host = region->data + (monitor->physical - region->start);
+	monitor->host = region->data + (physical - region->start);
 }

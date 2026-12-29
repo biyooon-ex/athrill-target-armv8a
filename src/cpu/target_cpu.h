@@ -133,9 +133,11 @@ typedef struct {
 	std_bool valid;
 	uint64 address;
 	uint32 size;
-	const uint8 *host;	/* NULL: not in the host's memory */
+	union {
+		const uint8 *host;	/* NULL: not in the host's memory */
+		uint64 physical;	/* instead, while a snapshot is loaded (armv8a_state.c) */
+	};
 	uint8 data[16];
-	uint64 physical;	/* of host, while a snapshot is loaded (armv8a_state.c) */
 } Armv8aExclusiveMonitor;
 
 /* An instruction that has to wait for cores at an earlier clock; nothing of it was done. After A64_E_EXCEPTION. */
