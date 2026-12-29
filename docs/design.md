@@ -35,7 +35,7 @@ on the first visit. Values above 60000 are ignored.
   ERET, MSR, TLBI and the like), or the block ends before it (HVC, SMC, BRK,
   WFI, WFE).
 - `arm_jit_gen.c` and `thumb_jit_gen.c` say the same for A32 and T32, from
-  `tools/aarch32_glue.py` (`tools/aarch32_jit.py`); `aarch32_jit_emit.c` makes
+  `athrill-arm-common/tools/aarch32_glue.py` (`athrill-arm-common/tools/aarch32_jit.py`); `aarch32_jit_emit.c` makes
   their host code. Integer instructions, branches, IT, loads and stores have
   it; floating point, Advanced SIMD, exclusive accesses and rarer ones are
   calls of the executor. A condition is a jump over the instruction. Within an

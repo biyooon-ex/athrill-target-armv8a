@@ -210,13 +210,13 @@ printed high word first.
 
 The target includes the generated sources and tests. To regenerate them,
 set `ATHRILL_INSTRUCTIONS_JSON` to the AARCHMRS `Instructions.json` used
-by the A64 decoder. The generator reads the A32 and T32 trees and uses
-`tools/aarchmrs.py` from athrill-arm-common. Its default checkout is
-`../arm-common`. Use `--common` to select another checkout.
+by the A64 decoder. The target wrapper calls the generator and Cortex-A53
+rules in `athrill-arm-common/tools`. The wrapper looks for `../arm-common`
+and then `../athrill-arm-common`. Use `--common` to select another checkout.
 
 ```sh
-python3 -B tools/generate_aarch32.py "$ATHRILL_INSTRUCTIONS_JSON"
-python3 -B tools/generate_aarch32.py --check "$ATHRILL_INSTRUCTIONS_JSON"
+python3 -B tools/generate_aarch32.py --common ../athrill-arm-common "$ATHRILL_INSTRUCTIONS_JSON"
+python3 -B tools/generate_aarch32.py --common ../athrill-arm-common --check "$ATHRILL_INSTRUCTIONS_JSON"
 ```
 
 The generator checks the source hash and embeds the Arm notice. The decoder
