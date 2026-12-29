@@ -34,6 +34,15 @@ void armv8a_interrupt_set_timer(CoreIdType core_id, uint32 timer, std_bool asser
 	}
 }
 
+void armv8a_interrupt_controller_state(const AthrillStateParts *parts)
+{
+	if (this_device()->gic != NULL) {
+		armv8a_gic_state(parts);
+	} else if (this_device()->bcm2837 != NULL) {
+		armv8a_bcm2837_state(parts);
+	}
+}
+
 void armv8a_interrupt_controller_destroy(void)
 {
 	armv8a_gic_destroy();

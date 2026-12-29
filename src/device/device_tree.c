@@ -6,6 +6,7 @@
 #include "athrill_device_if.h"
 #include "console_input_buffer.h"
 #include "cpuemu_ops.h"
+#include "machine/machine_state.h"
 #include "std_errno.h"
 #include "target_console_input.h"
 #include <stdio.h>
@@ -53,6 +54,18 @@ static void request_system_reset(void *target, uint32 reason)
 	}
 }
 
+static std_bool restoring(void *target)
+{
+	(void)target;
+	return athrill_machine_restoring();
+}
+
+static const char *changes_directory(void *target)
+{
+	(void)target;
+	return athrill_machine_changes_directory();
+}
+
 static const AthrillDeviceTargetOps target_ops = {
 	.abi_major = ATHRILL_DEVICE_ABI_MAJOR,
 	.abi_minor = ATHRILL_DEVICE_ABI_MINOR,
@@ -72,6 +85,8 @@ static const AthrillDeviceTargetOps target_ops = {
 	.end_batch = armv8a_host_end_batch,
 	.request_system_reset = request_system_reset,
 	.console_read = console_read,
+	.restoring = restoring,
+	.changes_directory = changes_directory,
 };
 
 /*
