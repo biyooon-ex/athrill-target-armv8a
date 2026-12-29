@@ -5,7 +5,7 @@ Raspberry Pi Zero 2 W: with the kernel, the Devicetree and the settings that are
 card. The card is not changed. You give the tool an image of it, and the system works on a
 copy of the image. `--board pi4` starts it on a [Raspberry Pi 4](#raspberry-pi-4) instead.
 
-These instructions are for macOS and Linux.
+These instructions are for macOS and Linux. For a Nerves image see [Nerves](nerves.md).
 
 ## 1. Build
 

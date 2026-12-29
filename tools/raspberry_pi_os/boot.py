@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Starts Raspberry Pi OS (64-bit) from the image of an SD card on Athrill's Raspberry Pi
+"""Starts Raspberry Pi OS (64-bit) or Nerves (--nerves) from an SD card image on Athrill's Raspberry Pi
 Zero 2 W or 4 (--board pi4).
 
     boot.py <card.img or card.img.xz>	the first time: makes a copy, which the machine works on
@@ -60,7 +60,7 @@ def load_kernel(partition, settings):
     if not settings.is_64_bit:
         raise BootError("config.txt asks for a 32-bit system (arm_64bit=0); only 64-bit ones run")
     if not partition.exists(settings.kernel):
-        raise BootError(f"there is no {settings.kernel}: only 64-bit Raspberry Pi OS runs")
+        raise BootError(f"there is no {settings.kernel}: a 64-bit kernel is required")
     data = partition.read(settings.kernel)
     if data[:2] == b"\x1f\x8b":
         data = gzip.decompress(data)
@@ -308,8 +308,21 @@ def add_can(board, bus=None):
         chip.set_text("athrill,bus", bus)
 
 
+def nerves_overlays(settings, screen):
+    """Use the overlays shipped on the Nerves card, which omits disable-bt and w5500."""
+    # rpi0_2 already selects miniuart-bt. On rpi4 use it to free PL011 for the console.
+    added = (("miniuart-bt", ()),) if settings.board == boards.PI4 else ()
+    if screen:
+        # rpi4 already loads dwc2. Select host mode on that overlay for the keyboard.
+        for overlay in settings.overlays:
+            if overlay.name == "dwc2":
+                overlay.parameters.append(("dr_mode", "host"))
+        added += SCREEN_ADDED
+    return added
+
+
 def make_program(partition, screen=False, can=False, serial_init=None, seed=None, start=1,
-                 bluetooth=False, board=None, wifi=False, ethernet=True, model=boards.ZERO2W):
+                 bluetooth=False, board=None, wifi=False, ethernet=True, model=boards.ZERO2W, nerves=False):
     """One ELF file with everything that is in the memory when the kernel starts"""
     settings = Settings(partition, bluetooth, model)
     kernel = load_kernel(partition, settings)
@@ -322,10 +335,17 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     if bluetooth and any(o.name in ("disable-bt", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
                          for o in settings.overlays):
         raise BootError("--bluetooth conflicts with the Bluetooth overlay in config.txt")
-    added = (ADDED[1:] if bluetooth else ADDED) + (SCREEN_ADDED if screen else ())
+    if nerves:
+        added = nerves_overlays(settings, screen)
+    else:
+        added = (ADDED[1:] if bluetooth else ADDED) + (SCREEN_ADDED if screen else ())
     if can:
         added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
+    if nerves:
+        uart = tree.node("/soc/serial@7e201000")
+        if not uart or tree.node("serial0") is not uart or uart.text("status") not in ("", "ok", "okay"):
+            raise BootError("--nerves needs serial0 routed to the PL011 UART (ttyAMA0)")
     configure_wifi(tree, settings, wifi)
     if wifi:
         wifi_address(tree, partition, board, seed)
@@ -342,6 +362,11 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
                 if node.name.split("@")[0] == name:
                     node.set_text("status", "disabled")
     command_line = settings.command_line
+    if nerves and model == boards.PI4 and not screen:
+        # Linux passes arguments after -- to erlinit. Its rpi4 default is tty1.
+        if "--" not in command_line.split():
+            command_line += " --"
+        command_line += f" -c {CONSOLE}"
     if serial_init:
         # The test shell needs /dev/console on the UART.
         args = [word for word in command_line.split() if not word.startswith("console=")]
@@ -353,7 +378,11 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
         raise BootError("the Devicetree is too large")
     with open(os.path.join(HERE, "start-bt.bin" if bluetooth else model.start), "rb") as file:
         start = file.read()
-    say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
+    if nerves:
+        terminal = "tty1 (VNC)" if model == boards.PI4 and screen else CONSOLE
+        say(f"Nerves on {model.title}: boot partition {partition.number}, kernel {settings.kernel}, IEx on {terminal}")
+    else:
+        say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
     say(f"not on this board: {', '.join(sorted(set(missing)))}")
     return elf([(0, start), (DEVICETREE_AT, blob), (KERNEL_AT, kernel), (INITRAMFS_AT, initramfs)])
 
@@ -386,6 +415,7 @@ class Machine:
         self.options = options
         self.directory = os.path.abspath(options.dir)
         self.model = boards.BOARDS[getattr(options, "board", "zero2w")]
+        self.nerves = getattr(options, "nerves", False)
         self.network = None
         self.starts = 0
 
@@ -423,11 +453,11 @@ class Machine:
     def write_files(self, cable_port, wifi_port=None):
         self.starts += 1
         board = Devicetree(board_blob(self.options.bluetooth, self.model))
-        with card.BootPartition(self.path("card.img")) as partition:
+        with card.BootPartition(self.path("card.img"), autoboot=self.nerves) as partition:
             program = make_program(partition, self.options.screen is not None, self.options.can, seed=self.options.seed,
                                    start=self.starts, bluetooth=self.options.bluetooth, board=board,
                                    wifi=self.options.wifi, ethernet=not self.options.wifi or cable_port is not None,
-                                   model=self.model)
+                                   model=self.model, nerves=self.nerves)
         with open(self.path("system.elf"), "wb") as file:
             file.write(program)
         shutil.copyfile(board_file(self.model, "memory.txt"), self.path("memory.txt"))
@@ -449,6 +479,8 @@ class Machine:
 
     def ports(self):
         options = self.options
+        if self.nerves:
+            return None, None
         cable = options.cable_port
         wifi = None
         if options.wifi:
@@ -488,7 +520,8 @@ class Machine:
         self.write_files(*ports)
         self.start_network(*ports)
         try:
-            say("Ctrl+C is as if the power was cut; sudo poweroff ends the system as it should")
+            shutdown = "poweroff in IEx" if self.nerves else "sudo poweroff"
+            say(f"Ctrl+C is as if the power was cut; {shutdown} ends the system as it should")
             while True:
                 status = self.run_once()
                 if status == STATUS_OFF:
@@ -537,10 +570,12 @@ def free_port():
 
 
 def parse():
-    parser = argparse.ArgumentParser(description="Starts Raspberry Pi OS (64-bit) from the image of an SD card on "
+    parser = argparse.ArgumentParser(description="Starts Raspberry Pi OS (64-bit) or Nerves from an SD card image on "
                                      "Athrill's Raspberry Pi. The image itself is only read.")
     parser.add_argument("image", nargs="?", help="the image of the whole card, or an .img.xz; without it the copy goes on")
     parser.add_argument("--board", choices=boards.BOARDS, default="zero2w", help="the Raspberry Pi: Zero 2 W or 4 (%(default)s)")
+    parser.add_argument("--nerves", action="store_true",
+                        help="boot Nerves without networking, with IEx on serial (or the screen on Pi 4)")
     parser.add_argument("--dir", default="raspberry-pi", help="where the copy and the other files are (%(default)s)")
     parser.add_argument("--fresh", action="store_true", help="makes a new copy; what was done on the old one is lost")
     parser.add_argument("--user", help="for an image without a user: its name; the password is asked, and ssh is on")
@@ -559,6 +594,13 @@ def parse():
     parser.add_argument("--wifi-port", type=int, help="Wi-Fi cable port with --wifi (a free one for the network program)")
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
     options = parser.parse_args()
+    if options.nerves:
+        if options.screen is not None and options.board != "pi4":
+            parser.error("with --nerves, --screen is for the Pi 4 (rpi4)")
+        if (options.user is not None or options.wifi or options.bluetooth or options.can
+                or options.cable_port is not None):
+            parser.error("--nerves does not support user provisioning, networking, Bluetooth or CAN")
+        options.no_network = True
     model = boards.BOARDS[options.board]
     for name in boards.ZERO2W.options:
         if name not in model.options and getattr(options, name) not in (None, False):
