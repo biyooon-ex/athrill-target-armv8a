@@ -450,6 +450,19 @@ def raspizero2w_board():
     }
 
 
+def raspizero2w_snapshot_board():
+    """The parts of the Zero 2 W that can be saved: what a system needs with the SD card and the console only."""
+    board = {name: node for name, node in raspizero2w_board().items()
+             if not name.startswith(("pwm@", "spi@", "i2c@", "emmc-clock", "mmcnr@", "usb@", "ethernet@"))}
+    missing = {"gpio@3f200000": ("athrill,alternate-gpios", "athrill,alternate-pins"),
+               "mailbox@3f00b880": ("athrill,framebuffer-memory", "athrill,screen-input")}
+    for name, properties in missing.items():
+        board[name] = {key: value for key, value in board[name].items() if key not in properties}
+    clocks = "cprman@3f101000"
+    board[clocks] = {**board[clocks], "reg": [0, 0x3F101000, 0, 0x2000]}		# with the one of the PWM
+    return board
+
+
 def bcm2837_firmware():
     """The firmware, and what only has to be there when a kernel for all Raspberry Pis starts."""
     return {
@@ -671,7 +684,8 @@ def main():
         return
     for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
                           "raspi4_system": raspi4_system_board(),
-                          "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
+                          "raspizero2w": raspizero2w_board(),
+                          "raspizero2w_snapshot": raspizero2w_snapshot_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)
         if "--check" in sys.argv[1:]:
