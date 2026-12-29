@@ -9,7 +9,7 @@
 #include "a64_sysreg.h"
 
 #define ATHRILL_TARGET_ARCH "Armv8-A (AArch64)"
-#define ATHRILL_TARGET_VERSION "0.1.0"
+#define ATHRILL_TARGET_VERSION "0.1.1"
 
 typedef enum {
 	CpuMemoryAccess_NONE = 0,

@@ -182,6 +182,7 @@ connect from the host:
 ssh -p 2222 me@127.0.0.1
 ```
 
+Checked with the Raspberry Pi OS releases trixie (Linux 6.18.65) and bookworm (Linux 6.12.119).
 The stock driver sees one open 2.4 GHz access point. The model supports station mode
 only, with no WPA or 5 GHz. Signal and speed are fixed because there is no radio.
 
