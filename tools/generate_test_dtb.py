@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO, RP1_DMA = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -424,6 +424,16 @@ def raspi5_board():
                     "arm,primecell-periphid": [0x00341011],
                     "athrill,private-uart": [],		# not the console
                 },
+                "spi@c040050000": {		# SPI 0, on the pins 7 to 11
+                    "compatible": ("snps,dw-apb-ssi",),
+                    "reg": [0xC0, 0x40050000, 0, 0x130],
+                    "interrupts": [19, 4],
+                    "cs-gpios": [RP1_GPIO, 8, 1, RP1_GPIO, 7, 1],
+                    "dmas": [RP1_DMA, 13, RP1_DMA, 12],
+                    "dma-names": ("tx", "rx"),
+                    "#address-cells": [1],
+                    "#size-cells": [0],
+                },
                 "i2c@c040074000": {		# I2C 1, on the pins 2 and 3
                     "compatible": ("snps,designware-i2c",),
                     "reg": [0xC0, 0x40074000, 0, 0x1000],
@@ -431,6 +441,14 @@ def raspi5_board():
                     "clock-frequency": [100000],
                     "#address-cells": [1],
                     "#size-cells": [0],
+                },
+                "dma@c040188000": {
+                    "compatible": ("snps,axi-dma-1.01a",),
+                    "reg": [0xC0, 0x40188000, 0, 0x1000],
+                    "interrupts": [40, 4],
+                    "#dma-cells": [1],
+                    "dma-channels": [8],
+                    "phandle": [RP1_DMA],
                 },
                 "ethernet@c040100000": {		# its PHY answers at the address 1
                     "compatible": ("raspberrypi,rp1-gem", "cdns,macb"),

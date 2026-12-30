@@ -30,7 +30,7 @@ emulator with an exact virtual clock. With cores taking turns, the same virtual-
 | --- | --- |
 | Raspberry Pi Zero 2 W | Raspberry Pi OS Lite (64-bit) from the image of an SD card: four cores, SD card, serial console, GPIO, SPI, I2C, PWM, Ethernet (a W5500 on SPI), Wi-Fi to an open access point, Bluetooth LE between machines, CAN (an MCP2515 on SPI), a screen with keyboard and mouse for a VNC viewer. 32-bit programs (`armhf`) run on the 64-bit system |
 | Raspberry Pi 4 | Raspberry Pi OS Lite (64-bit) from the image of an SD card ([how](docs/raspberry-pi-os.md#raspberry-pi-4)): four cores, SD card, serial console, GPIO, SPI, I2C, PWM and Ethernet by a W5500 on SPI, not the board's own. Also Raspberry Pi's Linux 6.12.123 with BusyBox, built for the tests, with up to four cores and virtio Ethernet. The [Raspberry Pi Mouse driver](docs/testing.md#the-raspberry-pi-mouses-driver) uses GPIO, SPI, I2C and PWM with its board number set to 4 |
-| Raspberry Pi 5 | Raspberry Pi OS Lite (64-bit) with its default kernel of 16 KiB pages, from the image of an SD card ([how](docs/raspberry-pi-os.md#raspberry-pi-5)): four cores, SD card, serial console, and behind PCIe the RP1 with its GPIO, UART 0, I2C 1 and Ethernet |
+| Raspberry Pi 5 | Raspberry Pi OS Lite (64-bit) with its default kernel of 16 KiB pages, from the image of an SD card ([how](docs/raspberry-pi-os.md#raspberry-pi-5)): four cores, SD card, serial console, and behind PCIe the RP1 with its GPIO, UART 0, I2C 1, SPI 0, DMA and Ethernet |
 | QEMU's `virt` | the same Linux, for comparison with QEMU |
 | None, or one of your own from a Devicetree | bare-metal programs and a two-task OS, with A64, A32 and T32 code |
 

@@ -6,6 +6,7 @@ python3 test/raspberry_pi_os/snapshot_pins.py build/athrill3 pi/card.img --bus .
 
 The UARTs 0 (/dev/ttyAMA0) are connected: each sends 64 characters, and the next ones when it has those of the other.
 On the bus I2C 1 of each is a 24LC64: a page is written, awaited and read back.
+On the bus SPI 0 of each is an MCP3204: its channels are read with 3 bytes, and within 1024, for which Linux uses the DMA.
 The image is only read: each machine starts a copy with a script instead of systemd.
 SPDX-License-Identifier: MIT
 """
@@ -19,18 +20,19 @@ import boot
 START = 19		# s of the guest: both begin then
 CYCLE = 50		# us, of the bus
 RP1 = "/pcie@1000120000/rp1@0/"
-VECTORS = {8: "I2C 1", 25: "UART 0"}
+VECTORS = {8: "I2C 1", 19: "SPI 0", 25: "UART 0", 40: "DMA"}
+VOLTAGES = 0x123, 0x456, 0x789, 0xABC		# as numbers of the converter
 SCRIPT = """export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
 mount -t proc p /proc; mount -t sysfs s /sys
-modprobe -a i2c-designware-platform i2c-dev
+modprobe -a i2c-designware-platform i2c-dev dw-axi-dmac-platform spi-dw-mmio spidev
 stty -F /dev/ttyAMA0 921600 raw -echo
 python3 /mnt/work.py; exec sleep 1000
 """
-WORK = """import hashlib,os,threading,time
+WORK = """import hashlib,os,spidev,threading,time
 from smbus2 import SMBus,i2c_msg
-done=[0,0]
+done=[0,0,0]
+line=os.open('/dev/ttyAMA0',os.O_RDWR|os.O_NOCTTY)		# before the other machine sends
 def serial():
-    line=os.open('/dev/ttyAMA0',os.O_RDWR|os.O_NOCTTY)
     def block(machine):
         return hashlib.sha512(b'%d %d'%(machine,done[0])).digest()
     while True:
@@ -56,8 +58,18 @@ def i2c():
         bus.i2c_rdwr(i2c_msg.write(0x50,address),data)
         assert bytes(data)==page,done[1]
         done[1]+=1
+def spi():
+    bus=spidev.SpiDev()
+    bus.open(0,0)
+    bus.max_speed_hz=10000000
+    while True:
+        n=done[2]
+        before=0 if n%4 else n%1000		# the converter waits for the first 1
+        data=bus.xfer2([0]*before+[6,(n//4%4)<<6,0]+[0]*(0 if n%4 else 1021-before))
+        assert (data[before+1]&15)<<8|data[before+2]==VOLTAGES[n//4%4],(n,data[before:before+3])
+        done[2]+=1
 time.sleep(max(0,BEGIN-time.monotonic()))
-works=(serial,i2c)
+works=(serial,i2c,spi)
 for work in works:
     threading.Thread(target=work,daemon=True).start()
 while threading.active_count()==1+len(works):
@@ -69,11 +81,12 @@ print('STOPPED',flush=True)
 
 class Pins(snapshot.Machines):
     MODEL = boot.boards.PI5
-    WORK = "64 characters each way, pages of the EEPROM"
+    WORK = "64 characters each way, pages of the EEPROM, readings of the converter"
     USED = {
         # the vectors that wait for their IACK
         "pci1de4,1": lambda data: ", ".join(name for vector, name in VECTORS.items() if data[(vector - 61) * 6 + 5]),
         "snps,designware-i2c": lambda data: data[-13],		# a transfer without its STOP yet
+        "snps,dw-apb-ssi": lambda data: any(data[65:73]),		# frames that wait in the FIFOs
         "arm,pl011": lambda data: any(data[45:49]),		# characters that the driver has not read
     }
 
@@ -90,7 +103,7 @@ class Pins(snapshot.Machines):
         work.mkdir()
         card = work / "card.img"
         boot.card.copy_image(str(self.options.image), str(card), self.options.image.stat().st_size)
-        code = WORK.replace("NUMBER", str(number)).replace("BEGIN", str(START))
+        code = WORK.replace("NUMBER", str(number)).replace("BEGIN", str(START)).replace("VOLTAGES", str(VOLTAGES))
         with boot.card.BootPartition(card, writable=True) as partition:
             for name, data in {"bt.sh": SCRIPT, "work.py": code}.items():
                 partition.add_file(name, data.encode())
@@ -99,9 +112,20 @@ class Pins(snapshot.Machines):
         chip = board.node(RP1 + "i2c@c040074000").make_child("eeprom@50")
         chip.set_text("compatible", "microchip,24lc64")
         chip.set_cells("reg", 0x50)
+        chip = board.node(RP1 + "spi@c040050000").make_child("adc@0")
+        chip.set_text("compatible", "microchip,mcp3204")
+        for name, value in {"reg": 0, "spi-max-frequency": 10000000, "value-source": 0x100, "athrill,vref-microvolt": 4096000}.items():
+            chip.set_cells(name, value)
+        source = board.root.make_child("voltages")		# the mouse's sensors, with their lights off
+        source.set_text("compatible", "athrill,raspimouse-light-sensors")
+        source.set_cells("phandle", 0x100)
+        pins = board.node(RP1 + "gpio@c0400d0000").phandle
+        source.set_cells("led-gpios", *(cell for pin in (20, 21, 22, 23) for cell in (pins, pin, 0)))
+        source.set_cells("athrill,ambient-microvolt", *(1000 * value for value in VOLTAGES))
+        source.set_cells("athrill,reflection-microvolt", 0, 0, 0, 0)
         with boot.card.BootPartition(card) as partition:
             program = boot.make_program(partition, serial_init=INIT, seed=number + 1, board=board, model=self.MODEL)
-        (work / "system.elf").write_bytes(fit(program, [("uart0", "on"), ("i2c_arm", "on")], self.MODEL))
+        (work / "system.elf").write_bytes(fit(program, [("uart0", "on"), ("i2c_arm", "on"), ("spi", "on")], self.MODEL))
         (work / "board.dtb").write_bytes(board.to_bytes())
         (work / "device.txt").write_text(
             f"DEVICE_CPU_FREQ {boot.CPU_MHZ}\nDEBUG_FUNC_ENABLE_SKIP_CLOCK 1\nDEVICE_CONFIG_ARMV8A_JIT 1\n"
