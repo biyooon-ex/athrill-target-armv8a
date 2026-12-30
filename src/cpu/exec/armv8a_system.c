@@ -91,7 +91,7 @@ static const RegisterValueType cortex_a53_values[] = {
 static const RegisterValueType cortex_a76_values[] = {
 	{ A64_SYSREG_MIDR_EL1, 0x414FD0B1U },
 	{ A64_SYSREG_VPIDR_EL2, 0x414FD0B1U },
-	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00001022U },	/* 40 bits of physical address */
+	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00101022U },	/* 40 bits of physical address, also 16 KiB granules */
 	{ A64_SYSREG_CLIDR_EL1, 0xC3000123U },
 };
 

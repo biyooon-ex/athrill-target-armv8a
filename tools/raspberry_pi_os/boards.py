@@ -9,6 +9,7 @@ Board = namedtuple("Board", (
     "title",
     "directory",		# in test/: board.dtb and memory.txt
     "devicetree",		# the file on the card
+    "kernels",			# in the firmware's order
     "sections",			# of config.txt, the ones that are for it
     "revision",			# as the board's mailbox tells
     "memory",			# what the ARM has
@@ -27,6 +28,7 @@ ZERO2W = Board(
     title="Raspberry Pi Zero 2 W",
     directory="raspizero2w",
     devicetree="bcm2710-rpi-zero-2-w.dtb",
+    kernels=("kernel8.img",),
     sections=("all", "pi0", "pi0w", "pi02", "board-type=0x12"),
     revision=0x00902120,			# 1.0
     memory=448 << 20,				# of 512 MB
@@ -42,6 +44,7 @@ PI4 = Board(
     title="Raspberry Pi 4",
     directory="raspi4_system",
     devicetree="bcm2711-rpi-4-b.dtb",
+    kernels=("kernel8.img",),
     sections=("all", "pi4", "board-type=0x11"),
     revision=0x00A03111,			# B, 1.1
     memory=948 << 20,				# of 1 GB
@@ -57,6 +60,7 @@ PI5 = Board(
     title="Raspberry Pi 5",
     directory="raspi5",
     devicetree="bcm2712-rpi-5-b.dtb",
+    kernels=("kernel_2712.img", "kernel8.img"),
     sections=("all", "pi5", "board-type=0x17"),
     revision=0x00C04170,			# 4 GB, 1.0
     memory=0x3F800000,				# 1 GiB less 8 MiB

@@ -32,6 +32,12 @@ if [ -f "$dir/device.txt" ]; then
   devices="-d device.txt"
 fi
 times=1
+if [ "$image" = mmu16 ]; then
+  # The Raspberry Pi 5's Devicetree selects the Cortex-A76.
+  cp "$dir/../raspi5/board.dtb" . || exit 1
+  printf 'DEVICE_CONFIG_DEVICE_TREE board.dtb\n' > device.txt
+  devices="-d device.txt"
+fi
 if [ -n "$ATHRILL_TEST_PARALLEL" ]; then
   printf 'DEBUG_FUNC_PARALLEL_CORES 1\n' >> device.txt
   devices="-d device.txt"

@@ -76,7 +76,12 @@ class Settings:
 
     @property
     def kernel(self):
-        return self._file(self.values.get("kernel", "kernel8.img"))
+        if "kernel" in self.values:
+            return self._file(self.values["kernel"])
+        for name in self.board.kernels[:-1]:
+            if self.partition.exists(self._file(name)):
+                return self._file(name)
+        return self._file(self.board.kernels[-1])
 
     @property
     def devicetree(self):

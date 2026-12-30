@@ -357,6 +357,17 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(settings.parameters, [(None, "audio", "on"), (None, "i2c_arm", "true"), (fan, "temp", "60000"),
                                                (None, "spi", "on")])
 
+    def test_pi5_kernel(self):
+        files = Files(config_txt="os_prefix=new/\nauto_initramfs=1")
+        files.files.update({"new/kernel8.img": "", "new/initramfs8": "", "kernel_2712.img": ""})
+        settings = Settings(files, board=boot.boards.PI5)
+        self.assertEqual((settings.kernel, settings.initramfs_file), ("new/kernel8.img", "new/initramfs8"))
+        files.files.update({"new/kernel_2712.img": "", "new/initramfs_2712": ""})
+        self.assertEqual((settings.kernel, settings.initramfs_file), ("new/kernel_2712.img", "new/initramfs_2712"))
+        self.assertEqual(Settings(files, board=boot.boards.PI4).kernel, "new/kernel8.img")
+        files.files["config.txt"] += "\n[pi5]\nkernel=other.img"
+        self.assertEqual(Settings(files, board=boot.boards.PI5).kernel, "new/other.img")
+
     def test_command_line(self):
         for text, expected in (("console=serial0,115200 root=x\nnot this", "console=ttyAMA0,115200 root=x"),
                                ("console=tty1 quiet", "console=ttyAMA0,115200 console=tty1 quiet")):

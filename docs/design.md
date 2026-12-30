@@ -119,15 +119,18 @@ then, before it does anything.
 ## Address translation
 
 `arm_common/a64_pseudo_mmu.h` walks the tables: stage 1 of the EL1&0 and EL2
-regimes, 4 KiB and 64 KiB granules, 44 bits of physical address. Data accesses
-and the pc go through the same TLB, also while translation is off:
+regimes, 4 KiB and 64 KiB granules, and also 16 KiB on the Cortex-A76.
+The Cortex-A72 has 44 bits of physical address, the Cortex-A53 and Cortex-A76
+40 bits. Data accesses and the pc go through the same TLB, also while translation is off:
 
 - `src/cpu/exec/armv8a_memory.h`: the fast way. An aligned access finds its
   4 KiB page in the TLB and with it the host's memory.
 - `src/cpu/exec/armv8a_memory.c`: everything else: the walk, permissions,
   alignment, accesses over the end of a page, devices.
-- `src/cpu/exec/armv8a_tlb.c`: forgetting translations. The TLB has the
-  current ASID's translations only, so a write of TTBR0_EL1 or TTBR1_EL1
+- `src/cpu/exec/armv8a_tlb.c`: forgetting translations. Each 4 KiB entry remembers
+  the size of the mapping, so a TLBI by address reaches every part of the page
+  or block. The TLB has the current ASID's translations only, so a write
+  of TTBR0_EL1 or TTBR1_EL1
   removes the ones that are not global, also when the ASID stays the same: a
   kernel that forgets a TLBI there is not found out; TLBI and changes of TCR, MAIR, SCTLR
   and HCR remove at least what the architecture asks for.
@@ -299,8 +302,8 @@ to CMake to add `generate_aarch32-up-to-date` to CTest.
 - GICC_HPPIR leaves out interrupts that GICC_PMR masks, as QEMU does.
 - With translation off, unaligned data accesses and DC ZVA work, though the
   memory counts as Device memory; with it on, Device memory needs alignment.
-- A TnSZ outside 16 to 39 is a Translation fault at level 0; a granule of
-  16 KiB, which a Cortex-A72 does not have, is taken as 4 KiB.
+- A TnSZ outside 16 to 39 is a Translation fault at level 0. On the Cortex-A53
+  and Cortex-A72 the 16 KiB encodings (TG0 = 2, TG1 = 1) select 4 KiB.
 - A store-exclusive checks the alignment before the exclusive monitor.
 - A store-exclusive succeeds only for the address and size of the last
   load-exclusive, and while the memory has what that one found.

@@ -219,10 +219,14 @@ the USB-C socket, which `dtoverlay=dwc2,dr_mode=host` makes a host.
 python3 tools/raspberry_pi_os/boot.py --board pi5 --dir raspberry-pi-5 my-download.img.xz
 ```
 
-The launcher uses the card's `kernel8.img` and `bcm2712-rpi-5-b.dtb` with the sections
-`[all]`, `[pi5]` and `[board-type=0x17]` of `config.txt`. Linux starts all four Cortex-A76
-cores and sees 1016 MiB of RAM. The serial console is `ttyAMA10` on the board's debug
-connector between the HDMI sockets.
+The launcher reads the sections `[all]`, `[pi5]` and `[board-type=0x17]` of `config.txt`.
+It uses the kernel named by `kernel=` when set. Otherwise it looks for `kernel_2712.img`
+first and falls back to `kernel8.img`. With `auto_initramfs=1` it looks for the matching
+`initramfs_2712` or `initramfs8`.
+
+The default Devicetree is `bcm2712-rpi-5-b.dtb`. Linux starts all four Cortex-A76
+cores, which support 16 KiB pages, and sees 1016 MiB of RAM. The serial console
+is `ttyAMA10` on the board's debug connector between the HDMI sockets.
 
 The system starts from the card to the login prompt, runs commands and powers off.
 
