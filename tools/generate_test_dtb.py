@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB = 1, 2, 3, 4, 5, 6, 7, 8, 9	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1 = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -341,6 +341,20 @@ CPRMAN_VALUES = [
 ]
 
 
+# The RP1's clocks from a crystal of 50 MHz, at the rates that its Devicetree asks for: the system 200 MHz from
+# PLL_SYS (1 GHz, divided by 5 and 1; by 8 for the Ethernet's 125 MHz), PLL_AUDIO 1536 MHz. The registers are those of
+# OpenBSD's rpiclock.c.
+RP1_CLOCK_VALUES = [
+    0x14, 0x802, 0x18, 1, 0x24, 0x800, 0x28, 1,			# the system's clocks
+    0x64, 0x801, 0x68, 1, 0x134, 0x801, 0x138, 1,		# the Ethernet's
+    0x154, 0x801, 0x158, 50, 0x164, 0x801, 0x168, 1,	# the SD hosts'
+    0x74, 0x41, 0x78, 1, 0x84, 0x41, 0x88, 1,			# PWM: off
+    0x8000, 1, 0x8004, 4, 0x8008, 20, 0x8010, 0x51000, 0x8014, 0x800,
+    0xC000, 1, 0xC008, 30, 0xC00C, 0xB851EC, 0xC010, 0x55000, 0xC014, 0xA00,
+    0x10010, 0x77000,		# PLL_VIDEO: off, with the largest divisors
+]
+
+
 def raspi5_board():
     """The Raspberry Pi 5 (BCM2712), with physical addresses and interrupts from its Devicetree.
     The GPU's mailbox is from edk2-platforms and the UART clock from a Raspberry Pi 5 FreeBSD boot log.
@@ -378,6 +392,19 @@ def raspi5_board():
             "rp1@0": {
                 "compatible": ("pci1de4,1",),
                 "reg": [0x10000, 0, 0, 0, 0],
+                "#address-cells": [2],
+                "#size-cells": [2],
+                "interrupt-controller": [],
+                "#interrupt-cells": [2],
+                "interrupt-parent": [RP1],		# of what is in the RP1, by the chip's own addresses
+                "phandle": [RP1],
+                "clocks@c040018000": {
+                    "compatible": ("athrill,register-block",),
+                    "reg": [0xC0, 0x40018000, 0, 0x10038],
+                    "athrill,reset-values": RP1_CLOCK_VALUES,
+                    "athrill,read-set": [0x20, 4, 0x30, 1,		# the sources in use: PLL_SYS and the crystal
+                                         0x8000, 1 << 31, 0xC000, 1 << 31, 0x10000, 1 << 31],	# LOCK
+                },
             },
         },
         "reset-controller@1000119500": {
