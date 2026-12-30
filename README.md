@@ -21,6 +21,7 @@ emulator with an exact virtual clock. With cores taking turns, the same virtual-
 | **Start the Raspberry Pi OS of an SD card** | [Raspberry Pi OS from your SD card](docs/raspberry-pi-os.md) (macOS, Linux) |
 | Try it without building | [Download](#download) |
 | Build `athrill3` and run a first program | [Build and test](#build-and-test) |
+| Save a running machine and go on from there (Zero 2 W) | [Snapshots](docs/snapshot.md) |
 | Know how it works, and how it is checked | [docs/design.md](docs/design.md), [docs/testing.md](docs/testing.md) |
 
 ## What runs
@@ -151,6 +152,7 @@ the devices that support it are asked again only when their next event is due.
 ## Documents
 
 - [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start Raspberry Pi OS from your SD card on the Zero 2 W or the Raspberry Pi 4
+- [docs/snapshot.md](docs/snapshot.md): save a running machine and go on from there, and what cannot be saved yet
 - [docs/design.md](docs/design.md): how an instruction runs, and the sources
 - [docs/testing.md](docs/testing.md): how to run the tests, from single instructions to Linux on several cores
 
