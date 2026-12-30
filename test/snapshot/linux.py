@@ -1,4 +1,4 @@
-"""Boots Linux on the Raspberry Pi Zero 2 W as far as it can be saved, or on the Raspberry Pi 4 or 5, saves on the way, and goes on from each
+"""Boots Linux on the Raspberry Pi Zero 2 W or the Raspberry Pi 4 or 5, saves on the way, and goes on from each
 snapshot in a new process: the next snapshot has to be the same as that of the run that was not interrupted, in every
 byte of every file, and so has the console.
 
@@ -15,7 +15,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import types
 
 from run import first_difference, look
 
@@ -25,7 +24,7 @@ import boards
 import boot
 from devicetree import Devicetree, MAGIC
 
-BOARD = types.SimpleNamespace(directory="raspizero2w_snapshot", missing=boards.ZERO2W.missing)
+BOARD = boards.ZERO2W
 
 
 def fit(program, parameters=()):
@@ -40,12 +39,10 @@ def fit(program, parameters=()):
     for name, value in parameters:
         tree.set_parameter(name, value)
     boot.switch_off_missing(tree, model=BOARD)
-    tree.root.children = [node for node in tree.root.children
-                          if b"virtio,mmio" not in node.properties.get("compatible", b"")]
     for _, node in tree.root.walk():
         if node.text("status") == "disabled":		# makes room
             node.properties = {name: value for name, value in node.properties.items()
-                               if name not in ("pinctrl-names", "pinctrl-0", "dmas", "dma-names")}
+                               if name not in ("pinctrl-names", "pinctrl-0", "dmas", "dma-names", "clock-names")}
     changed = tree.to_bytes()
     if len(changed) > size:
         raise SystemExit(f"the Devicetree has {len(changed)} bytes, {size} are there")
@@ -70,7 +67,7 @@ class Linux:
             commands += (TEST / "linux" / "commands-raspi4.txt").read_text()
         (work / "commands.txt").write_text(commands)
         settings = ["DEVICE_CPU_FREQ 100", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEVICE_CONFIG_CONSOLE_STDIN 0",
-                    f"DEVICE_CONFIG_DEVICE_TREE {(TEST / BOARD.directory if zero2w else directory) / 'board.dtb'}",
+                    f"DEVICE_CONFIG_DEVICE_TREE {directory / 'board.dtb'}",
                     "DEVICE_CONFIG_PL011_RX_FILE commands.txt", "DEVICE_CONFIG_PL011_RX_PROMPT athrill%23%20"]
         if options.jit != "off":
             settings.append("DEVICE_CONFIG_ARMV8A_JIT 1")

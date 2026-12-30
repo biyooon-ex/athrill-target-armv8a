@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "snapshot"))
-from linux import BOARD, TEST, fit
+from linux import TEST
 from run import first_difference, look
 import boards
 import boot
@@ -32,14 +32,11 @@ class System:
         boot.card.copy_image(str(options.image), str(card), options.image.stat().st_size)
         with boot.card.BootPartition(card) as partition:
             program = boot.make_program(partition, seed="1", model=self.model)
-        board = self.model.directory
-        if self.model is boards.ZERO2W:		# the board without Wi-Fi and USB
-            program, board = fit(program), BOARD.directory
         (work / "system.elf").write_bytes(program)
         (work / "device.txt").write_text(
             f"DEVICE_CPU_FREQ {boot.CPU_MHZ}\nDEBUG_FUNC_ENABLE_SKIP_CLOCK 1\nDEVICE_CONFIG_ARMV8A_JIT 1\n"
             "DEVICE_CONFIG_CONSOLE_STDIN 0\nDEVICE_CONFIG_ARMV8A_AARCH32_EL0 1\n"
-            f"DEVICE_CONFIG_DEVICE_TREE {TEST / board / 'board.dtb'}\nDEVICE_CONFIG_SDCARD_IMAGE card.img\n")
+            f"DEVICE_CONFIG_DEVICE_TREE {TEST / self.model.directory / 'board.dtb'}\nDEVICE_CONFIG_SDCARD_IMAGE card.img\n")
 
     def run(self, end, saves, console, restore=None):
         """Up to a time in us; the console"""

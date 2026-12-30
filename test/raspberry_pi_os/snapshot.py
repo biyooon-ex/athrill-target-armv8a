@@ -114,30 +114,24 @@ def write_machine(work, image, number, bus):
         f"DEVICE_CONFIG_PL011_RX_FILE {work / 'input'}\nDEVICE_CONFIG_PL011_RX_PROMPT #%20\n")
 
 
-def in_use(snapshot):
-    """What was in the middle of something, for each machine: a test that never meets it says nothing about it."""
+def in_use(snapshot, used):
+    """What was in the middle of something, for each machine: a test that never meets it says nothing about it.
+    used: for each type of a part, whether its file, of version 1, says so"""
     met = set()
     for number, machine in enumerate(json.loads((snapshot / "snapshot.json").read_text())["machines"][:2]):
         for part in machine["parts"]:
-            if part["type"] not in ("brcm,bcm2835-spi", "brcm,bcm2835-i2c", "microchip,mcp2515"):
+            if part["type"] not in used:
                 continue
             if part["version"] != 1:
                 raise SystemExit(f"this test reads version 1 of {part['type']}")
-            data = (snapshot / part["file"]).read_bytes()
-            if part["type"] == "brcm,bcm2835-spi":
-                used = data[1] & 0x80		# CS: TA
-            elif part["type"] == "brcm,bcm2835-i2c":
-                used = data[33 + data[29]]		# the bus, behind the bytes of the FIFO
-            else:
-                used = struct.unpack_from("<i", data, 134)[0] >= 0		# the buffer that is sent
-            if used:
+            if used[part["type"]]((snapshot / part["file"]).read_bytes()):
                 met.add(f"{number} {part['type']}")
     return met
 
 
-def choose(snapshots, wanted):
+def choose(snapshots, wanted, used):
     """The numbers of the snapshots to go on from: first one for each thing met, then those with the most in use"""
-    met = [in_use(path) for path in snapshots]
+    met = [in_use(path, used) for path in snapshots]
     order = sorted(range(len(met)), key=lambda i: -len(met[i]))
     chosen, seen = [], set()
     for i in order:
@@ -149,12 +143,22 @@ def choose(snapshots, wanted):
 
 
 class Machines:
+    WORK = "CAN, I2C, Ethernet"
+    USED = {
+        "brcm,bcm2835-spi": lambda data: data[1] & 0x80,		# CS: TA
+        "brcm,bcm2835-i2c": lambda data: data[33 + data[29]],		# the bus, behind the bytes of the FIFO
+        "microchip,mcp2515": lambda data: struct.unpack_from("<i", data, 134)[0] >= 0,		# the buffer that is sent
+    }
+
     def __init__(self, options, directory):
         self.options, self.directory = options, directory
         self.works = [directory / str(n) for n in range(2)]
+        self.write()
+
+    def write(self):
+        options, directory = self.options, self.directory
         for n, work in enumerate(self.works):
             write_machine(work, options.image, n, options.bus)
-
         self.delay, self.bus = DELAY, []
         if options.bus:
             (directory / "buses.json").write_text(json.dumps(
@@ -177,11 +181,11 @@ class Machines:
         return [(work / name).read_bytes() for work in self.works]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(description=__doc__, make=Machines, start=START):
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("athrill", "image"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
-    parser.add_argument("--first", type=int, default=(START + 1) * 1000, help="ms of the first save")
+    parser.add_argument("--first", type=int, default=(start + 1) * 1000, help="ms of the first save")
     parser.add_argument("--step", type=int, default=1400, help="us between two saves")
     parser.add_argument("--bus", type=lambda value: Path(value).resolve(), help="athrill_device_bus.so")
     parser.add_argument("--saves", type=int, default=60)
@@ -190,7 +194,7 @@ def main():
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=options.directory) as directory:
         directory = Path(directory).resolve()
-        machines = Machines(options, directory)
+        machines = make(options, directory)
         times = [options.first * 1000 + i * options.step for i in range(options.saves + 1)]
         saves = [(time, directory / f"at-{time}") for time in times]
         whole = machines.run(times[-1] + machines.delay, saves, "whole")
@@ -201,8 +205,8 @@ def main():
             if not done or "STOPPED" in lines or "0" in done[-1][2:]:
                 raise SystemExit(f"machine {number} does not work: {console.decode(errors='replace')[-1500:]}")
             last.append(" ".join(done[-1][2:]))
-        print(f"CAN, I2C, Ethernet at the end: {' and '.join(last)}", flush=True)
-        chosen, met = choose([path for _, path in saves[:-1]], options.restores)
+        print(f"{machines.WORK} at the end: {' and '.join(last)}", flush=True)
+        chosen, met = choose([path for _, path in saves[:-1]], options.restores, machines.USED)
         print("In use at a save:", ", ".join(sorted(met)), flush=True)
         for i, (_, path) in enumerate(saves):
             if i not in chosen and i - 1 not in chosen:

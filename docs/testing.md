@@ -942,14 +942,15 @@ The guest time includes waits. Compare host elapsed time between `begin` and `en
 ### Saving and restoring
 
 `test/snapshot/run.py` goes on from many snapshots of one machine, and `test/snapshot_bus/run.py` from those of two
-machines that talk over a serial or an Ethernet bus, also with something on the line. The next snapshot has to be the same in every
-byte. `test/snapshot/broken.py` checks that values are refused that would read outside of a table or never end. CTest
+machines that talk over a serial or an Ethernet bus, also with something on the line. The next snapshot has to be the same in
+every byte. `test/snapshot/broken.py` checks that values are refused that would read outside of a table or never end. CTest
 runs all three in a multi-instance build, as the jobs `machines` of the CI do. `test/snapshot/build.sh` and
 `test/snapshot_bus/build.sh` rebuild their guests.
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
-they talk over a CAN bus.
+they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
 `test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` or `--board pi5` a Raspberry Pi 4 or 5.
+`test/raspberry_pi_os/screen.py` saves it while the keys of a viewer arrive over USB and are drawn on the display.
 
 With the Linux images of `test/linux/build.sh`, `test/snapshot/linux.py` does it for a small Linux (`--board pi4` or `--board pi5`
 for the Raspberry Pi 4 or 5), and `test/snapshot/linux_bus.py` for two Raspberry Pi 4 that ping each other over an Ethernet bus.
