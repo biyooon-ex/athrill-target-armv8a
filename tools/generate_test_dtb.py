@@ -394,6 +394,37 @@ def raspi5_board():
             "reg": [high, 0x7FFFC000, 0, 0x2000, high, 0x7FFFE000, 0, 0x2000],
             "athrill,reset-values": [0x4, 0x90000003],		# four list registers
         },
+        "arm-control@107c013000": {		# the start of the mailbox's page: nothing is known to be there
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7C013000, 0, 0x840],
+        },
+        "doorbells@107c013840": {		# to the GPU, which does not answer
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7C013840, 0, 0x3C],
+        },
+        **{"pinctrl@10%x" % address: {		# the pins' functions and pulls: kept, without an effect
+            "compatible": ("athrill,register-block",),
+            "reg": [high, address, 0, size],
+        } for address, size in ((0x7D504100, 0x30), (0x7D510700, 0x20))},
+        # Nothing is known to be there. Athrill looks at the start of a page first, and reports it if it is empty.
+        **{"page-start@10%x" % address: {
+            "compatible": ("athrill,register-block",),
+            "reg": [high, address, 0, 4],
+        } for address in (0x7D504000, 0x7D510000, 0x7D517000)},
+        "gpio@107d517c00": {		# the card slot's power, and its detection: nobody drives it, and 0 is a card
+            "compatible": ("brcm,brcmstb-gpio",),
+            "reg": [high, 0x7D517C00, 0, 0x40],
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "brcm,gpio-bank-widths": [17, 6],
+            "phandle": [GPIO],
+        },
+        "mmc@1000fff000": {
+            "compatible": ("brcm,bcm2712-sdhci",),
+            "reg": [high, 0x00FFF000, 0, 0x260, high, 0x00FFF400, 0, 0x200],
+            "interrupts": [SPI, 273, LEVEL_HIGH],
+            "card": {"compatible": ("zephyr,sdmmc-disk",)},
+        },
     }
 
 

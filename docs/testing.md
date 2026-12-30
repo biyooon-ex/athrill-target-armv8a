@@ -737,11 +737,23 @@ mailbox tells of revision `a03111`. athrill-device's test of the SD card control
 
 The GIC's registers for virtual machines keep what is written, so that KVM starts. No virtual machine runs.
 
-The `raspberry-pi-os` CTest checks both boards. A start of the real system needs an image:
+The `raspberry-pi-os` CTest checks the card launcher. A start of the real system needs an image:
 
 ```bash
 python3 tools/raspberry_pi_os/boot.py --board pi4 --fresh --no-network --seed 7 --user me --dir pi4-test my-download.img.xz
 ```
+
+### The Raspberry Pi 5 of the card launcher
+
+`boot.py --board pi5` uses `test/raspi5/board.dtb`. The `raspberry-pi-os` test checks the
+addresses on both buses, the UART clock of 44236800 Hz, the `ttyAMA10` console and the
+absence of added overlays and network ports. A start of the real system needs an image:
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi5 --fresh --seed 7 --user me --dir pi5-test my-download.img.xz
+```
+
+Log in, compare `md5sum` of a new file with the one after `sync`, look at `systemctl --failed`, and end with `sudo poweroff`.
 
 ### The Raspberry Pi Mouse's driver
 

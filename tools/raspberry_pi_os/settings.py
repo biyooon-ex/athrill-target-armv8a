@@ -9,7 +9,6 @@ import re
 
 import boards
 
-CONSOLE = "ttyAMA0"
 INCLUDE_DEPTH = 8
 
 
@@ -105,9 +104,10 @@ class Settings:
             words = [word for word in words if not word.startswith(("console=serial", "console=ttyAMA",
                                                                      "console=ttyS", "earlycon", "earlyprintk"))]
             return " ".join(["console=ttyS0,115200", "earlycon=uart8250,mmio32,0x3f215040", *words])
-        words = [word.replace("console=serial0", f"console={CONSOLE}") for word in text.split("\n")[0].split()]
-        if not any(word.startswith(f"console={CONSOLE}") for word in words):
-            words.insert(0, f"console={CONSOLE},115200")
+        console = self.board.console
+        words = [word.replace("console=serial0", f"console={console}") for word in text.split("\n")[0].split()]
+        if not any(word.startswith(f"console={console}") for word in words):
+            words.insert(0, f"console={console},115200")
         return " ".join(words)
 
 

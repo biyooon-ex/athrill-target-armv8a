@@ -616,6 +616,37 @@ class BootTest(unittest.TestCase):
         for option in ("--wifi", "--bluetooth", "--can"):
             self.assertRaises(SystemExit, parsed, "--board", "pi4", option)
 
+    def test_pi5(self):
+        bus = {"compatible": b"simple-bus\0", "#address-cells": cells(1), "#size-cells": cells(1)}
+        root = tree("", {"#address-cells": cells(2), "#size-cells": cells(2)},
+            tree("clocks", {}, tree("clk-uart", {"clock-frequency": cells(0)})),
+            tree("soc@107c000000", dict(bus, ranges=cells(0, 0x10, 0, 0x80000000)),
+                 tree("serial", {"reg": cells(0x7D001000, 0x200)}), tree("spi", {"reg": cells(0x7D004000, 0x200)})),
+            tree("axi", dict(bus, ranges=cells(0x10, 0, 0x10, 0, 1, 0), **{"#address-cells": cells(2)}),
+                 tree("mailbox", {"reg": cells(0x10, 0x7C013880, 0x40)}),
+                 tree("pcie", {"reg": cells(0x10, 0x120000, 0x9310)})))
+        self.make_card(**{"bcm2712-rpi-5-b.dtb": blob(root), "config.txt": b""})
+        _, segments, output = self.program(model=boot.boards.PI5)
+        result = Devicetree(segments[0x100000])
+        self.assertEqual(result.node("/chosen").text("bootargs"), "console=ttyAMA10,115200 root=x")
+        self.assertEqual(result.node("/clocks/clk-uart").cells("clock-frequency"), [44236800])
+        self.assertIn("kernel kernel8.img\n", output)
+        for path in ("/soc/serial", "/axi/mailbox"):
+            self.assertEqual(result.node(path).text("status"), "")
+        for path in ("/soc/spi", "/axi/pcie"):
+            self.assertEqual(result.node(path).text("status"), "disabled")
+
+    def test_pi5_network(self):
+        with mock.patch("sys.argv", ["boot.py", "--board", "pi5", "--cable-port", "21001"]):
+            options = boot.parse()
+        self.assertTrue(options.no_network)
+        machine = boot.Machine(options)
+        self.assertEqual(machine.ports(), (None, None))
+        with mock.patch("subprocess.Popen") as process, contextlib.redirect_stdout(io.StringIO()) as output:
+            machine.start_network(*machine.ports())
+        process.assert_not_called()
+        self.assertEqual(output.getvalue().count("has no network yet"), 1)
+
     def test_seed(self):
         """The number alone makes the Ethernet address, and with the count of the starts the random numbers."""
         self.make_card()

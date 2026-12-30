@@ -15,7 +15,13 @@ Board = namedtuple("Board", (
     "start",			# the first code (start.S)
     "missing",			# nodes for what is not there although its address is
     "options",			# of boot.py, the ones that it has
+    "console",			# the UART for console=serial0
+    "added",			# overlays beside what config.txt asks for
+    "clocks",			# (node, Hz) as set by the firmware
+    "network",
 ))
+
+ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
 
 ZERO2W = Board(
     title="Raspberry Pi Zero 2 W",
@@ -27,6 +33,10 @@ ZERO2W = Board(
     start="start.bin",
     missing=(),
     options=("screen", "can", "wifi", "bluetooth"),
+    console="ttyAMA0",
+    added=ADDED,
+    clocks=(),
+    network=True,
 )
 PI4 = Board(
     title="Raspberry Pi 4",
@@ -38,5 +48,24 @@ PI4 = Board(
     start="start-pi4.bin",
     missing=("dma@7e007b00",),			# the channels for 40-bit addresses
     options=("screen",),
+    console="ttyAMA0",
+    added=ADDED,
+    clocks=(),
+    network=True,
 )
-BOARDS = {"zero2w": ZERO2W, "pi4": PI4}
+PI5 = Board(
+    title="Raspberry Pi 5",
+    directory="raspi5",
+    devicetree="bcm2712-rpi-5-b.dtb",
+    sections=("all", "pi5", "board-type=0x17"),
+    revision=0x00C04170,			# 4 GB, 1.0
+    memory=0x3F800000,				# 1 GiB less 8 MiB
+    start="start-pi5.bin",
+    missing=("interrupt-controller@7d517000",),
+    options=(),
+    console="ttyAMA10",
+    added=(),
+    clocks=(("/clocks/clk-uart", 44236800),),
+    network=False,
+)
+BOARDS = {"zero2w": ZERO2W, "pi4": PI4, "pi5": PI5}

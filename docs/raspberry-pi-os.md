@@ -3,7 +3,8 @@
 `tools/raspberry_pi_os/boot.py` starts the Raspberry Pi OS of an SD card on Athrill's
 Raspberry Pi Zero 2 W: with the kernel, the Devicetree and the settings that are on the
 card. The card is not changed. You give the tool an image of it, and the system works on a
-copy of the image. `--board pi4` starts it on a [Raspberry Pi 4](#raspberry-pi-4) instead.
+copy of the image. Choose `--board pi4` for a [Raspberry Pi 4](#raspberry-pi-4) or
+`--board pi5` for a [Raspberry Pi 5](#raspberry-pi-5).
 
 These instructions are for macOS and Linux.
 
@@ -211,6 +212,26 @@ the USB-C socket, which `dtoverlay=dwc2,dr_mode=host` makes a host.
 | Not there | the board's own Ethernet (GENET), PCIe with the USB sockets behind it, Wi-Fi, Bluetooth, CAN, the GPU, the DMA channels 11 to 14, virtual machines in the guest (KVM says that it is there, but it has no second translation stage) |
 
 `--wifi`, `--bluetooth` and `--can` are for the Zero 2 W only.
+
+## Raspberry Pi 5
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi5 --dir raspberry-pi-5 my-download.img.xz
+```
+
+The launcher uses the card's `kernel8.img` and `bcm2712-rpi-5-b.dtb` with the sections
+`[all]`, `[pi5]` and `[board-type=0x17]` of `config.txt`. Linux starts all four Cortex-A76
+cores and sees 1016 MiB of RAM. The serial console is `ttyAMA10` on the board's debug
+connector between the HDMI sockets.
+
+The system starts from the card to the login prompt, runs commands and powers off.
+
+| | |
+|---|---|
+| There | four Cortex-A76 cores taking turns, a simulated CPU frequency of 300 MHz, the SD card on its own controller, the serial console, the watchdog, `vcgencmd` |
+| Not there | the network, USB, the display, and the pins of the 40-pin connector: they are behind PCIe, most of them in the RP1. The power button and the LEDs. The EEPROM of the boot loader: `rpi-eeprom-update.service` fails |
+
+`--screen`, `--wifi`, `--bluetooth`, `--can` and the options for the network's ports are not for this board.
 
 ## What is there
 
