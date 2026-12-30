@@ -221,7 +221,8 @@ class Pi5(Wireless):
     WORKS = "bluetooth,wifi"
     USED = {
         **{name: Wireless.USED[name] for name in ("brcm,bcm43438-bt", "athrill,sdio-card")},
-        "brcm,bcm7271-uart": lambda data: any(data[47:55]),		# characters in the FIFOs
+        "brcm,bcm2712-sdhci": lambda data: any(a & b for a, b in zip(data[40:44], data[48:52])),		# an interrupt
+        "brcm,bcm7271-uart": lambda data: data[33] or any(data[47:55]),		# an interrupt, characters in the FIFOs
     }
 
 
