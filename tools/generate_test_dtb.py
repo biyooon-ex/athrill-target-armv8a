@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO, RP1_DMA, RP1_PWM = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -343,9 +343,12 @@ CPRMAN_VALUES = [
 
 # The RP1's clocks from a crystal of 50 MHz, at the rates that its Devicetree asks for: the system 200 MHz from
 # PLL_SYS (1 GHz, divided by 5 and 1; by 8 for the Ethernet's 125 MHz), PLL_AUDIO 1536 MHz. The registers are those of
-# OpenBSD's rpiclock.c. Assumed: bit 31 of the second dividers. No document has it; Linux warns when it is not set.
+# OpenBSD's rpiclock.c; those of the DMA and the UARTs, which it does not have, were found by trying: Linux shows other
+# rates. Assumed: that the UARTs' clock is the crystal's, and bit 31 of the second dividers. No document has it; Linux
+# warns when it is not set.
 RP1_CLOCK_VALUES = [
     0x14, 0x802, 0x18, 1, 0x24, 0x800, 0x28, 1,			# the system's clocks
+    0x44, 0x801, 0x48, 1, 0x54, 0x841, 0x58, 1,			# the DMA's of 100 MHz, the UARTs' of 50 MHz
     0x64, 0x801, 0x68, 1, 0x134, 0x801, 0x138, 1,		# the Ethernet's
     0x154, 0x801, 0x158, 50, 0x164, 0x801, 0x168, 1,	# the SD hosts'
     0x74, 0x41, 0x78, 1, 0x84, 0x41, 0x88, 1,			# PWM: off
@@ -412,6 +415,50 @@ def raspi5_board():
                     "gpio-controller": [],
                     "#gpio-cells": [2],
                     "phandle": [RP1_GPIO],
+                    # The outputs of PWM 0: function 0 of the pins 12 to 15, and 3 of 18 and 19
+                    "athrill,alternate-gpios": [cell for line in (0, 1, 2, 3, 2, 3) for cell in (RP1_PWM, line, 0)],
+                    "athrill,alternate-pins": [12, 0, 13, 0, 14, 0, 15, 0, 18, 3, 19, 3],
+                },
+                "serial@c040030000": {		# UART 0, on the pins 14 and 15
+                    "compatible": ("arm,pl011",),
+                    "reg": [0xC0, 0x40030000, 0, 0x1000],
+                    "interrupts": [25, 4],
+                    "clock-frequency": [50000000],
+                    "arm,primecell-periphid": [0x00341011],
+                    "athrill,private-uart": [],		# not the console
+                },
+                "spi@c040050000": {		# SPI 0, on the pins 7 to 11
+                    "compatible": ("snps,dw-apb-ssi",),
+                    "reg": [0xC0, 0x40050000, 0, 0x130],
+                    "interrupts": [19, 4],
+                    "cs-gpios": [RP1_GPIO, 8, 1, RP1_GPIO, 7, 1],
+                    "dmas": [RP1_DMA, 13, RP1_DMA, 12],
+                    "dma-names": ("tx", "rx"),
+                    "#address-cells": [1],
+                    "#size-cells": [0],
+                },
+                "pwm@c040098000": {		# PWM 0, with the clock that the card's Devicetree sets
+                    "compatible": ("raspberrypi,rp1-pwm",),
+                    "reg": [0xC0, 0x40098000, 0, 0x100],
+                    "clock-frequency": [50000000],
+                    "#gpio-cells": [2],
+                    "phandle": [RP1_PWM],
+                },
+                "i2c@c040074000": {		# I2C 1, on the pins 2 and 3
+                    "compatible": ("snps,designware-i2c",),
+                    "reg": [0xC0, 0x40074000, 0, 0x1000],
+                    "interrupts": [8, 4],
+                    "clock-frequency": [100000],
+                    "#address-cells": [1],
+                    "#size-cells": [0],
+                },
+                "dma@c040188000": {
+                    "compatible": ("snps,axi-dma-1.01a",),
+                    "reg": [0xC0, 0x40188000, 0, 0x1000],
+                    "interrupts": [40, 4],
+                    "#dma-cells": [1],
+                    "dma-channels": [8],
+                    "phandle": [RP1_DMA],
                 },
                 "ethernet@c040100000": {		# its PHY answers at the address 1
                     "compatible": ("raspberrypi,rp1-gem", "cdns,macb"),

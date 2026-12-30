@@ -114,12 +114,12 @@ def write_machine(work, image, number, bus):
         f"DEVICE_CONFIG_PL011_RX_FILE {work / 'input'}\nDEVICE_CONFIG_PL011_RX_PROMPT #%20\n")
 
 
-VERSIONS = {"pci1de4,1": 3}		# the others: 1
+VERSIONS = {"arm,pl011": 2, "pci1de4,1": 3}		# the others: 1
 
 
 def in_use(snapshot, used):
     """What was in the middle of something, for each machine: a test that never meets it says nothing about it.
-    used: for each type of a part, whether its file, of the version below, says so"""
+    used: for each type of a part, whether its file, of the version below, says so, or which part of it"""
     met = set()
     for number, machine in enumerate(json.loads((snapshot / "snapshot.json").read_text())["machines"][:2]):
         for part in machine["parts"]:
@@ -128,8 +128,9 @@ def in_use(snapshot, used):
             version = VERSIONS.get(part["type"], 1)
             if part["version"] != version:
                 raise SystemExit(f"this test reads version {version} of {part['type']}")
-            if used[part["type"]]((snapshot / part["file"]).read_bytes()):
-                met.add(f"{number} {part['type']}")
+            what = used[part["type"]]((snapshot / part["file"]).read_bytes())
+            if what:
+                met.add(f"{number} {part['type']}" + (f" {what}" if isinstance(what, str) else ""))
     return met
 
 

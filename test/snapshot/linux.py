@@ -27,7 +27,7 @@ from devicetree import Devicetree, MAGIC
 BOARD = boards.ZERO2W
 
 
-def fit(program, parameters=()):
+def fit(program, parameters=(), model=BOARD):
     """The program with a Devicetree for the board, in the place of its own"""
     at = -1
     while True:
@@ -38,7 +38,7 @@ def fit(program, parameters=()):
     tree = Devicetree(program[at:at + size])
     for name, value in parameters:
         tree.set_parameter(name, value)
-    boot.switch_off_missing(tree, model=BOARD)
+    boot.switch_off_missing(tree, model=model)
     for _, node in tree.root.walk():
         if node.text("status") == "disabled":		# makes room
             node.properties = {name: value for name, value in node.properties.items()
