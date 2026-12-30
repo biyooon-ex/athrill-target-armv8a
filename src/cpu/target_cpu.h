@@ -133,7 +133,10 @@ typedef struct {
 	std_bool valid;
 	uint64 address;
 	uint32 size;
-	const uint8 *host;	/* NULL: not in the host's memory */
+	union {
+		const uint8 *host;	/* NULL: not in the host's memory */
+		uint64 physical;	/* instead, while a snapshot is loaded (armv8a_state.c) */
+	};
 	uint8 data[16];
 } Armv8aExclusiveMonitor;
 

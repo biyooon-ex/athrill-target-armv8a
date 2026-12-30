@@ -6,6 +6,7 @@
 #ifndef ATHRILL_ARMV8A_GIC_H
 #define ATHRILL_ARMV8A_GIC_H
 
+#include "athrill_state.h"
 #include "std_types.h"
 #include "device_state.h"
 
@@ -21,5 +22,8 @@ std_bool armv8a_gic_is_asserted(uint32 id);
 
 /* The interrupt of a core's timer */
 void armv8a_gic_set_timer(CoreIdType core_id, uint32 timer, std_bool asserted);
+
+/* A part of a snapshot */
+void armv8a_gic_state(const AthrillStateParts *parts);
 
 #endif

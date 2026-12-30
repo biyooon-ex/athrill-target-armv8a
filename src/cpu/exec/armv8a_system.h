@@ -19,6 +19,9 @@ void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz);
 /* The interrupt lines or HCR_EL2 changed: whether the core has to look for an interrupt. */
 void armv8a_interrupts_changed(TargetCoreType *core);
 
+/* The registers came from a snapshot: what follows from them */
+void armv8a_system_loaded(TargetCoreType *core);
+
 /* cpu_config.c: frees what the cores of a machine have. */
 void armv8a_cpu_destroy(void);
 

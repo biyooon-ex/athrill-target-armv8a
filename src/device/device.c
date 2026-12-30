@@ -4,14 +4,18 @@
  */
 #include "cpu.h"
 #include "a64_jit.h"
+#include "armv8a_state.h"
 #include "armv8a_system.h"
 #include "armv8a_timer.h"
 #include "bcm2837_interrupts.h"
 #include "console_input_buffer.h"
 #include "cpu_config_ops.h"
+#include "athrill_device_if.h"
 #include "device_access.h"
 #include "device_tree.h"
 #include "interrupt_controller.h"
+#include "machine/machine_state.h"
+#include "mpu.h"
 #include "std_device_ops.h"
 #include "std_errno.h"
 #include "cpuemu_ops.h"
@@ -78,6 +82,48 @@ void target_machine_destroy(void)
 	armv8a_cpu_destroy();
 }
 #endif
+
+void target_cpu_state(const AthrillStateParts *parts)
+{
+	CpuType *cpu = &virtual_cpu;
+	Armv8aDeviceState *device = &cpu->target_state.device;
+	const AthrillStateIo *io;
+	uint32 i;
+
+	if (parts->mode == ATHRILL_STATE_LOADED) {
+		cpu->current_core = &cpu->cores[0];
+		armv8a_interrupt_controller_state(parts);
+		for (i = 0U; i < cpu->core_id_num; i++) {
+			armv8a_core_loaded(&cpu->cores[i].core, &mpu_address_map, parts);
+		}
+		return;
+	}
+	io = parts->begin(parts->context, "cpu", "", "armv8a", 1U);
+	if (io != NULL) {
+		if ((io->mode == ATHRILL_STATE_ASK) && device->failed) {
+			io->refuse(io->context, "a device has failed");
+		}
+		for (i = 0U; i < cpu->core_id_num; i++) {
+			armv8a_core_state(&cpu->cores[i].core, &mpu_address_map, io);
+		}
+		ATHRILL_STATE_BOOL(io, device, tick_asked);
+		if (io->mode == ATHRILL_STATE_SAVE) {	/* these depend on the TLB's misses: armv8a_state.c */
+			mpu_address_map.read_hint = 0U;
+			mpu_address_map.write_hint = 0U;
+		}
+		parts->end(parts->context);
+	}
+	armv8a_interrupt_controller_state(parts);
+}
+
+void target_device_state(const AthrillStateParts *parts)
+{
+	Armv8aDeviceState *device = &virtual_cpu.target_state.device;
+
+	if (device->runtime != NULL) {
+		athrill_device_state(device->runtime, parts);
+	}
+}
 
 void device_init(CpuType *cpu, DeviceClockType *clock)
 {

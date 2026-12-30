@@ -381,6 +381,20 @@ static Std_ReturnType operation(TargetCoreType *core, uint32 id, uint64 value)
 	}
 }
 
+static void look_for_tags(TargetCoreType *core)
+{
+	const uint64 *system = core->reg.system;
+
+	core->top_byte_ignored = ((system[A64_SYSREG_TCR_EL1] & (A64_TCR_TBI0 | A64_TCR_TBI1)) != 0U)
+		|| ((system[A64_SYSREG_TCR_EL2] & A64_TCR_EL2_TBI) != 0U);
+}
+
+void armv8a_system_loaded(TargetCoreType *core)
+{
+	look_for_tags(core);
+	armv8a_interrupts_changed(core);
+}
+
 /* A register that decides how addresses are translated: with a new value the TLB starts again. */
 static void write_translation_control(TargetCoreType *core, uint32 id, uint64 value)
 {
@@ -390,8 +404,7 @@ static void write_translation_control(TargetCoreType *core, uint32 id, uint64 va
 		return;
 	}
 	system[id] = value;
-	core->top_byte_ignored = ((system[A64_SYSREG_TCR_EL1] & (A64_TCR_TBI0 | A64_TCR_TBI1)) != 0U)
-		|| ((system[A64_SYSREG_TCR_EL2] & A64_TCR_EL2_TBI) != 0U);
+	look_for_tags(core);
 	armv8a_tlb_flush(core);
 }
 

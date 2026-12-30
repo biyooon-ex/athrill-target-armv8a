@@ -1,0 +1,56 @@
+# File, member, reason
+armv8a_state.c TargetCoreType.core_id Set by cpu_init.
+armv8a_state.c TargetCoreType.reg registers visits CpuRegisterType.
+armv8a_state.c CpuRegisterType.v registers visits A64VectorType.
+armv8a_state.c CpuRegisterType.flags processor_state visits A64FlagsType.
+armv8a_state.c CpuRegisterType.pstate processor_state visits A64PstateType.
+armv8a_state.c A64PstateType.il saved as il
+armv8a_state.c A64PstateType.mode saved as mode
+armv8a_state.c A64PstateType.il_or_aarch32 The same storage as il and mode.
+armv8a_state.c A64PstateType.ge saved as ge
+armv8a_state.c A64PstateType.big_endian saved as big_endian
+armv8a_state.c TargetCoreType.next_pc Set before the instruction. The committed address is pc.
+armv8a_state.c TargetCoreType.waits Cleared at the start of each batch.
+armv8a_state.c TargetCoreType.order_limit Set for the length of a batch.
+armv8a_state.c TargetCoreType.interrupt_lines Worked out from the interrupt controller.
+armv8a_state.c TargetCoreType.interrupts Worked out by armv8a_system_loaded.
+armv8a_state.c TargetCoreType.counter_hz From the Devicetree.
+armv8a_state.c TargetCoreType.fault A stopped core prevents a save.
+armv8a_state.c TargetCoreType.fault_address Used only with fault.
+armv8a_state.c TargetCoreType.aarch32_el0 From the configuration.
+armv8a_state.c TargetCoreType.top_byte_ignored Worked out by armv8a_system_loaded.
+armv8a_state.c TargetCoreType.tlb Empty after each save: see armv8a_state.c.
+armv8a_state.c TargetCoreType.tlb_not_global Of the TLB.
+armv8a_state.c TargetCoreType.code_address Forgotten with the TLB.
+armv8a_state.c TargetCoreType.code_physical Used only with code_address.
+armv8a_state.c TargetCoreType.code_page Used only with code_address.
+armv8a_state.c TargetCoreType.memory_window Forgotten at each save.
+armv8a_state.c TargetCoreType.decode_pages A cache, compared with the memory at each use.
+armv8a_state.c TargetCoreType.exclusive monitor_state visits Armv8aExclusiveMonitor.
+armv8a_state.c TargetCoreType.jit Host code. A restored run begins without blocks.
+armv8a_state.c TargetCoreType.jit_code_written Blocks wait to be thrown away, which a restored run does not have.
+armv8a_state.c TargetCoreType.jit_map Forgotten with the TLB.
+armv8a_state.c TargetCoreType.jit_map_global Used only with jit_map.
+armv8a_state.c TargetCoreType.parallel Cores in threads of their own prevent a save.
+armv8a_state.c Armv8aExclusiveMonitor.host saved as physical
+armv8a_state.c Armv8aExclusiveMonitor.physical Only between loading and starting.
+device.c TargetCpuStateType.device target_cpu_state visits Armv8aDeviceState.
+device.c TargetCpuStateType.jit The configuration, and host measurements. A restored run begins without blocks.
+device.c Armv8aDeviceState.failed A failure prevents a save.
+device.c Armv8aDeviceState.exit_registered Of the process.
+device.c Armv8aDeviceState.print_instructions Host output option.
+device.c Armv8aDeviceState.gic_config From the Devicetree.
+device.c Armv8aDeviceState.gic A part of its own.
+device.c Armv8aDeviceState.bcm2837 A part of its own.
+device.c Armv8aDeviceState.runtime Built from the Devicetree. Its parts are visited by target_device_state.
+device.c Armv8aDeviceState.console_input Bound by device_init. The console is a part of the core.
+device.c Armv8aDeviceState.serial_escape Of the debugger, which prevents a save.
+device.c Armv8aDeviceState.plugins From the configuration.
+device.c Armv8aDeviceState.regions Registered in the same order at the start.
+device.c Armv8aDeviceState.devices Registered in the same order at the start.
+device.c Armv8aDeviceState.numbers Cache of the configuration, filled at the start.
+device.c Armv8aDeviceState.machine_index Set by device_init.
+gic.c GicV2Type.cpu_num The number of cores.
+gic.c GicV2Type.cpus gic_fields visits GicV2CpuType.
+gic.c GicV2Type.shared gic_fields visits GicV2InterruptType.
+gic.c GicV2CpuType.interrupts gic_fields visits GicV2InterruptType.

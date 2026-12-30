@@ -28,6 +28,8 @@ endif()
 set(ATHRILL_TARGET_SUPPORTS_MULTI_INSTANCE ON)
 set(ATHRILL_TARGET_HAS_INITIAL_MPU_MAP ON)
 set(ATHRILL_TARGET_HAS_CONSOLE_INPUT ON)
+set(ATHRILL_TARGET_HAS_STATE ON)
+add_compile_definitions(ATHRILL_TARGET_HAS_STATE)
 set(ATHRILL_ADDRESS_WIDTH 64 CACHE STRING "Athrill bus address width" FORCE)
 include("${ATHRILL_SOURCE_DIR}/cmake/AthrillCore.cmake")
 # The Devicetree runtime and the device models, without their own tests.
@@ -40,6 +42,9 @@ endif()
 set(ATHRILL_DEVICE_ENABLE_TICK_SKIP ON CACHE BOOL "Tick skipping in athrill-device")
 set(_build_testing "${BUILD_TESTING}")
 set(BUILD_TESTING OFF)
+if(_build_testing AND ATHRILL_ENABLE_MULTI_INSTANCE)
+  set(ATHRILL_DEVICE_BUILD_BUS ON)		# test/snapshot_bus
+endif()
 add_subdirectory("${ATHRILL_DEVICE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/athrill-device" EXCLUDE_FROM_ALL)
 set(BUILD_TESTING "${_build_testing}")
 set(ATHRILL_TARGET_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -105,6 +110,7 @@ add_library(athrill_armv8a_cpu STATIC ${ARMV8A_JIT_SOURCES} ${ARMV8A_PARALLEL_SO
   src/cpu/exec/arm_gen.c
   src/cpu/exec/thumb_gen.c
   src/cpu/exec/armv8a_memory.c
+  src/cpu/exec/armv8a_state.c
   src/cpu/exec/armv8a_system.c
   src/cpu/exec/armv8a_timer.c
   src/cpu/exec/armv8a_tlb.c
@@ -113,7 +119,7 @@ armv8a_target(athrill_armv8a_cpu)
 set_source_files_properties(src/cpu/config/cpu_config.c src/cpu/decoder/a64_decode.c src/cpu/decoder/a64_sysreg.c src/cpu/exec/aarch32_exec.c
   src/cpu/decoder/arm_decode.c src/cpu/exec/arm_gen.c src/cpu/exec/aarch32_system.c
   src/cpu/decoder/thumb_decode.c src/cpu/exec/thumb_gen.c src/cpu/exec/aarch32_memory.c
-  src/cpu/exec/a64_exec.c src/cpu/exec/a64_gen.c src/cpu/exec/armv8a_memory.c src/cpu/exec/armv8a_system.c src/cpu/exec/armv8a_timer.c src/cpu/exec/armv8a_tlb.c
+  src/cpu/exec/a64_exec.c src/cpu/exec/a64_gen.c src/cpu/exec/armv8a_memory.c src/cpu/exec/armv8a_state.c src/cpu/exec/armv8a_system.c src/cpu/exec/armv8a_timer.c src/cpu/exec/armv8a_tlb.c
   PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 
 add_library(athrill_armv8a_device STATIC ${ATHRILL_DEVICE_COMMON_SOURCES} ${ATHRILL_DEVICE_THREAD_SOURCES}
@@ -130,7 +136,7 @@ target_include_directories(athrill_armv8a_device PRIVATE
   "${ATHRILL_SRC_DIR}/device/peripheral/target" "${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo"
   "${ATHRILL_APL_DIR}/include")
 armv8a_target(athrill_armv8a_device)
-target_link_libraries(athrill_armv8a_device PRIVATE athrill_device)
+target_link_libraries(athrill_armv8a_device PRIVATE athrill_armv8a_cpu athrill_device)
 set_source_files_properties(src/device/device.c src/device/device_host.c src/device/device_tree.c src/device/gic.c
   src/device/bcm2837_interrupts.c src/device/interrupt_controller.c
   src/device/mmio_region.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
@@ -260,6 +266,57 @@ if(BUILD_TESTING)
       add_test(NAME order-threads-jit-visits COMMAND "${CMAKE_COMMAND}" -E env ATHRILL_TEST_PARALLEL=8 ATHRILL_TEST_JIT=2
         ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> order)
       set_tests_properties(parallel-threads-jit order-threads-jit order-threads-jit-visits PROPERTIES PROCESSORS 4)
+    endif()
+  endif()
+  # Snapshots: every member of the state is saved, or docs/state-not-saved.txt says why not.
+  get_target_property(state_includes athrill_armv8a_device INCLUDE_DIRECTORIES)
+  list(TRANSFORM state_includes PREPEND "-I")
+  get_directory_property(state_defines COMPILE_DEFINITIONS)
+  list(APPEND state_defines ATHRILL_ENABLE_JIT ATHRILL_ENABLE_PARALLEL_CORES)	# all members, whatever this build has
+  list(REMOVE_DUPLICATES state_defines)
+  list(TRANSFORM state_defines PREPEND "-D")
+  set(state_args
+    --spec "${CMAKE_CURRENT_SOURCE_DIR}/docs" ${state_includes} ${state_defines}
+    --root armv8a_state.c armv8a_core_state TargetCoreType,CpuRegisterType,A64VectorType,A64FlagsType,A64PstateType,Armv8aExclusiveMonitor
+    --root device.c target_cpu_state Armv8aDeviceState,TargetCpuStateType
+    --root gic.c armv8a_gic_state GicV2Type,GicV2CpuType,GicV2InterruptType
+    --root bcm2837_interrupts.c armv8a_bcm2837_state Armv8aBcm2837Tag
+    "${ATHRILL_TARGET_SOURCE_DIR}/cpu/exec/armv8a_state.c" "${ATHRILL_TARGET_SOURCE_DIR}/device/device.c"
+    "${ATHRILL_TARGET_SOURCE_DIR}/device/gic.c" "${ATHRILL_TARGET_SOURCE_DIR}/device/bcm2837_interrupts.c")
+  add_test(NAME state-fields COMMAND "${Python3_EXECUTABLE}" -B "${ATHRILL_DEVICE_DIR}/tools/state_fields.py" ${state_args})
+  add_test(NAME state-fields-mutations COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot/test_state_fields.py"
+    "${ATHRILL_DEVICE_DIR}/tools/state_fields.py" ${state_args})
+  set_tests_properties(state-fields state-fields-mutations PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  if(ATHRILL_ENABLE_MULTI_INSTANCE)
+    set(jits off)
+    if(ATHRILL_ENABLE_JIT)
+      list(APPEND jits 0 default)
+    endif()
+    function(add_snapshot_test program image)
+      foreach(jit ${jits})
+        add_test(NAME snapshot-${image}-jit-${jit} COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot/run.py" $<TARGET_FILE:athrill3> ${program} ${image} ${jit} ${ARGN})
+        set_tests_properties(snapshot-${image}-jit-${jit} PROPERTIES TIMEOUT 300)
+      endforeach()
+    endfunction()
+    add_test(NAME snapshot-broken COMMAND "${Python3_EXECUTABLE}" -B
+      "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot/broken.py" $<TARGET_FILE:athrill3>)
+    set_tests_properties(snapshot-broken PROPERTIES TIMEOUT 300)
+    # The cores, the first and the last save in us, how many saves
+    add_snapshot_test(snapshot guest 4 100 1100 100 --see event exclusive halted timer)
+    add_snapshot_test(smp smp 4 100 24100 40)
+    add_snapshot_test(tasks tasks 1 100 12100 40)
+    add_snapshot_test(mmu mmu 1 100 12100 20)
+    add_snapshot_test(aarch32 tasks32 1 100 12100 40)
+    if(ATHRILL_DEVICE_BUILD_BUS)
+      add_dependencies(athrill3 athrill_device_bus)
+      foreach(jit ${jits})
+        add_test(NAME snapshot-bus-uart-jit-${jit} COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot_bus/run.py" $<TARGET_FILE:athrill3> $<TARGET_FILE:athrill_device_bus>
+          ${jit})
+        set_tests_properties(snapshot-bus-uart-jit-${jit} PROPERTIES TIMEOUT 300)
+      endforeach()
     endif()
   endif()
   add_executable(armv8a-bcm2837-interrupts-test test/bcm2837/bcm2837_interrupts_test.c src/device/bcm2837_interrupts.c)

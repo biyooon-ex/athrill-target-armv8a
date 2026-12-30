@@ -125,6 +125,62 @@ Std_ReturnType armv8a_gic_attach(const Armv8aGicConfig *config)
 	return STD_E_OK;
 }
 
+static void interrupt_state(GicV2InterruptType *interrupt, std_bool sgi, const AthrillStateIo *io)
+{
+	uint8 pending;
+	uint8 line;
+	uint8 edge;
+
+	ATHRILL_STATE_U8(io, interrupt, enabled, 1U);
+	pending = ATHRILL_STATE_U8(io, interrupt, pending, 1U);
+	ATHRILL_STATE_U8(io, interrupt, active, 1U);
+	line = ATHRILL_STATE_U8(io, interrupt, line, 1U);
+	edge = ATHRILL_STATE_U8(io, interrupt, edge, 1U);
+	ATHRILL_STATE_U8(io, interrupt, priority, UINT8_MAX);
+	ATHRILL_STATE_U8(io, interrupt, targets, UINT8_MAX);
+	if ((ATHRILL_STATE_U8(io, interrupt, sources, UINT8_MAX) == 0U) && sgi
+		&& ((pending != 0U) || ((edge == 0U) && (line != 0U)))) {	/* gicv2_is_pending() */
+		io->refuse(io->context, "a pending SGI without a sender");	/* gicv2_sgi_source() would not end */
+	}
+}
+
+static void gic_fields(GicV2Type *gic, const AthrillStateIo *io)
+{
+	uint32 cpu;
+	uint32 i;
+
+	ATHRILL_STATE_U32(io, gic, ctlr, 1U);
+	for (cpu = 0U; cpu < gic->cpu_num; cpu++) {
+		GicV2CpuType *interface = &gic->cpus[cpu];
+
+		ATHRILL_STATE_U32(io, interface, ctlr, GICC_CTLR_WRITABLE);
+		ATHRILL_STATE_U32(io, interface, priority_mask, UINT8_MAX);
+		ATHRILL_STATE_U32(io, interface, binary_point, 7U);
+		ATHRILL_STATE_U32(io, interface, active_priorities, UINT32_MAX);
+		for (i = 0U; i < GICV2_PRIVATE_NUM; i++) {
+			interrupt_state(&interface->interrupts[i], i < GICV2_SGI_NUM, io);
+		}
+	}
+	for (i = 0U; i < (GICV2_INTERRUPTS - GICV2_PRIVATE_NUM); i++) {
+		interrupt_state(&gic->shared[i], FALSE, io);
+	}
+}
+
+void armv8a_gic_state(const AthrillStateParts *parts)
+{
+	const AthrillStateIo *io;
+
+	if (parts->mode == ATHRILL_STATE_LOADED) {
+		update_cores();
+		return;
+	}
+	io = parts->begin(parts->context, "interrupts", "", "arm,gic-400", 1U);
+	if (io != NULL) {
+		gic_fields(&this_device()->gic->registers, io);
+		parts->end(parts->context);
+	}
+}
+
 void armv8a_gic_destroy(void)
 {
 	free(this_device()->gic);

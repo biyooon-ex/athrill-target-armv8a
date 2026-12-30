@@ -7,6 +7,7 @@
 #ifndef ATHRILL_ARMV8A_BCM2837_INTERRUPTS_H
 #define ATHRILL_ARMV8A_BCM2837_INTERRUPTS_H
 
+#include "athrill_state.h"
 #include "std_types.h"
 #include "device_state.h"
 
@@ -20,5 +21,8 @@ void armv8a_bcm2837_destroy(void);
 void armv8a_bcm2837_set_interrupt(uint32 id, std_bool asserted);
 std_bool armv8a_bcm2837_is_asserted(uint32 id);
 void armv8a_bcm2837_set_timer(CoreIdType core_id, uint32 timer, std_bool asserted);
+
+/* A part of a snapshot */
+void armv8a_bcm2837_state(const AthrillStateParts *parts);
 
 #endif
