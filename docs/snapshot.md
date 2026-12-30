@@ -55,6 +55,7 @@ A system with NetworkManager saw this:
 | --- | --- |
 | Wi-Fi | is told that the connection ended, connects again by itself after about 2 s, and has the same address |
 | W5500 | is not told; the network works again once the program on the host is there |
+| the Raspberry Pi 5's Ethernet | sees that the link goes down, and up when the program is there, with the same address. If the program is back before the run goes on, it is not told |
 
 What programs had open to the outside, such as a TCP connection of `ssh`, is lost.
 

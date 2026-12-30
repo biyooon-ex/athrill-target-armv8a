@@ -763,13 +763,17 @@ python3 tools/raspberry_pi_os/boot.py --board pi4 --fresh --no-network --seed 7 
 
 `boot.py --board pi5` uses `test/raspi5/board.dtb`. The `raspberry-pi-os` test checks the
 addresses on both buses, the UART clock of 44236800 Hz, the `ttyAMA10` console and the
-absence of added overlays and network ports. A start of the real system needs an image:
+absence of added overlays. A start of the real system needs an image:
 
 ```bash
 python3 tools/raspberry_pi_os/boot.py --board pi5 --fresh --seed 7 --user me --dir pi5-test my-download.img.xz
 ```
 
-Log in, compare `md5sum` of a new file with the one after `sync`, look at `systemctl --failed`, and end with `sudo poweroff`.
+Log in, compare `md5sum` of a new file with the one after `sync`, look at `systemctl --failed`, use `ssh -p 2222 me@127.0.0.1`, and end with `sudo poweroff`.
+
+One value of the board is assumed: bit 31 of the RP1's registers PLL_SYS_SEC and PLL_AUDIO_SEC is 1. No document at hand has
+this bit. Of all bits without a known meaning in PLL_SYS_SEC, it is the one without which Linux warns (`clk-rp1.c`) when it starts
+the Ethernet's clock. PLL_AUDIO_SEC has it as the same kind of register. A real board has not been read.
 
 ### The Raspberry Pi Mouse's driver
 
@@ -949,6 +953,7 @@ runs all three in a multi-instance build, as the jobs `machines` of the CI do. `
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
 they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
+`snapshot_ethernet.py` is for two Raspberry Pi 5, which ping each other and send data through `ssh` in both directions.
 `test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` or `--board pi5` a Raspberry Pi 4 or 5.
 `test/raspberry_pi_os/screen.py` saves it while the keys of a viewer arrive over USB and are drawn on the display.
 

@@ -676,13 +676,21 @@ class BootTest(unittest.TestCase):
     def test_pi5_network(self):
         with mock.patch("sys.argv", ["boot.py", "--board", "pi5", "--cable-port", "21001"]):
             options = boot.parse()
-        self.assertTrue(options.no_network)
         machine = boot.Machine(options)
-        self.assertEqual(machine.ports(), (None, None))
-        with mock.patch("subprocess.Popen") as process, contextlib.redirect_stdout(io.StringIO()) as output:
+        self.assertEqual(machine.ports(), (21001, None))
+        with mock.patch("subprocess.Popen") as process, contextlib.redirect_stdout(io.StringIO()):
+            process.return_value.wait.side_effect = subprocess.TimeoutExpired("", 0.5)
             machine.start_network(*machine.ports())
-        process.assert_not_called()
-        self.assertEqual(output.getvalue().count("has no network yet"), 1)
+        self.assertIn("127.0.0.1:21001", process.call_args.args[0])
+        self.assertEqual(boot.boards.PI5.cable, "DEVICE_CONFIG_ETHERNET_TCP_PORT")
+
+    def test_pi5_address(self):
+        root = tree("", {"#address-cells": cells(2), "#size-cells": cells(2)},
+                    tree("ethernet", {"compatible": b"raspberrypi,rp1-gem\0cdns,macb\0", "local-mac-address": bytes(6)}))
+        for seed, address in ((None, boot.MAC), (7, boot.seed_address(7, "ethernet"))):
+            result = Devicetree(blob(root))
+            boot.complete(result, "", 0, seed, 0, boot.boards.PI5)
+            self.assertEqual(result.node("/ethernet").properties["local-mac-address"], address)
 
     def test_seed(self):
         """The number alone makes the Ethernet address, and with the count of the starts the random numbers."""
