@@ -70,7 +70,7 @@ class Program:
             settings.append("DEVICE_CONFIG_ARMV8A_JIT_THRESHOLD 0")
         (work / "device.txt").write_text("\n".join(settings) + "\n")
 
-    def run(self, end, saves, console, restore=None):
+    def run(self, end, saves, console, restore=None, timeout=300):
         command = [self.options.athrill3, "--max-delay-usec", str(self.options.delay)]
         if restore:
             command += ["--restore", restore]
@@ -79,7 +79,7 @@ class Program:
         command += ["--machine", f"-c{self.options.cores}", "-m", self.directory / "memory.txt",
                     "-d", self.work / "device.txt", "-t", str(end * CLOCKS), "--log", self.work / "log",
                     "--console-log", self.work / console, self.directory / f"{self.options.image}.elf"]
-        result = subprocess.run([str(word) for word in command], cwd=self.work, capture_output=True, timeout=300)
+        result = subprocess.run([str(word) for word in command], cwd=self.work, capture_output=True, timeout=timeout)
         if result.returncode:
             raise SystemExit(f"exit status {result.returncode}: {result.stderr.decode()[-2000:]}")
         return (self.work / console).read_bytes()

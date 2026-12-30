@@ -12,6 +12,7 @@
 #include "device_state.h"
 
 #define AARCH32_USER 0x10U
+#define PMSELR_LAST 31U
 #define NOWHERE UINT64_MAX	/* the exclusive's address is not in the host's memory */
 
 static void processor_state(CpuRegisterType *reg, const AthrillStateIo *io)
@@ -65,7 +66,11 @@ static void registers(CpuRegisterType *reg, const AthrillStateIo *io)
 	processor_state(reg, io);
 	ATHRILL_STATE_U64(io, reg, sp_el2);
 	for (i = 0U; i < A64_SYSREG_NUM; i++) {
-		ATHRILL_STATE_U64(io, reg, system[i]);
+		uint64 value = ATHRILL_STATE_U64(io, reg, system[i]);
+
+		if ((i == A64_SYSREG_PMSELR_EL0) && (value > PMSELR_LAST)) {
+			io->refuse(io->context, "invalid event counter");	/* it selects among system[] */
+		}
 	}
 }
 
