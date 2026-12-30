@@ -249,7 +249,7 @@ def complete(tree, command_line, initramfs_size, seed, start, model=boards.ZERO2
         if clock is not None:
             clock.set_cells("clock-frequency", hz)
     for _, node in root.walk():
-        if b"wiznet,w5500" in node.properties.get("compatible", b""):
+        if any(chip in node.properties.get("compatible", b"") for chip in (b"wiznet,w5500", b"raspberrypi,rp1-gem")):
             node.properties["local-mac-address"] = MAC if seed is None else seed_address(seed, "ethernet")
 
 
@@ -472,7 +472,7 @@ class Machine:
                  "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1",
                  "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
         if cable_port is not None:
-            lines.append(f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}")
+            lines.append(f"{self.model.cable} {cable_port}")
         if wifi_port is not None:
             lines.append(f"DEVICE_CONFIG_WIFI_TCP_PORT {wifi_port}")
         if self.options.screen is not None:
@@ -481,8 +481,6 @@ class Machine:
             file.write("\n".join(lines) + "\n")
 
     def ports(self):
-        if not self.model.network:
-            return None, None
         options = self.options
         cable = options.cable_port
         wifi = None
@@ -499,9 +497,6 @@ class Machine:
         return cable, wifi
 
     def start_network(self, cable_port, wifi_port):
-        if not self.model.network:
-            say(f"the {self.model.title} has no network yet")
-            return
         options = self.options
         if cable_port is not None and (options.wifi or options.no_network):
             say(f"the cable of the Ethernet chip is 127.0.0.1:{cable_port}")
@@ -598,8 +593,6 @@ def parse():
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
     options = parser.parse_args()
     model = boards.BOARDS[options.board]
-    if not model.network:
-        options.no_network = True
     for name in boards.ZERO2W.options:
         if name not in model.options and getattr(options, name) not in (None, False):
             parser.error(f"--{name} is not there for the {model.title}")

@@ -19,7 +19,7 @@ Board = namedtuple("Board", (
     "console",			# the UART for console=serial0
     "added",			# overlays beside what config.txt asks for
     "clocks",			# (node, Hz) as set by the firmware
-    "network",
+    "cable",			# the setting for the port of its Ethernet's cable
 ))
 
 ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
@@ -38,7 +38,7 @@ ZERO2W = Board(
     console="ttyAMA0",
     added=ADDED,
     clocks=(),
-    network=True,
+    cable="DEVICE_CONFIG_W5500_TCP_PORT",
 )
 PI4 = Board(
     title="Raspberry Pi 4",
@@ -54,7 +54,7 @@ PI4 = Board(
     console="ttyAMA0",
     added=ADDED,
     clocks=(),
-    network=True,
+    cable="DEVICE_CONFIG_W5500_TCP_PORT",
 )
 PI5 = Board(
     title="Raspberry Pi 5",
@@ -70,6 +70,6 @@ PI5 = Board(
     console="ttyAMA10",
     added=(),
     clocks=(("/clocks/clk-uart", 44236800),),
-    network=False,
+    cable="DEVICE_CONFIG_ETHERNET_TCP_PORT",
 )
 BOARDS = {"zero2w": ZERO2W, "pi4": PI4, "pi5": PI5}

@@ -114,16 +114,20 @@ def write_machine(work, image, number, bus):
         f"DEVICE_CONFIG_PL011_RX_FILE {work / 'input'}\nDEVICE_CONFIG_PL011_RX_PROMPT #%20\n")
 
 
+VERSIONS = {"pci1de4,1": 3}		# the others: 1
+
+
 def in_use(snapshot, used):
     """What was in the middle of something, for each machine: a test that never meets it says nothing about it.
-    used: for each type of a part, whether its file, of version 1, says so"""
+    used: for each type of a part, whether its file, of the version below, says so"""
     met = set()
     for number, machine in enumerate(json.loads((snapshot / "snapshot.json").read_text())["machines"][:2]):
         for part in machine["parts"]:
             if part["type"] not in used:
                 continue
-            if part["version"] != 1:
-                raise SystemExit(f"this test reads version 1 of {part['type']}")
+            version = VERSIONS.get(part["type"], 1)
+            if part["version"] != version:
+                raise SystemExit(f"this test reads version {version} of {part['type']}")
             if used[part["type"]]((snapshot / part["file"]).read_bytes()):
                 met.add(f"{number} {part['type']}")
     return met
@@ -143,6 +147,7 @@ def choose(snapshots, wanted, used):
 
 
 class Machines:
+    MODEL = boot.boards.ZERO2W
     WORK = "CAN, I2C, Ethernet"
     USED = {
         "brcm,bcm2835-spi": lambda data: data[1] & 0x80,		# CS: TA
@@ -173,7 +178,7 @@ class Machines:
         for time, path in saves:
             command += ["--save", f"{time}us:{path}"]
         for work in self.works:
-            command += ["--machine", "-c4", "-m", TEST / "raspizero2w" / "memory.txt", "-d", work / "device.txt", "--console-log", work / name,
+            command += ["--machine", "-c4", "-m", TEST / self.MODEL.directory / "memory.txt", "-d", work / "device.txt", "--console-log", work / name,
                         "--log", work / "log", "-t", end * boot.CPU_MHZ, work / "system.elf"]
         result = subprocess.run([str(word) for word in command], cwd=self.directory, capture_output=True)
         if result.returncode:
