@@ -314,10 +314,12 @@ if(BUILD_TESTING)
     if(ATHRILL_DEVICE_BUILD_BUS)
       add_dependencies(athrill3 athrill_device_bus)
       foreach(jit ${jits})
-        add_test(NAME snapshot-bus-uart-jit-${jit} COMMAND "${Python3_EXECUTABLE}" -B
+        foreach(program uart ethernet)
+        add_test(NAME snapshot-bus-${program}-jit-${jit} COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot_bus/run.py" $<TARGET_FILE:athrill3> $<TARGET_FILE:athrill_device_bus>
-          ${jit})
-        set_tests_properties(snapshot-bus-uart-jit-${jit} PROPERTIES TIMEOUT 300)
+          ${program} ${jit})
+        set_tests_properties(snapshot-bus-${program}-jit-${jit} PROPERTIES TIMEOUT 300)
+        endforeach()
       endforeach()
     endif()
   endif()

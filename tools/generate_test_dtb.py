@@ -84,6 +84,10 @@ BOARDS = {
     "snapshot": board("athrill,armv8a-test", {}),		# the cores alone, with the GIC and the timers
     "snapshot_bus": board("athrill,armv8a-test", {		# the console's UART on a bus between machines
         "clock": UART_CLOCK, "pl011@9000000": {**PL011, "athrill,bus": ("line",)}}),
+    "snapshot_bus_ethernet": board("athrill,armv8a-test", {
+        "ethernet@a000000": {
+            "compatible": ("virtio,mmio",), "reg": [0, 0x0A000000, 0, 0x200], "interrupts": [SPI, 16, LEVEL_HIGH],
+            "athrill,bus": ("line",)}}),
 }
 
 
@@ -452,16 +456,6 @@ def raspizero2w_board():
     }
 
 
-def raspizero2w_snapshot_board():
-    """The parts of the Zero 2 W that can be saved: all but the screen, USB, Wi-Fi and virtio."""
-    board = {name: node for name, node in raspizero2w_board().items()
-             if not name.startswith(("emmc-clock", "mmcnr@", "usb@", "ethernet@"))}
-    mailbox = "mailbox@3f00b880"
-    board[mailbox] = {key: value for key, value in board[mailbox].items()
-                      if key not in ("athrill,framebuffer-memory", "athrill,screen-input")}
-    return board
-
-
 def bcm2837_firmware():
     """The firmware, and what only has to be there when a kernel for all Raspberry Pis starts."""
     return {
@@ -683,8 +677,7 @@ def main():
         return
     for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
                           "raspi4_system": raspi4_system_board(),
-                          "raspizero2w": raspizero2w_board(),
-                          "raspizero2w_snapshot": raspizero2w_snapshot_board(), "raspimouse": raspimouse_board()}.items():
+                          "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)
         if "--check" in sys.argv[1:]:
