@@ -39,12 +39,12 @@ The last command prints `same`.
 
 | | |
 | --- | --- |
-| Can be saved | one to four cores, A64 and 32-bit programs, with the interpreter or the JIT; on a Zero 2 W and a Raspberry Pi 4 the SD card, the serial consoles, GPIO, SPI, I2C, PWM, USB, the Ethernet cards (W5500 and virtio) and the MCP2515 (CAN); on the Zero 2 W the Wi-Fi chip; several machines, also with a serial, CAN or Ethernet bus between them |
+| Can be saved | one to four cores, A64 and 32-bit programs, with the interpreter or the JIT; on a Zero 2 W and a Raspberry Pi 4 the SD card, the serial consoles, GPIO, SPI, I2C, PWM, USB, the Ethernet cards (W5500 and virtio) and the MCP2515 (CAN); on the Zero 2 W the Wi-Fi chip; on a Raspberry Pi 5 all of its board; several machines, also with a serial, CAN or Ethernet bus between them |
 | Refused for now | a board with **Bluetooth**, cores in threads of their own (`DEBUG_FUNC_PARALLEL_CORES`) |
 
 A save that is refused names each device in the way, and the run goes on. It is the Devicetree that counts, not whether
 the program uses the device. `tools/raspberry_pi_os/boot.py` has no option for it yet.
-[`test/raspberry_pi_os/restore.py`](testing.md#saving-and-restoring) starts Raspberry Pi OS on both computers and saves it.
+[`test/raspberry_pi_os/restore.py`](testing.md#saving-and-restoring) starts Raspberry Pi OS on each of these computers and saves it.
 
 ## Good to know
 
