@@ -132,15 +132,19 @@ def board_blob(bluetooth, model=boards.ZERO2W):
         return file.read()
 
 
-def board_addresses(bluetooth=False, model=boards.ZERO2W):
+def board_addresses(bluetooth=False, model=boards.ZERO2W, board=None):
     """What the board has, from its Devicetree: (first address, last address)"""
-    board = Devicetree(board_blob(bluetooth, model))
+    if board is None:
+        board = Devicetree(board_blob(bluetooth, model))
     places = []
-    for _, node in board.root.walk():
-        cells = node.cells("reg")
-        if len(cells) >= 4 and b"virtio,mmio" not in node.properties.get("compatible", b""):
-            address = number(cells[:2])
-            places.append((address, address + number(cells[2:4]) - 1))
+    for _, bus in board.root.walk():
+        if bus.cells("#address-cells") != [2]:
+            continue
+        for node in bus.children:
+            cells = node.cells("reg")
+            if len(cells) >= 4 and b"virtio,mmio" not in node.properties.get("compatible", b""):
+                address = number(cells[:2])
+                places.append((address, address + number(cells[2:4]) - 1))
     return places
 
 
@@ -161,9 +165,30 @@ def number(cells):
     return value
 
 
+def enabled(node):
+    return node is not None and node.text("status") in ("", "ok", "okay")
+
+
+def switch_off_rp1(tree, rp1, chip, missing):
+    """Both trees use the chip's own addresses here, before any PCIe translation."""
+    if not enabled(rp1):
+        return
+    addresses = [node.cells("reg")[:2] for node in chip.children if enabled(node)] if enabled(chip) else []
+    for node in rp1.children:
+        if enabled(node) and node.cells("reg")[:2] not in addresses:
+            node.set_text("status", "disabled")
+            missing.append(node.name.split("@")[0])
+    mailbox = rp1.child("mailbox")
+    firmware = tree.root.child("rp1_firmware")
+    if mailbox and not enabled(mailbox) and enabled(firmware):
+        firmware.set_text("status", "disabled")
+        missing.append(firmware.name)
+
+
 def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
     """A driver must not look for what the board does not have: there is nothing at its address."""
-    places = board_addresses(bluetooth, model)
+    board = Devicetree(board_blob(bluetooth, model))
+    places = board_addresses(board=board)
     missing = []
     for bus in tree.root.children:
         if b"simple-bus" not in bus.properties.get("compatible", b"") or not bus.cells("ranges"):
@@ -171,7 +196,7 @@ def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
         ranges = list(bus_ranges(bus, tree.root))
         for node in bus.children:
             cells = node.cells("reg")
-            if not cells or node.text("status") not in ("", "ok", "okay"):
+            if not cells or not enabled(node):
                 continue
             address = number(cells[:bus.cells("#address-cells")[0]])
             for start, processor, size in ranges:
@@ -181,6 +206,9 @@ def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
             if node.name in model.missing or not any(first <= address <= last for first, last in places):
                 node.set_text("status", "disabled")
                 missing.append(node.name.split("@")[0])
+            elif node.name == "pcie@1000120000":
+                pcie = board.root.child(node.name)
+                switch_off_rp1(tree, node.child("rp1"), pcie.child("rp1@0") if pcie else None, missing)
     return missing
 
 

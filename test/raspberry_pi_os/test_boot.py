@@ -642,10 +642,36 @@ class BootTest(unittest.TestCase):
         self.assertEqual(result.node("/chosen").text("bootargs"), "console=ttyAMA10,115200 root=x")
         self.assertEqual(result.node("/clocks/clk-uart").cells("clock-frequency"), [44236800])
         self.assertIn("kernel kernel8.img\n", output)
-        for path in ("/soc/serial", "/axi/mailbox"):
+        for path in ("/soc/serial", "/axi/mailbox", "/axi/pcie"):
             self.assertEqual(result.node(path).text("status"), "")
-        for path in ("/soc/spi", "/axi/pcie"):
-            self.assertEqual(result.node(path).text("status"), "disabled")
+        self.assertEqual(result.node("/soc/spi").text("status"), "disabled")
+
+    def test_pi5_rp1(self):
+        bus = {"compatible": b"simple-bus\0", "#address-cells": cells(2), "#size-cells": cells(2)}
+        pcie = "pcie@1000120000"
+        guest = blob(tree("", bus,
+            tree("rp1_firmware"),
+            tree("axi", dict(bus, ranges=cells(0x10, 0, 0x10, 0, 1, 0)),
+                 tree(pcie, {"reg": cells(0x10, 0x120000, 0, 0x9310), "#address-cells": cells(3)},
+                      tree("rp1", bus,
+                           tree("mailbox@40088000", {"reg": cells(0xC0, 0x40088000, 0, 0x1000)}),
+                           tree("gpio@400d0000", {"reg": cells(0xC0, 0x400D0000, 0, 0x1000)}))))))
+
+        def statuses(board):
+            result = Devicetree(guest)
+            with mock.patch("boot.board_blob", return_value=board):
+                boot.switch_off_missing(result, model=boot.boards.PI5)
+            return [result.node(path).text("status") for path in
+                    ("/axi/pcie", "/axi/pcie/rp1/mailbox", "/axi/pcie/rp1/gpio", "/rp1_firmware")]
+
+        disabled = "disabled"
+        self.assertEqual(statuses(blob(tree("", bus))), [disabled, "", "", ""])
+        board = Devicetree(boot.board_blob(False, boot.boards.PI5))
+        self.assertEqual(statuses(board.to_bytes()), ["", disabled, disabled, disabled])
+        self.assertNotIn(0x10000 << 32, [start for start, end in boot.board_addresses(board=board)])
+        chip = board.node("/pcie/rp1@0")
+        chip.make_child("mailbox").set_cells("reg", 0xC0, 0x40088000, 0, 0x1000)
+        self.assertEqual(statuses(board.to_bytes()), ["", "", disabled, ""])
 
     def test_pi5_network(self):
         with mock.patch("sys.argv", ["boot.py", "--board", "pi5", "--cable-port", "21001"]):

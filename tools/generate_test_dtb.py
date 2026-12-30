@@ -362,6 +362,32 @@ def raspi5_board():
             **INTERRUPT_CONTROLLER,
             "reg": [high, 0x7FFF9000, 0, 0x1000, high, 0x7FFFA000, 0, 0x2000],
         },
+        "interrupt-controller@1000130000": {
+            "compatible": ("brcm,bcm2712-mip",),
+            "reg": [high, 0x00130000, 0, 0xC0],
+            "msi-ranges": [GIC, SPI, 128, 1, 64],
+        },
+        "pcie@1000120000": {
+            "compatible": ("brcm,bcm2712-pcie",),
+            "reg": [high, 0x00120000, 0, 0x9310, 0x1F, 0, 0, 0x01000000],	# the first 16 MiB for the RP1
+            "num-lanes": [4],
+            "device_type": ("pci",),
+            "#address-cells": [3],
+            "#size-cells": [2],
+            "ranges": [0x02000000, 0, 0, 0x1F, 0, 0, 0xFFFFFFFC],
+            "rp1@0": {
+                "compatible": ("pci1de4,1",),
+                "reg": [0x10000, 0, 0, 0, 0],
+            },
+        },
+        "reset-controller@1000119500": {
+            "compatible": ("brcm,bcm7216-pcie-sata-rescal",),
+            "reg": [high, 0x00119500, 0, 0x10],
+        },
+        "reset-controller@1001504318": {
+            "compatible": ("brcm,brcmstb-reset",),
+            "reg": [high, 0x01504318, 0, 0x30],
+        },
         "timer": TIMER,
         "clock": {**UART_CLOCK, "clock-frequency": [44236800]},
         "serial@107d001000": {		# the PL011 on the connector between the HDMI sockets
@@ -411,10 +437,10 @@ def raspi5_board():
             "reg": [high, address, 0, size],
         } for address, size in ((0x7D504100, 0x30), (0x7D510700, 0x20))},
         # Nothing is known to be there. Athrill looks at the start of a page first, and reports it if it is empty.
-        **{"page-start@10%x" % address: {
+        **{"page-start@10%08x" % address: {
             "compatible": ("athrill,register-block",),
             "reg": [high, address, 0, 4],
-        } for address in (0x7D504000, 0x7D510000, 0x7D517000)},
+        } for address in (0x00119000, 0x01504000, 0x7D504000, 0x7D510000, 0x7D517000)},
         "gpio@107d517c00": {		# the card slot's power, and its detection: nobody drives it, and 0 is a card
             "compatible": ("brcm,brcmstb-gpio",),
             "reg": [high, 0x7D517C00, 0, 0x40],
