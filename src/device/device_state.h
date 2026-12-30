@@ -23,6 +23,7 @@ struct Armv8aMmioOpsTag;
 typedef struct {
 	uint64 distributor;
 	uint64 cpu_interface;
+	uint32 interrupts;
 	uint32 timers[ARMV8A_TIMER_NUM];	/* the interrupt of each A64TimerType: a PPI */
 } Armv8aGicConfig;
 
@@ -52,7 +53,9 @@ typedef struct TargetDeviceState {
 	std_bool tick_asked;		/* a device asks for a tick after the next instruction, whichever core has it */
 	std_bool exit_registered;
 	std_bool print_instructions;
+	std_bool psci;
 	Armv8aGicConfig gic_config;
+	uint32 highest_spi;		/* GIC ID requested while building the Devicetree */
 	struct Armv8aGicTag *gic;	/* gic.c; NULL: the board has none */
 	struct Armv8aBcm2837Tag *bcm2837;	/* bcm2837_interrupts.c, in the place of a GIC */
 	struct AthrillDeviceRuntime *runtime;

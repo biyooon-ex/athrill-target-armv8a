@@ -50,24 +50,18 @@ cp /b/o/.config /out/linux.full.config
 (cd /test && /b/o/usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" root.list) > /out/rootfs.cpio
 python3 -I /tools/generate_test_dtb.py --linux "$(stat -c %s /out/rootfs.cpio)" /out/board.dtb
 
-# The Raspberry Pi 4's Devicetree is Linux's own, with raspi4.dts for what the firmware adds.
-# raspi4_devicetree <root file system> <output> [-DONE_CORE]
-raspi4_devicetree() {
-  make -C /b/linux O=/b/o ARCH=arm64 CROSS_COMPILE=$CROSS HOSTCC=${CROSS}gcc scripts_dtc >/dev/null
+# Linux's Devicetree with raspi4.dts, raspi5.dts or raspizero2w.dts for what the firmware adds.
+# devicetree <board> <root file system> <output> [defines]
+devicetree() {
+  board=$1
+  shift
   size=$(stat -c %s "$1")
+  output=$2
+  shift 2
   ${CROSS}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I /b/linux/scripts/dtc/include-prefixes \
-    $3 -DROOTFS_START=0x8000000 -DROOTFS_END="$(printf "0x%x" $((0x8000000 + size)))" \
-    /test/raspi4.dts > /tmp/raspi4.dts
-  /b/o/scripts/dtc/dtc -q -I dts -O dtb -o "$2" /tmp/raspi4.dts
-}
-
-# The Raspberry Pi Zero 2 W's in the same way, with raspizero2w.dts
-raspizero2w_devicetree() {
-  size=$(stat -c %s "$1")
-  ${CROSS}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I /b/linux/scripts/dtc/include-prefixes \
-    $3 -DROOTFS_START=0x8000000 -DROOTFS_END="$(printf "0x%x" $((0x8000000 + size)))" \
-    /test/raspizero2w.dts > /tmp/raspizero2w.dts
-  /b/o/scripts/dtc/dtc -q -I dts -O dtb -o "$2" /tmp/raspizero2w.dts
+    "$@" -DROOTFS_START=0x8000000 -DROOTFS_END="$(printf "0x%x" $((0x8000000 + size)))" \
+    /test/$board.dts > /tmp/$board.dts
+  /b/o/scripts/dtc/dtc -q -I dts -O dtb -o "$output" /tmp/$board.dts
 }
 
 # one_file <output> <Devicetree> <root file system> <start of the memory> <address of the UART> [-DNO_GIC]
@@ -77,14 +71,19 @@ one_file() {
 }
 
 python3 -I /tools/generate_test_dtb.py --linux-smp "$(stat -c %s /out/rootfs.cpio)" /out/board-smp.dtb
-raspi4_devicetree /out/rootfs.cpio /out/raspi4-linux.dtb -DONE_CORE
-raspi4_devicetree /out/rootfs.cpio /out/raspi4-smp-linux.dtb
+make -C /b/linux O=/b/o ARCH=arm64 CROSS_COMPILE=$CROSS HOSTCC=${CROSS}gcc scripts_dtc >/dev/null
+devicetree raspi4 /out/rootfs.cpio /out/raspi4-linux.dtb -DONE_CORE
+devicetree raspi4 /out/rootfs.cpio /out/raspi4-smp-linux.dtb
 one_file linux.elf board.dtb rootfs.cpio 0x40000000 0x09000000
 one_file linux-raspi4.elf raspi4-linux.dtb rootfs.cpio 0 0xfe201000
 one_file linux-smp.elf board-smp.dtb rootfs.cpio 0x40000000 0x09000000
 one_file linux-raspi4-smp.elf raspi4-smp-linux.dtb rootfs.cpio 0 0xfe201000
-raspizero2w_devicetree /out/rootfs.cpio /out/raspizero2w-linux.dtb -DONE_CORE
-raspizero2w_devicetree /out/rootfs.cpio /out/raspizero2w-smp-linux.dtb
+devicetree raspi5 /out/rootfs.cpio /out/raspi5-linux.dtb -DFIRMWARE_UPDATED -DONE_CORE
+devicetree raspi5 /out/rootfs.cpio /out/raspi5-smp-linux.dtb -DFIRMWARE_UPDATED
+one_file linux-raspi5.elf raspi5-linux.dtb rootfs.cpio 0 0x107d001000
+one_file linux-raspi5-smp.elf raspi5-smp-linux.dtb rootfs.cpio 0 0x107d001000
+devicetree raspizero2w /out/rootfs.cpio /out/raspizero2w-linux.dtb -DONE_CORE
+devicetree raspizero2w /out/rootfs.cpio /out/raspizero2w-smp-linux.dtb
 one_file linux-raspizero2w.elf raspizero2w-linux.dtb rootfs.cpio 0 0x3f201000 -DNO_GIC
 one_file linux-raspizero2w-smp.elf raspizero2w-smp-linux.dtb rootfs.cpio 0 0x3f201000 -DNO_GIC
 
@@ -101,9 +100,11 @@ ${CROSS}strip /b/stress
 { cat /test/root.list; echo "file /root/stress /b/stress 0755 0 0"; } > /tmp/root.list
 /b/o/usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" /tmp/root.list > /out/rootfs-stress.cpio
 python3 -I /tools/generate_test_dtb.py --linux-smp "$(stat -c %s /out/rootfs-stress.cpio)" /out/board-stress.dtb
-raspi4_devicetree /out/rootfs-stress.cpio /out/raspi4-stress-linux.dtb
+devicetree raspi4 /out/rootfs-stress.cpio /out/raspi4-stress-linux.dtb
+devicetree raspi5 /out/rootfs-stress.cpio /out/raspi5-stress-linux.dtb -DFIRMWARE_UPDATED
 one_file linux-stress.elf board-stress.dtb rootfs-stress.cpio 0x40000000 0x09000000
 one_file linux-raspi4-stress.elf raspi4-stress-linux.dtb rootfs-stress.cpio 0 0xfe201000
+one_file linux-raspi5-stress.elf raspi5-stress-linux.dtb rootfs-stress.cpio 0 0x107d001000
 
 # The Raspberry Pi Mouse's driver as a module, and the same root file system
 # with it. Of its sources only the board's number changes, which its users set
@@ -130,7 +131,7 @@ if [ -d /rtmouse ]; then
     echo "file /root/drive /b/rtmouse/drive 0755 0 0"
     echo "file /root/maze /b/rtmouse/maze 0755 0 0"; } > /tmp/root.list
   /b/o/usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" /tmp/root.list > /out/rootfs-rtmouse.cpio
-  raspi4_devicetree /out/rootfs-rtmouse.cpio /out/rtmouse-linux.dtb -DONE_CORE
+  devicetree raspi4 /out/rootfs-rtmouse.cpio /out/rtmouse-linux.dtb -DONE_CORE
   one_file linux-rtmouse.elf rtmouse-linux.dtb rootfs-rtmouse.cpio 0 0xfe201000
 fi
 grep -h "warning:" /b/busybox.log /b/linux.log | sort | uniq -c || true

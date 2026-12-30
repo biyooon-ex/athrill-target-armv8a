@@ -4230,15 +4230,6 @@ static Std_ReturnType exec_HVC_EX_exception(TargetCoreType *core, uint32 insn)
 	return a64_pseudo_hvc(core, &in);
 }
 
-/* SMC_EX_exception: SMC #<imm> */
-static Std_ReturnType exec_SMC_EX_exception(TargetCoreType *core, uint32 insn)
-{
-	a64_exception_input_type in;
-
-	in.imm16 = a64_SMC_EX_exception_imm16(insn);
-	return a64_pseudo_smc(core, &in);
-}
-
 /* BRK_EX_exception: BRK #<imm> */
 static Std_ReturnType exec_BRK_EX_exception(TargetCoreType *core, uint32 insn)
 {
@@ -16605,7 +16596,6 @@ const A64Executor a64_generated_executors[A64_ID_NUM] = {
 	[A64_CLREX_BN_barriers] = exec_CLREX_BN_barriers,
 	[A64_SVC_EX_exception] = exec_SVC_EX_exception,
 	[A64_HVC_EX_exception] = exec_HVC_EX_exception,
-	[A64_SMC_EX_exception] = exec_SMC_EX_exception,
 	[A64_BRK_EX_exception] = exec_BRK_EX_exception,
 	[A64_ERET_64E_branch_reg] = exec_ERET_64E_branch_reg,
 	[A64_MRS_RS_systemmove] = exec_MRS_RS_systemmove,

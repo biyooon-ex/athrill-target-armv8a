@@ -60,8 +60,9 @@ class Program:
         self.options, self.work = options, work
         self.directory = TEST / options.program
         jit = options.jit
+        board = "psci" if options.program == "psci" else "snapshot"
         settings = [f"DEVICE_CPU_FREQ {CLOCKS}", "DEVICE_CONFIG_CONSOLE_STDIN 0",
-                    f"DEVICE_CONFIG_DEVICE_TREE {TEST / 'snapshot' / 'board.dtb'}"]
+                    f"DEVICE_CONFIG_DEVICE_TREE {TEST / board / 'board.dtb'}"]
         if options.program == "aarch32":
             settings.append("DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1")
         if jit != "off":

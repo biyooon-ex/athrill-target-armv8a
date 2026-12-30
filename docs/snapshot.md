@@ -39,7 +39,7 @@ The last command prints `same`.
 
 | | |
 | --- | --- |
-| Can be saved | one to four cores, A64 and 32-bit programs, with the interpreter or the JIT; every device of the Zero 2 W and of the Raspberry Pi 4: SD card, serial consoles, GPIO, SPI, I2C, PWM, USB, the display, virtio, the W5500 (Ethernet) and the MCP2515 (CAN), on the Zero 2 W also Wi-Fi and Bluetooth; several machines, also with a serial, CAN, Ethernet or Bluetooth connection between them |
+| Can be saved | one to four cores, A64 and 32-bit programs, with the interpreter or the JIT; every device of the Zero 2 W and of the Raspberry Pi 4: SD card, serial consoles, GPIO, SPI, I2C, PWM, USB, the display, virtio, the W5500 (Ethernet) and the MCP2515 (CAN), on the Zero 2 W also Wi-Fi and Bluetooth; on a Raspberry Pi 5 all of its board; several machines, also with a serial, CAN, Ethernet or Bluetooth connection between them |
 | Refused for now | cores in threads of their own (`DEBUG_FUNC_PARALLEL_CORES`) |
 
 A save that is refused names each device in the way, and the run goes on. It is the Devicetree that counts, not whether

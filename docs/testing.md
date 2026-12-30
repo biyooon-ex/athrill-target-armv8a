@@ -11,7 +11,8 @@ the checkout. The suite needs Python 3 and a POSIX shell.
   and `generate_test_dtb-up-to-date`. Setting `ATHRILL_INSTRUCTIONS_JSON`
   adds `generate_aarch32-up-to-date`.
 - Programs: `hello`, `insn`, `fpsimd`, `exception`, `fptrap`, `mmu`,
-  `interrupt`, `tasks`, `uart`, `gpio`, `smp`, `parallel` and `order`.
+  `interrupt`, `tasks`, `uart`, `gpio`, `smp`, `psci`, `parallel`
+  and `order`.
 - AArch32: `aarch32-exceptions` and the programs `aarch32`, `aarch32-insn`,
   `aarch32-system`, `aarch32-tasks32`, `aarch32-vfp` and `aarch32-neon`.
   The runner uses the ELFs, `.expected` files, `memory.txt` and `device.txt`
@@ -194,7 +195,12 @@ same 5,368 lines as QEMU (CTest).
 ```bash
 test/mmu/build.sh
 test/run.sh build/athrill3 mmu
+test/mmu/build.sh mmu16
+test/run.sh build/athrill3 mmu mmu16
 ```
+
+`mmu16.elf` has only the walks, also with 16 KiB pages. It is compared with QEMU's Cortex-A76,
+and `run.sh` gives it the board of the Raspberry Pi 5 for the processor.
 
 Not compared: `PAR_EL1.NS` (UNKNOWN), and what QEMU 8.2 does not do. The
 program checks the latter itself (`test_beyond_qemu()`): the alignment Device
@@ -256,6 +262,16 @@ The order in which cores are chosen has a unit test in Athrill's core
 (`test/core_scheduler`).
 
 Not tested: a write of a device into code that another core has run.
+
+## Starting and stopping cores (`test/psci`)
+
+`psci.elf` starts on one core. It starts, stops and asks for the others by [PSCI](psci.md), sends an SGI to a core
+that is off, waits with CPU_SUSPEND and switches the machine off. QEMU's own PSCI gives `psci.expected`:
+
+```bash
+test/psci/build.sh
+test/run.sh build/athrill3 psci
+```
 
 ## Several machines (`test/machines.py`)
 
@@ -415,6 +431,7 @@ test/linux/build.sh ../linux-src
 cmake -S . -B build && cmake --build build -j4
 test/linux/run_athrill.sh build/athrill3 virt
 test/linux/run_athrill.sh build/athrill3 raspi4
+test/linux/run_athrill.sh build/athrill3 raspi5
 ```
 
 Linux and BusyBox are GPL. Their sources and the built files are separate
@@ -432,6 +449,8 @@ and user32 tests use `test/raspizero2w/board.dtb`.
 | `linux-raspizero2w`, `linux-raspizero2w-smp` | `linux-raspizero2w-smp.elf` |
 | `linux-virt-smp`, `linux-raspi4-smp` | `linux-raspi4-smp.elf` |
 | `linux-virt-threads`, `linux-raspi4-threads`, `linux-network-threads` | Parallel cores and `linux-raspi4-stress.elf` |
+| `linux-raspi5`, `linux-raspi5-smp` | Each its own file, without `linux-raspi4.elf` |
+| `linux-raspi5-threads` | Parallel cores and `linux-raspi5-stress.elf`, without `linux-raspi4.elf` |
 | `linux-user32`, `linux-user32-threads` | `linux-user32.elf`. The second needs parallel cores. |
 | `test-file-login` | Multi-instance and `linux-login.elf` |
 | `test-file-two` | Multi-instance and `linux.elf` |
@@ -618,6 +637,22 @@ divided by a tenth of what one second gives: 10 is from 400 to 439 steps on the
 left and from 200 to 219 on the right. QEMU has no PWM of the Raspberry Pi. The
 exact times of the edges are in athrill-device's `tests/test_bcm2835_pwm.c`.
 
+### The Raspberry Pi 5's board
+
+`linux-raspi5.elf` has the same kernel and root file system, with Linux's Devicetree of the
+Raspberry Pi 5 and `raspi5.dts` for what the firmware adds. The console is `ttyAMA10`, the PL011
+on the connector between the HDMI sockets. Core 0 starts alone, and Linux starts the others with
+[PSCI](psci.md): there is no `spin-table`.
+
+Athrill's own board is `test/raspi5/board.dtb`: four Cortex-A76, the GIC with 320 interrupts, the
+timer, the PL011, the power management, the GPU's mailbox, random numbers and the temperature.
+PCIe and the RP1 behind it, with the USB, Ethernet and most of the pins, are not there.
+`raspi5.dts` switches off the parts whose missing suppliers Linux would report during the commands.
+
+As for the Raspberry Pi 4, the output is compared with QEMU's from the first prompt on. The lines of
+the processor, the model's name and the size of the memory differ (`differences-raspi5.txt`,
+`differences-raspi5-smp.txt`).
+
 ### The Raspberry Pi Zero 2 W's board
 
 `linux-raspizero2w.elf` and `linux-raspizero2w-smp.elf` have the same kernel and root file
@@ -718,11 +753,23 @@ mailbox tells of revision `a03111`. athrill-device's test of the SD card control
 
 The GIC's registers for virtual machines keep what is written, so that KVM starts. No virtual machine runs.
 
-The `raspberry-pi-os` CTest checks both boards. A start of the real system needs an image:
+The `raspberry-pi-os` CTest checks the card launcher. A start of the real system needs an image:
 
 ```bash
 python3 tools/raspberry_pi_os/boot.py --board pi4 --fresh --no-network --seed 7 --user me --dir pi4-test my-download.img.xz
 ```
+
+### The Raspberry Pi 5 of the card launcher
+
+`boot.py --board pi5` uses `test/raspi5/board.dtb`. The `raspberry-pi-os` test checks the
+addresses on both buses, the UART clock of 44236800 Hz, the `ttyAMA10` console and the
+absence of added overlays and network ports. A start of the real system needs an image:
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi5 --fresh --seed 7 --user me --dir pi5-test my-download.img.xz
+```
+
+Log in, compare `md5sum` of a new file with the one after `sync`, look at `systemctl --failed`, and end with `sudo poweroff`.
 
 ### The Raspberry Pi Mouse's driver
 
@@ -902,8 +949,8 @@ runs all three in a multi-instance build, as the jobs `machines` of the CI do. `
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
 they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
-`test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` a Raspberry Pi 4.
+`test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` or `--board pi5` a Raspberry Pi 4 or 5.
 `test/raspberry_pi_os/screen.py` saves it while the keys of a viewer arrive over USB and are drawn on the display.
 
-With the Linux images of `test/linux/build.sh`, `test/snapshot/linux.py` does it for a small Linux (`--board pi4` for the
-Raspberry Pi 4), and `test/snapshot/linux_bus.py` for two Raspberry Pi 4 that ping each other over an Ethernet bus.
+With the Linux images of `test/linux/build.sh`, `test/snapshot/linux.py` does it for a small Linux (`--board pi4` or `--board pi5`
+for the Raspberry Pi 4 or 5), and `test/snapshot/linux_bus.py` for two Raspberry Pi 4 that ping each other over an Ethernet bus.

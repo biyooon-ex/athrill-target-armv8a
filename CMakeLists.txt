@@ -110,6 +110,7 @@ add_library(athrill_armv8a_cpu STATIC ${ARMV8A_JIT_SOURCES} ${ARMV8A_PARALLEL_SO
   src/cpu/exec/arm_gen.c
   src/cpu/exec/thumb_gen.c
   src/cpu/exec/armv8a_memory.c
+  src/cpu/exec/armv8a_psci.c
   src/cpu/exec/armv8a_state.c
   src/cpu/exec/armv8a_system.c
   src/cpu/exec/armv8a_timer.c
@@ -119,6 +120,7 @@ armv8a_target(athrill_armv8a_cpu)
 set_source_files_properties(src/cpu/config/cpu_config.c src/cpu/decoder/a64_decode.c src/cpu/decoder/a64_sysreg.c src/cpu/exec/aarch32_exec.c
   src/cpu/decoder/arm_decode.c src/cpu/exec/arm_gen.c src/cpu/exec/aarch32_system.c
   src/cpu/decoder/thumb_decode.c src/cpu/exec/thumb_gen.c src/cpu/exec/aarch32_memory.c
+  src/cpu/exec/armv8a_psci.c
   src/cpu/exec/a64_exec.c src/cpu/exec/a64_gen.c src/cpu/exec/armv8a_memory.c src/cpu/exec/armv8a_state.c src/cpu/exec/armv8a_system.c src/cpu/exec/armv8a_timer.c src/cpu/exec/armv8a_tlb.c
   PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 
@@ -209,6 +211,20 @@ if(BUILD_TESTING)
       set_tests_properties(${program} PROPERTIES TIMEOUT 120)
     endif()
   endforeach()
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/mmu/mmu16.elf")
+    add_athrill_test(mmu16 0 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> mmu mmu16)
+  endif()
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/psci/psci.elf")
+    add_athrill_test(psci 0 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> psci)
+    if(ATHRILL_ENABLE_PARALLEL_CORES)
+      add_athrill_test(psci-threads 0 "${CMAKE_COMMAND}" -E env ATHRILL_TEST_PARALLEL=8
+        ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/run.sh" $<TARGET_FILE:athrill3> psci)
+      set_tests_properties(psci-threads PROPERTIES PROCESSORS 4)
+      if(ATHRILL_ENABLE_JIT)
+        set_tests_properties(psci-threads-jit PROPERTIES PROCESSORS 4)
+      endif()
+    endif()
+  endif()
   add_test(NAME interrupt-wrong-boards COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/interrupt/wrong_boards.py" $<TARGET_FILE:athrill3>)
   if(ATHRILL_ENABLE_MULTI_INSTANCE)
@@ -280,10 +296,12 @@ if(BUILD_TESTING)
   set(state_args
     --spec "${CMAKE_CURRENT_SOURCE_DIR}/docs" ${state_includes} ${state_defines}
     --root armv8a_state.c armv8a_core_state TargetCoreType,CpuRegisterType,A64VectorType,A64FlagsType,A64PstateType,Armv8aExclusiveMonitor
+    --root armv8a_psci.c armv8a_psci_state TargetCoreType
     --root device.c target_cpu_state Armv8aDeviceState,TargetCpuStateType
     --root gic.c armv8a_gic_state GicV2Type,GicV2CpuType,GicV2InterruptType
     --root bcm2837_interrupts.c armv8a_bcm2837_state Armv8aBcm2837Tag
     "${ATHRILL_TARGET_SOURCE_DIR}/cpu/exec/armv8a_state.c" "${ATHRILL_TARGET_SOURCE_DIR}/device/device.c"
+    "${ATHRILL_TARGET_SOURCE_DIR}/cpu/exec/armv8a_psci.c"
     "${ATHRILL_TARGET_SOURCE_DIR}/device/gic.c" "${ATHRILL_TARGET_SOURCE_DIR}/device/bcm2837_interrupts.c")
   add_test(NAME state-fields COMMAND "${Python3_EXECUTABLE}" -B "${ATHRILL_DEVICE_DIR}/tools/state_fields.py" ${state_args})
   add_test(NAME state-fields-mutations COMMAND "${Python3_EXECUTABLE}" -B
@@ -308,6 +326,9 @@ if(BUILD_TESTING)
     # The cores, the first and the last save in us, how many saves
     add_snapshot_test(snapshot guest 4 100 1100 100 --see event exclusive halted timer)
     add_snapshot_test(smp smp 4 100 24100 40)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/psci/psci.elf")
+      add_snapshot_test(psci psci 4 1 41 20)
+    endif()
     add_snapshot_test(tasks tasks 1 100 12100 40)
     add_snapshot_test(mmu mmu 1 100 12100 20)
     add_snapshot_test(aarch32 tasks32 1 100 12100 40)
@@ -327,6 +348,16 @@ if(BUILD_TESTING)
   armv8a_target(armv8a-bcm2837-interrupts-test)
   target_link_libraries(armv8a-bcm2837-interrupts-test PRIVATE athrill_armv8a_config)
   add_test(NAME bcm2837-interrupts COMMAND armv8a-bcm2837-interrupts-test)
+  add_executable(armv8a-processor-test test/processor/unit.c test/cpu_fixture.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
+  armv8a_target(armv8a-processor-test)
+  target_link_libraries(armv8a-processor-test PRIVATE athrill_armv8a_cpu athrill_armv8a_config)
+  target_compile_options(armv8a-processor-test PRIVATE -Wall -Wextra)
+  add_test(NAME processors COMMAND armv8a-processor-test)
+  add_executable(armv8a-psci-test test/psci/unit.c test/cpu_fixture.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
+  armv8a_target(armv8a-psci-test)
+  target_link_libraries(armv8a-psci-test PRIVATE athrill_armv8a_cpu athrill_armv8a_config)
+  target_compile_options(armv8a-psci-test PRIVATE -Wall -Wextra)
+  add_test(NAME psci-unit COMMAND armv8a-psci-test)
   add_executable(armv8a-aarch32-test test/aarch32/unit.c test/cpu_fixture.c "${ATHRILL_SRC_DIR}/main/athrill_idle_spin_halt.c")
   armv8a_target(armv8a-aarch32-test)
   target_link_libraries(armv8a-aarch32-test PRIVATE athrill_armv8a_cpu athrill_armv8a_config)
@@ -380,6 +411,20 @@ if(BUILD_TESTING)
     endif()
     add_athrill_test(linux-network 16
       "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/network.py" athrill $<TARGET_FILE:athrill3>)
+  endif()
+  foreach(board raspi5 raspi5-smp)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-${board}.elf")
+      add_athrill_test(linux-${board} 16
+        ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
+    endif()
+  endforeach()
+  if(ATHRILL_ENABLE_PARALLEL_CORES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspi5-stress.elf")
+    add_athrill_test(linux-raspi5-threads 16
+      ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_parallel.sh" $<TARGET_FILE:athrill3> raspi5 3)
+    set_tests_properties(linux-raspi5-threads PROPERTIES PROCESSORS 4)
+    if(ATHRILL_ENABLE_JIT)
+      set_tests_properties(linux-raspi5-threads-jit PROPERTIES PROCESSORS 4)
+    endif()
   endif()
   # With 32-bit programs: test/linux/build_user32.sh
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-user32.elf")

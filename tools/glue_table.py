@@ -280,7 +280,7 @@ entry("CLREX_BN_barriers", "CLREX {#<imm>}", "a64_pseudo_clrex", None, [])
 # Exceptions, system registers and system instructions
 # ---------------------------------------------------------------------------
 
-for name in ("SVC", "HVC", "SMC", "BRK"):
+for name in ("SVC", "HVC", "BRK"):
     entry("%s_EX_exception" % name, "%s #<imm>" % name, "a64_pseudo_" + name.lower(), "exception", [("imm16", "{imm16}")])
 entry("ERET_64E_branch_reg", "ERET", "a64_pseudo_eret", None, [])
 entry("MRS_RS_systemmove", "MRS <Xt>, <systemreg>", "a64_pseudo_mrs", "system",

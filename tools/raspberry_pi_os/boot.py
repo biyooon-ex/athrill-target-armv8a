@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Starts Raspberry Pi OS (64-bit) from the image of an SD card on Athrill's Raspberry Pi
-Zero 2 W or 4 (--board pi4).
+Zero 2 W, 4 (--board pi4) or 5 (--board pi5).
 
     boot.py <card.img or card.img.xz>	the first time: makes a copy, which the machine works on
     boot.py				goes on with the copy
@@ -26,7 +26,7 @@ import boards
 import card
 import first_user
 from devicetree import Devicetree, DevicetreeError
-from settings import CONSOLE, Settings
+from settings import Settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -39,7 +39,6 @@ SERIAL = 0
 MAC = bytes.fromhex("020000000002")
 DEVICETREE_AT, KERNEL_AT, INITRAMFS_AT = 0x100000, 0x200000, 0x8000000	# start.S
 STATUS_OFF, STATUS_RESTART, STATUS_CUT = 0, 3, None	# None: by Ctrl+C
-ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
 SCREEN_ADDED = (("dwc2", (("dr_mode", "host"),)),)	# Linux's own USB driver: Raspberry Pi's needs the FIQ
 SCREEN_PARTS = ("fb", "usb")			# drawing and asking the keyboard take time
 RNG_SEED, KASLR_SEED = 64, 8		# bytes
@@ -140,7 +139,8 @@ def board_addresses(bluetooth=False, model=boards.ZERO2W):
     for _, node in board.root.walk():
         cells = node.cells("reg")
         if len(cells) >= 4 and b"virtio,mmio" not in node.properties.get("compatible", b""):
-            places.append((cells[1], cells[1] + cells[3] - 1))
+            address = number(cells[:2])
+            places.append((address, address + number(cells[2:4]) - 1))
     return places
 
 
@@ -216,6 +216,10 @@ def complete(tree, command_line, initramfs_size, seed, start, model=boards.ZERO2
     system.set_cells("linux,revision", model.revision)
     system.set_cells("linux,serial", 0, SERIAL)
     root.set_text("serial-number", f"{SERIAL:016x}")
+    for path, hz in model.clocks:
+        clock = tree.node(path)
+        if clock is not None:
+            clock.set_cells("clock-frequency", hz)
     for _, node in root.walk():
         if b"wiznet,w5500" in node.properties.get("compatible", b""):
             node.properties["local-mac-address"] = MAC if seed is None else seed_address(seed, "ethernet")
@@ -322,7 +326,7 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     if bluetooth and any(o.name in ("disable-bt", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
                          for o in settings.overlays):
         raise BootError("--bluetooth conflicts with the Bluetooth overlay in config.txt")
-    added = (ADDED[1:] if bluetooth else ADDED) + (SCREEN_ADDED if screen else ())
+    added = (model.added[1:] if bluetooth else model.added) + (SCREEN_ADDED if screen else ())
     if can:
         added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
@@ -345,7 +349,7 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     if serial_init:
         # The test shell needs /dev/console on the UART.
         args = [word for word in command_line.split() if not word.startswith("console=")]
-        console = "ttyS0" if bluetooth else "ttyAMA0"
+        console = "ttyS0" if bluetooth else model.console
         command_line = " ".join([*args, f"console={console},115200", f"init={serial_init}"])
     complete(tree, command_line, len(initramfs), seed, start, model)
     blob = tree.to_bytes()
@@ -353,7 +357,8 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
         raise BootError("the Devicetree is too large")
     with open(os.path.join(HERE, "start-bt.bin" if bluetooth else model.start), "rb") as file:
         start = file.read()
-    say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
+    overlays = f", with {' and '.join(name for name, _ in added)} beside what config.txt has" if added else ""
+    say(f"kernel {settings.kernel}{overlays}")
     say(f"not on this board: {', '.join(sorted(set(missing)))}")
     return elf([(0, start), (DEVICETREE_AT, blob), (KERNEL_AT, kernel), (INITRAMFS_AT, initramfs)])
 
@@ -448,6 +453,8 @@ class Machine:
             file.write("\n".join(lines) + "\n")
 
     def ports(self):
+        if not self.model.network:
+            return None, None
         options = self.options
         cable = options.cable_port
         wifi = None
@@ -464,6 +471,9 @@ class Machine:
         return cable, wifi
 
     def start_network(self, cable_port, wifi_port):
+        if not self.model.network:
+            say(f"the {self.model.title} has no network yet")
+            return
         options = self.options
         if cable_port is not None and (options.wifi or options.no_network):
             say(f"the cable of the Ethernet chip is 127.0.0.1:{cable_port}")
@@ -540,7 +550,7 @@ def parse():
     parser = argparse.ArgumentParser(description="Starts Raspberry Pi OS (64-bit) from the image of an SD card on "
                                      "Athrill's Raspberry Pi. The image itself is only read.")
     parser.add_argument("image", nargs="?", help="the image of the whole card, or an .img.xz; without it the copy goes on")
-    parser.add_argument("--board", choices=boards.BOARDS, default="zero2w", help="the Raspberry Pi: Zero 2 W or 4 (%(default)s)")
+    parser.add_argument("--board", choices=boards.BOARDS, default="zero2w", help="the Raspberry Pi: Zero 2 W, 4 or 5 (%(default)s)")
     parser.add_argument("--dir", default="raspberry-pi", help="where the copy and the other files are (%(default)s)")
     parser.add_argument("--fresh", action="store_true", help="makes a new copy; what was done on the old one is lost")
     parser.add_argument("--user", help="for an image without a user: its name; the password is asked, and ssh is on")
@@ -560,6 +570,8 @@ def parse():
     parser.add_argument("--network", default=NETWORK, help="ethernet_user.py of athrill-device (%(default)s)")
     options = parser.parse_args()
     model = boards.BOARDS[options.board]
+    if not model.network:
+        options.no_network = True
     for name in boards.ZERO2W.options:
         if name not in model.options and getattr(options, name) not in (None, False):
             parser.error(f"--{name} is not there for the {model.title}")

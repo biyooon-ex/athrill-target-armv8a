@@ -1,6 +1,6 @@
 #!/bin/sh
 # Boots Linux on Athrill three times, with commands.txt typed into its shell:
-#   test/linux/run_athrill.sh <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp|raspizero2w|raspizero2w-smp]
+#   test/linux/run_athrill.sh <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp|raspi5|raspi5-smp|raspizero2w|raspizero2w-smp]
 # virt (build/linux.elf) is the board that QEMU has too, raspi4
 # (build/linux-raspi4.elf) the Raspberry Pi 4, and rtmouse
 # (build/linux-rtmouse.elf) the same with the Raspberry Pi Mouse's own driver.
@@ -11,8 +11,8 @@
 #   - the three runs are the same to the last character, with the kernel's
 #     times and the number of instructions
 #   - the output differs from QEMU's (qemu.expected) in the lines of
-#     differences.txt or differences-raspi4.txt only (docs/testing.md says
-#     why); for the Raspberry Pi 4 from the shell's first prompt on
+#     the corresponding differences file only (docs/testing.md says why);
+#     for the Raspberry Pi 4 and 5 from the shell's first prompt on
 #   - the lines of commands-raspi4.txt, which use GPIO, SPI, I2C and PWM, give raspi4.expected,
 #     which is worked out by hand; for rtmouse, that the lines of
 #     commands-rtmouse.txt, and no others, give rtmouse.expected
@@ -36,10 +36,13 @@ case "$board" in
   raspi4-smp) elf=linux-raspi4-smp.elf; devicetree="$dir/../raspi4/board.dtb"; memory="$dir/../raspi4/memory.txt"
     known=differences-raspi4-smp.txt; from='/^athrill# /'
     more="$dir/commands-smp.txt" ;;
+  raspi5|raspi5-smp) elf=linux-$board.elf; devicetree="$dir/../raspi5/board.dtb"; memory="$dir/../raspi5/memory.txt"
+    known=differences-$board.txt; from='/^athrill# /'; more=
+    [ $cores = 1 ] || more="$dir/commands-smp.txt" ;;
   raspizero2w|raspizero2w-smp) elf=linux-$board.elf; devicetree="$dir/../raspizero2w/board.dtb"; memory="$dir/../raspizero2w/memory.txt"
     known=differences-$board.txt; from=1; more=
     [ $cores = 1 ] || more="$dir/commands-smp.txt" ;;
-  *) echo "usage: $0 <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp|raspizero2w|raspizero2w-smp]"; exit 1 ;;
+  *) echo "usage: $0 <athrill3> [virt|raspi4|rtmouse|virt-smp|raspi4-smp|raspi5|raspi5-smp|raspizero2w|raspizero2w-smp]"; exit 1 ;;
 esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

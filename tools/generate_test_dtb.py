@@ -2,7 +2,7 @@
 """Generates the Devicetrees of the tests' boards:
 
     python3 tools/generate_test_dtb.py [--check]
-        test/interrupt/board.dtb and test/uart/board.dtb
+        the test boards, including test/psci/board.dtb
     python3 tools/generate_test_dtb.py --linux <size of rootfs.cpio> <output>
         the board of test/linux, which says where the root file system is;
         --linux-smp: the same with four cores
@@ -81,6 +81,10 @@ BOARDS = {
         },
     }),
     "uart": board("athrill,armv8a-test", {"clock": UART_CLOCK, "pl011@9000000": PL011}),
+    "psci": board("athrill,armv8a-test", {
+        "clock": UART_CLOCK, "pl011@9000000": PL011,
+        "psci": {"compatible": ("arm,psci-1.0", "arm,psci-0.2"), "method": ("smc",)},
+    }),
     "snapshot": board("athrill,armv8a-test", {}),		# the cores alone, with the GIC and the timers
     "snapshot_bus": board("athrill,armv8a-test", {		# the console's UART on a bus between machines
         "clock": UART_CLOCK, "pl011@9000000": {**PL011, "athrill,bus": ("line",)}}),
@@ -335,6 +339,97 @@ CPRMAN_VALUES = [
     0x1440, 6,		# PLLD_CORE
     0x1540, 4,		# PLLD_PER
 ]
+
+
+def raspi5_board():
+    """The Raspberry Pi 5 (BCM2712), with physical addresses and interrupts from its Devicetree.
+    The GPU's mailbox is from edk2-platforms and the UART clock from a Raspberry Pi 5 FreeBSD boot log.
+    """
+    high = 0x10		# upper cell of the peripherals' addresses, starting at 0x10_7C000000
+    return {
+        "#address-cells": [2],
+        "#size-cells": [2],
+        "compatible": ("raspberrypi,5-model-b", "brcm,bcm2712"),
+        "interrupt-parent": [GIC],
+        "cpus": {		# the core number is in Aff1 of MPIDR
+            "#address-cells": [1],
+            "#size-cells": [0],
+            **{"cpu@%x" % (i << 8): {"device_type": ("cpu",), "compatible": ("arm,cortex-a76",),
+                                     "reg": [i << 8], "enable-method": ("psci",)} for i in range(4)},
+        },
+        "psci": {"compatible": ("arm,psci-1.0", "arm,psci-0.2"), "method": ("smc",)},
+        "interrupt-controller@107fff9000": {
+            **INTERRUPT_CONTROLLER,
+            "reg": [high, 0x7FFF9000, 0, 0x1000, high, 0x7FFFA000, 0, 0x2000],
+        },
+        "timer": TIMER,
+        "clock": {**UART_CLOCK, "clock-frequency": [44236800]},
+        "serial@107d001000": {		# the PL011 on the connector between the HDMI sockets
+            **PL011,
+            "reg": [high, 0x7D001000, 0, 0x200],
+            "interrupts": [SPI, 121, LEVEL_HIGH],
+            "arm,primecell-periphid": [0x00341011],
+        },
+        "power@107d200000": {		# power domains, the watchdog and the restart
+            "compatible": ("brcm,bcm2835-pm",),
+            "reg": [high, 0x7D200000, 0, 0x114],
+        },
+        "mailbox@107c013880": {
+            "compatible": ("brcm,bcm2835-mbox",),
+            "reg": [high, 0x7C013880, 0, 0x40],
+            "interrupts": [SPI, 33, LEVEL_HIGH],
+            "athrill,board-revision": [0x00C04170],
+            "athrill,arm-memory": [0, 0x3F800000],		# the firmware takes the last 8 MiB of 1 GiB
+            "athrill,clock-rates": BCM2711_FIRMWARE_CLOCKS,
+        },
+        "random@107d208000": {
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D208000, 0, 0x28],
+            "athrill,read-set": [0x0C, 0x00080000, 0x24, 4],	# the generator is ready and the FIFO has four words
+            "athrill,read-random": [0x20],
+        },
+        "avs-monitor@107d542000": {		# a valid temperature reading
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D542000, 0, 0xF00],
+            "athrill,reset-values": [0x200, 0x10400 | 750],
+        },
+        "virtual-interrupts@107fffc000": {		# the GIC's part for virtual machines
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7FFFC000, 0, 0x2000, high, 0x7FFFE000, 0, 0x2000],
+            "athrill,reset-values": [0x4, 0x90000003],		# four list registers
+        },
+        "arm-control@107c013000": {		# the start of the mailbox's page: nothing is known to be there
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7C013000, 0, 0x840],
+        },
+        "doorbells@107c013840": {		# to the GPU, which does not answer
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7C013840, 0, 0x3C],
+        },
+        **{"pinctrl@10%x" % address: {		# the pins' functions and pulls: kept, without an effect
+            "compatible": ("athrill,register-block",),
+            "reg": [high, address, 0, size],
+        } for address, size in ((0x7D504100, 0x30), (0x7D510700, 0x20))},
+        # Nothing is known to be there. Athrill looks at the start of a page first, and reports it if it is empty.
+        **{"page-start@10%x" % address: {
+            "compatible": ("athrill,register-block",),
+            "reg": [high, address, 0, 4],
+        } for address in (0x7D504000, 0x7D510000, 0x7D517000)},
+        "gpio@107d517c00": {		# the card slot's power, and its detection: nobody drives it, and 0 is a card
+            "compatible": ("brcm,brcmstb-gpio",),
+            "reg": [high, 0x7D517C00, 0, 0x40],
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "brcm,gpio-bank-widths": [17, 6],
+            "phandle": [GPIO],
+        },
+        "mmc@1000fff000": {
+            "compatible": ("brcm,bcm2712-sdhci",),
+            "reg": [high, 0x00FFF000, 0, 0x260, high, 0x00FFF400, 0, 0x200],
+            "interrupts": [SPI, 273, LEVEL_HIGH],
+            "card": {"compatible": ("zephyr,sdmmc-disk",)},
+        },
+    }
 
 
 def raspizero2w_board():
@@ -677,6 +772,7 @@ def main():
         return
     for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
                           "raspi4_system": raspi4_system_board(),
+                          "raspi5": raspi5_board(),
                           "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)

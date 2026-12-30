@@ -53,7 +53,7 @@ static uint64_t window_level3[512] __attribute__((aligned(4096)));
 static uint64_t other_level1[512] __attribute__((aligned(4096)));
 static uint64_t other_level2[512] __attribute__((aligned(4096)));
 static uint64_t other_level3[512] __attribute__((aligned(4096)));
-/* Tables of every level for both granules, and of random descriptors */
+/* Tables of every level for all granules, and of random descriptors */
 static uint64_t path[4][8192] __attribute__((aligned(65536)));
 
 /* Instructions on the address in x0 */
@@ -320,8 +320,9 @@ static void put_address(uint64_t address)
 static void use_path(uint32_t granule, uint32_t bits)
 {
 	uint64_t tcr = TCR_EL1_VALUE & ~((3UL << 30) | (0x3FUL << 16));
+	uint64_t tg1 = (granule == 14U) ? 1U : ((granule == 16U) ? 3U : 2U);
 
-	WRITE(tcr_el1, tcr | ((uint64_t)(64U - bits) << 16) | ((granule == 16U) ? (3UL << 30) : (2UL << 30)));
+	WRITE(tcr_el1, tcr | ((uint64_t)(64U - bits) << 16) | (tg1 << 30));
 	WRITE(ttbr1_el1, path[first_level(granule, bits)]);
 }
 
@@ -342,7 +343,10 @@ static void test_levels(void)
 	uint32_t k;
 	uint32_t leaf;
 
-	for (granule = 12U; granule <= 16U; granule += 4U) {
+	for (granule = 12U; granule <= 16U; granule += 2U) {
+		if ((granule == 14U) && (((READ(id_aa64mmfr0_el1) >> 20) & 15U) == 0U)) {
+			continue;
+		}
 		for (i = 0U; i < ARRAY_SIZE(sizes); i++) {
 			uint32_t bits = sizes[i];
 			uint64_t address = ~((1UL << bits) - 1U) | (0x5A5AC0400000UL & ((1UL << bits) - 1U));
@@ -1042,6 +1046,12 @@ int main(void)
 	WRITE(vttbr_el2, 0U);
 	start_translation();
 	fill_target();
+#ifdef MMU16
+	/* Compare just the walks on the Cortex-A76. */
+	test_levels();
+	put("end\n");
+	return 0;
+#endif
 	test_permissions();
 	test_levels();
 	test_ranges();

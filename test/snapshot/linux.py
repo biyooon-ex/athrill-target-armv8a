@@ -1,13 +1,13 @@
-"""Boots Linux on the Raspberry Pi Zero 2 W or the Raspberry Pi 4, saves on the way, and goes on from each
+"""Boots Linux on the Raspberry Pi Zero 2 W or the Raspberry Pi 4 or 5, saves on the way, and goes on from each
 snapshot in a new process: the next snapshot has to be the same as that of the run that was not interrupted, in every
 byte of every file, and so has the console.
 
     linux.py <athrill3> <directory with linux-raspizero2w.elf and linux-raspizero2w-smp.elf> <cores> <off|0|default>
-             <first ms> <last ms> <restores> [--board pi4]
+             <first ms> <last ms> <restores> [--board pi4|pi5]
 
 For the Zero 2 W the kernel's Devicetree is changed in the program: what the board does not have is off. The Raspberry Pi 4
 has linux-raspi4.elf and linux-raspi4-smp.elf, and the whole board of the other tests. On one core its shell uses GPIO, SPI,
-I2C and PWM too.
+I2C and PWM too. The Raspberry Pi 5 has linux-raspi5.elf and linux-raspi5-smp.elf.
 """
 import argparse
 from pathlib import Path
@@ -49,13 +49,17 @@ def fit(program, parameters=()):
     return program[:at] + changed + bytes(size - len(changed)) + program[at + size:]
 
 
+DIRECTORIES = {"zero2w": "raspizero2w", "pi4": "raspi4", "pi5": "raspi5"}
+
+
 class Linux:
     def __init__(self, options, work):
         self.options, self.work = options, work
-        pi4 = options.board == "pi4"
-        self.memory = TEST / ("raspi4" if pi4 else "raspizero2w") / "memory.txt"
-        program = (options.images / f"linux-{self.memory.parent.name}{'-smp' if options.cores == 4 else ''}.elf").read_bytes()
-        (work / "linux.elf").write_bytes(program if pi4 else fit(program))
+        zero2w, pi4 = options.board == "zero2w", options.board == "pi4"
+        directory = TEST / DIRECTORIES[options.board]
+        self.memory = directory / "memory.txt"
+        program = (options.images / f"linux-{directory.name}{'-smp' if options.cores == 4 else ''}.elf").read_bytes()
+        (work / "linux.elf").write_bytes(fit(program) if zero2w else program)
         commands = (TEST / "linux" / "commands.txt").read_text()
         if options.cores == 4:
             commands += (TEST / "linux" / "commands-smp.txt").read_text()
@@ -63,7 +67,7 @@ class Linux:
             commands += (TEST / "linux" / "commands-raspi4.txt").read_text()
         (work / "commands.txt").write_text(commands)
         settings = ["DEVICE_CPU_FREQ 100", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEVICE_CONFIG_CONSOLE_STDIN 0",
-                    f"DEVICE_CONFIG_DEVICE_TREE {TEST / ('raspi4' if pi4 else BOARD.directory) / 'board.dtb'}",
+                    f"DEVICE_CONFIG_DEVICE_TREE {directory / 'board.dtb'}",
                     "DEVICE_CONFIG_PL011_RX_FILE commands.txt", "DEVICE_CONFIG_PL011_RX_PROMPT athrill%23%20"]
         if options.jit != "off":
             settings.append("DEVICE_CONFIG_ARMV8A_JIT 1")
@@ -94,7 +98,7 @@ def main():
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
     parser.add_argument("restores", type=int)
-    parser.add_argument("--board", choices=["zero2w", "pi4"], default="zero2w")
+    parser.add_argument("--board", choices=DIRECTORIES, default="zero2w")
     parser.add_argument("--delay", type=int, default=100)
     parser.add_argument("--console", type=Path, help="keeps what the system wrote")
     options = parser.parse_args()

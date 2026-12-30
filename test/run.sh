@@ -2,7 +2,7 @@
 # Runs a test program on Athrill and compares its output with the expected
 # output, which QEMU made (test/<program>/build.sh). With ATHRILL_TEST_JIT=<n>
 # it runs with the JIT, which translates code after n visits:
-#   test/run.sh <athrill3> <hello|insn|fpsimd|exception|fptrap|mmu|interrupt|tasks|uart|gpio|smp|parallel|order>
+#   test/run.sh <athrill3> <hello|insn|fpsimd|exception|fptrap|mmu|interrupt|tasks|uart|gpio|smp|psci|parallel|order>
 # With ATHRILL_TEST_PARALLEL=<n> each core has a thread of its own, and the test runs n times.
 # An optional third argument selects the ELF and expected output in the same directory.
 athrill="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -17,7 +17,7 @@ case "$program" in
   *) clocks=100000000 ;;
 esac
 cores=1
-case "$program" in smp|parallel|order) cores=4 ;; esac
+case "$program" in smp|psci|parallel|order) cores=4 ;; esac
 # Athrill writes its log where it starts, and the configuration of a
 # test with interrupts names the board's Devicetree from there: a directory of its own.
 work="$(mktemp -d)" || exit 1
@@ -32,6 +32,12 @@ if [ -f "$dir/device.txt" ]; then
   devices="-d device.txt"
 fi
 times=1
+if [ "$image" = mmu16 ]; then
+  # The Raspberry Pi 5's Devicetree selects the Cortex-A76.
+  cp "$dir/../raspi5/board.dtb" . || exit 1
+  printf 'DEVICE_CONFIG_DEVICE_TREE board.dtb\n' > device.txt
+  devices="-d device.txt"
+fi
 if [ -n "$ATHRILL_TEST_PARALLEL" ]; then
   printf 'DEBUG_FUNC_PARALLEL_CORES 1\n' >> device.txt
   devices="-d device.txt"
