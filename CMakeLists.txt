@@ -136,7 +136,7 @@ target_include_directories(athrill_armv8a_device PRIVATE
   "${ATHRILL_SRC_DIR}/device/peripheral/target" "${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo"
   "${ATHRILL_APL_DIR}/include")
 armv8a_target(athrill_armv8a_device)
-target_link_libraries(athrill_armv8a_device PRIVATE athrill_device)
+target_link_libraries(athrill_armv8a_device PRIVATE athrill_armv8a_cpu athrill_device)
 set_source_files_properties(src/device/device.c src/device/device_host.c src/device/device_tree.c src/device/gic.c
   src/device/bcm2837_interrupts.c src/device/interrupt_controller.c
   src/device/mmio_region.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
