@@ -121,7 +121,7 @@ def board_file(model, name):
 
 
 def board_blob(bluetooth, model=boards.ZERO2W):
-    if bluetooth:
+    if bluetooth and model is boards.ZERO2W:
         sys.path.insert(0, os.path.dirname(HERE))
         try:
             import generate_test_dtb
@@ -253,16 +253,11 @@ def complete(tree, command_line, initramfs_size, seed, start, model=boards.ZERO2
             node.properties["local-mac-address"] = MAC if seed is None else seed_address(seed, "ethernet")
 
 
-def bluetooth_console(tree, partition, board, seed):
-    aliases = tree.node("/aliases")
-    mini = "/soc/serial@7e215040"
-    pl011 = "/soc/serial@7e201000"
-    if aliases.text("serial0") != mini or aliases.text("serial1") != pl011:
-        raise BootError("--bluetooth requires serial0 on the mini UART and serial1 on PL011")
-    for path in (mini, pl011, pl011 + "/bluetooth"):
-        if not tree.node(path) or tree.node(path).text("status") not in ("", "ok", "okay"):
-            raise BootError(f"--bluetooth requires {path} enabled")
-    chip = tree.node(pl011 + "/bluetooth")
+def bluetooth_address(tree, partition, board, seed, model):
+    path, own = model.bluetooth
+    chip = tree.node(path + "/bluetooth")
+    if not chip or any(node.text("status") not in ("", "ok", "okay") for node in (chip, tree.node(path))):
+        raise BootError(f"--bluetooth requires {path}/bluetooth enabled")
     address = chip.properties.get("local-bd-address", bytes(6))
     if len(address) != 6:
         raise BootError("local-bd-address must have six bytes")
@@ -275,7 +270,19 @@ def bluetooth_console(tree, partition, board, seed):
     chip.properties["local-bd-address"] = address
     chip.properties.pop("fallback-bd-address", None)
     if board:
-        board.node("/serial@3f201000/bluetooth").properties["local-bd-address"] = address
+        board.node(own + "/bluetooth").properties["local-bd-address"] = address
+
+
+def bluetooth_console(tree, partition, board, seed):
+    aliases = tree.node("/aliases")
+    mini = "/soc/serial@7e215040"
+    pl011 = "/soc/serial@7e201000"
+    if aliases.text("serial0") != mini or aliases.text("serial1") != pl011:
+        raise BootError("--bluetooth requires serial0 on the mini UART and serial1 on PL011")
+    for path in (mini, pl011, pl011 + "/bluetooth"):
+        if not tree.node(path) or tree.node(path).text("status") not in ("", "ok", "okay"):
+            raise BootError(f"--bluetooth requires {path} enabled")
+    bluetooth_address(tree, partition, board, seed, boards.ZERO2W)
     pins = tree.node("/soc/gpio@7e200000/uart1_pins")
     if not pins or not tree.node("/soc/aux@7e215000"):
         raise BootError("--bluetooth requires the mini UART pins and AUX clock")
@@ -290,31 +297,35 @@ def bluetooth_console(tree, partition, board, seed):
                                          if not word.startswith(("console=", "earlycon", "earlyprintk"))))
 
 
-def configure_wifi(tree, settings, wifi):
+def configure_wifi(tree, settings, wifi, model):
     """Only the non-removable slot shares the on-board radio's wiring."""
-    soc = tree.node("/soc")
-    host = soc.child("mmcnr@7e300000")
+    path = model.wifi[0]
+    bus = tree.node(path.rsplit("/", 1)[0])
+    host = tree.node(path)
+    address = int(path.rsplit("@", 1)[1], 16)
+    cell = bus.cells("#address-cells")[0] - 1 if bus else 0
     if wifi:
-        if any(overlay.name == "disable-wifi" for overlay in settings.overlays):
+        if any(overlay.name.startswith("disable-wifi") for overlay in settings.overlays):
             raise BootError("--wifi conflicts with dtoverlay=disable-wifi in the card configuration")
-        if not host or host.cells("reg")[:1] != [0x7E300000] or host.text("status") not in ("", "ok", "okay"):
-            raise BootError("--wifi needs an enabled mmcnr@7e300000 in the card's Devicetree")
-    for node in soc.children:
-        if node.cells("reg")[:1] == [0x7E300000] and (not wifi or node is not host):
+        if not host or host.cells("reg")[cell:cell + 1] != [address] or host.text("status") not in ("", "ok", "okay"):
+            raise BootError(f"--wifi needs an enabled {path} in the card's Devicetree")
+    for node in bus.children if bus else ():
+        if node.cells("reg")[cell:cell + 1] == [address] and (not wifi or node is not host):
             node.set_text("status", "disabled")
 
 
-def wifi_address(tree, partition, board, seed):
+def wifi_address(tree, partition, board, seed, model):
+    path, own = model.wifi
     if seed is None:
         identity = os.fsencode(os.path.realpath(partition.file.name))
         address = b"\x02" + hashlib.sha256(identity + b" wifi").digest()[:5]
     else:
         address = seed_address(seed, "wifi")
-    chip = tree.node("/soc/mmcnr@7e300000/wifi@1")
+    chip = tree.node(path + "/wifi@1")
     if chip:
         chip.properties["local-mac-address"] = address
     if board:
-        board.node("/mmcnr@3f300000/card").properties["local-mac-address"] = address
+        board.node(own + "/card").properties["local-mac-address"] = address
 
 
 CAN_OVERLAY = ("mcp2515-can1", (("oscillator", "16000000"), ("interrupt", "24")))
@@ -343,7 +354,8 @@ def add_can(board, bus=None):
 def make_program(partition, screen=False, can=False, serial_init=None, seed=None, start=1,
                  bluetooth=False, board=None, wifi=False, ethernet=True, model=boards.ZERO2W):
     """One ELF file with everything that is in the memory when the kernel starts"""
-    settings = Settings(partition, bluetooth, model)
+    on_console = bluetooth and model is boards.ZERO2W		# there Bluetooth takes the console's UART
+    settings = Settings(partition, on_console, model)
     kernel = load_kernel(partition, settings)
     initramfs = partition.read(settings.initramfs_file) if settings.initramfs_file else b""
     if INITRAMFS_AT + len(initramfs) > model.memory:
@@ -351,23 +363,27 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     if not partition.exists(settings.devicetree):
         raise BootError(f"there is no {settings.devicetree}: this system is not for a {model.title}")
     tree = Devicetree(partition.read(settings.devicetree))
-    if bluetooth and any(o.name in ("disable-bt", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
+    if bluetooth and any(o.name in ("disable-bt", "disable-bt-pi5", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
                          for o in settings.overlays):
         raise BootError("--bluetooth conflicts with the Bluetooth overlay in config.txt")
-    added = (model.added[1:] if bluetooth else model.added) + (SCREEN_ADDED if screen else ())
+    added = (model.added[1:] if on_console else model.added) + (SCREEN_ADDED if screen else ())
     if can:
         added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
-    configure_wifi(tree, settings, wifi)
+    configure_wifi(tree, settings, wifi, model)
     if wifi:
-        wifi_address(tree, partition, board, seed)
+        wifi_address(tree, partition, board, seed, model)
         if not ethernet:
             for _, node in tree.root.walk():
                 if b"wiznet,w5500" in node.properties.get("compatible", b""):
                     node.set_text("status", "disabled")
-    if bluetooth:
+    if on_console:
         bluetooth_console(tree, partition, board, seed)
-    missing = switch_off_missing(tree, bluetooth, model)
+    elif bluetooth:
+        bluetooth_address(tree, partition, board, seed, model)
+    elif model is boards.PI5 and tree.node(model.bluetooth[0]):
+        tree.node(model.bluetooth[0]).set_text("status", "disabled")
+    missing = switch_off_missing(tree, on_console, model)
     if not screen:
         for name in SCREEN_PARTS:
             for node in tree.node("/soc").children:
@@ -377,13 +393,13 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     if serial_init:
         # The test shell needs /dev/console on the UART.
         args = [word for word in command_line.split() if not word.startswith("console=")]
-        console = "ttyS0" if bluetooth else model.console
+        console = "ttyS0" if on_console else model.console
         command_line = " ".join([*args, f"console={console},115200", f"init={serial_init}"])
     complete(tree, command_line, len(initramfs), seed, start, model)
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
-    with open(os.path.join(HERE, "start-bt.bin" if bluetooth else model.start), "rb") as file:
+    with open(os.path.join(HERE, "start-bt.bin" if on_console else model.start), "rb") as file:
         start = file.read()
     overlays = f", with {' and '.join(name for name, _ in added)} beside what config.txt has" if added else ""
     say(f"kernel {settings.kernel}{overlays}")

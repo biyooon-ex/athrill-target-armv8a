@@ -673,6 +673,31 @@ class BootTest(unittest.TestCase):
         chip.make_child("mailbox").set_cells("reg", 0xC0, 0x40088000, 0, 0x1000)
         self.assertEqual(statuses(board.to_bytes()), ["", "", disabled, ""])
 
+    def test_pi5_radio(self):
+        """Each half of the radio is switched on by its option only, with one address in both trees."""
+        bus = {"compatible": b"simple-bus\0", "#size-cells": cells(1)}
+        wifi, bluetooth = "/axi/mmc@1100000", "/soc@107c000000/serial@7d50c000"
+        root = tree("", {"#address-cells": cells(2), "#size-cells": cells(2)},
+            tree("soc@107c000000", {**bus, "#address-cells": cells(1), "ranges": cells(0, 0x10, 0, 0x80000000)},
+                 tree("serial@7d50c000", {"reg": cells(0x7D50C000, 0x20)}, tree("bluetooth", {"local-bd-address": bytes(6)}))),
+            tree("axi", {**bus, "#address-cells": cells(2), "ranges": cells(0x10, 0, 0x10, 0, 0xFFFFFFFF)},
+                 tree("mmc@1100000", {"reg": cells(0x10, 0x1100000, 0x260)}, tree("wifi@1", {"reg": cells(1)}))))
+        self.make_card(**{"bcm2712-rpi-5-b.dtb": blob(root), "config.txt": b""})
+        for options in ({}, {"wifi": True}, {"bluetooth": True}, {"wifi": True, "bluetooth": True}):
+            board = Devicetree(boot.board_blob(False, boot.boards.PI5))
+            _, segments, _ = self.program(seed=7, board=board, model=boot.boards.PI5, **options)
+            result = Devicetree(segments[0x100000])
+            self.assertIn("console=ttyAMA10,115200", result.node("/chosen").text("bootargs"))
+            for path, chip, own, key, option in (
+                    (wifi, "/wifi@1", "/mmc@1001100000/card", "local-mac-address", "wifi"),
+                    (bluetooth, "/bluetooth", "/serial@107d50c000/bluetooth", "local-bd-address", "bluetooth")):
+                on = option in options
+                self.assertEqual(result.node(path).text("status"), "" if on else "disabled")
+                address = boot.seed_address(7, option) if on else None
+                self.assertEqual(board.node(own).properties.get(key), address)
+                if on:
+                    self.assertEqual(result.node(path + chip).properties[key], address)
+
     def test_pi5_network(self):
         with mock.patch("sys.argv", ["boot.py", "--board", "pi5", "--cable-port", "21001"]):
             options = boot.parse()
