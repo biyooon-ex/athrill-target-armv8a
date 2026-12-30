@@ -20,7 +20,7 @@ CYCLE = 50		# us, of the bus
 RP1 = "/pcie@1000120000/rp1@0/"
 SCRIPT = """export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
 mount -t proc p /proc; mount -t sysfs s /sys
-stty -F /dev/ttyAMA0 115200 raw -echo
+stty -F /dev/ttyAMA0 921600 raw -echo
 python3 /mnt/work.py; exec sleep 1000
 """
 WORK = """import hashlib,os,threading,time
