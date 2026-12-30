@@ -185,7 +185,7 @@ ssh -p 2222 me@127.0.0.1
 
 Checked with the Raspberry Pi OS releases trixie (Linux 6.18.65) and bookworm (Linux 6.12.119).
 The stock driver sees one open 2.4 GHz access point. The model supports station mode
-only, with no WPA or 5 GHz. Signal and speed are fixed because there is no radio.
+only, with no WPA or 5 GHz: a network with a password cannot be used, so remove that setting in the guest. Signal and speed are fixed because there is no radio.
 
 With `--wifi`, the network program serves Wi-Fi and forwards SSH. Use `--wifi-port` to
 choose its cable port. Ethernet is disconnected unless you give `--cable-port` for a

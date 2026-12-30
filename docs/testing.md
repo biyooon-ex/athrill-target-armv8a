@@ -775,11 +775,11 @@ Two things about the board's clocks are assumed. The first is bit 31 of the RP1'
 this bit. Of all bits without a known meaning in PLL_SYS_SEC, it is the one without which Linux warns (`clk-rp1.c`) when it starts
 the Ethernet's clock. PLL_AUDIO_SEC has it as the same kind of register. The second is the clock of the
 UARTs on the connector: the crystal's 50 MHz, while Raspberry Pi's document says that 48 MHz is typical. The registers of this
-clock and of the DMA's were found by changing them and looking at the rates that Linux shows. A real board has not been read.
+clock and of the DMA's were found by changing them and looking at the rates that Linux shows, not read on a real board.
 
-Nor has its radio. Assumed there: the size of the Wi-Fi chip's RAM (800 KiB) and the revisions of its cores, the first byte of
-Bluetooth's answer to the vendor's command 0xfc79, its HCI revision, and the depth (32) and the levels (1, 8, 16, 30) of the FIFO of its UART.
-Linux takes them. The addresses to which Bluetooth's firmware is written are those of the file on the card.
+The identities of the radio are those that Linux 6.18.65 read on a Raspberry Pi 5 Model B Rev 1.0. Assumed are the size of the Wi-Fi
+chip's RAM (800 KiB) and the revisions of its cores, Bluetooth's HCI version (7), and the depth (32) and the levels (1, 8, 16, 30) of the
+FIFO of its UART. Linux takes them. After its firmware is loaded, the real Bluetooth chip gives another name and build; the virtual one does not. The addresses to which Bluetooth's firmware is written are those of the file on the card.
 
 ### The Raspberry Pi Mouse's driver
 

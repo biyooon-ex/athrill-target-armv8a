@@ -57,6 +57,7 @@ python3 tools/raspberry_pi_os/boot.py --board pi5 --dir raspberry-pi-5 --user me
 - **GPIO:** `gpioset`, `gpioget` and `gpiomon` work with the pins of the RP1.
 - **Ethernet and ssh:** the board's own Ethernet gets its address by DHCP. `ssh -p 2222 me@127.0.0.1` leads to the system.
 - **Wi-Fi and Bluetooth LE:** `--wifi` and `--bluetooth` switch them on. The system's own driver joins the open network `athrill`.
+  Networks with a password are not supported on any board: remove the password setting in the guest.
 
 USB and the display are not there yet. The release `v0.1.1` does not have this
 board: [build](#build-and-test) `athrill3`. See
