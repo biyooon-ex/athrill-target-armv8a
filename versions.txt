@@ -3,7 +3,7 @@
 #   athrill ... libyaml    the commits that release and main build from
 athrill-target-armv8a v0.1.1
 athrill f7a97f4e2f377c34f1c6a64f4f9fdcde86a56c31
-athrill-arm-common 83a26b62db01d87c1fea5fba2ca4c30bc0903d7d
+athrill-arm-common b55cedb37b1cfeb1b226fce385ed9b43648ed1af
 athrill-device 86e5ae353c9a917b100e9e2137e309cb69f84d7a
 sljit 23d64b71b8f5fa51d774a01459770f7e1b68d371
 libyaml 1ebd83d894d4fc476a23977e85a2164c28aadf6b
