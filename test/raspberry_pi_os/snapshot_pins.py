@@ -5,6 +5,8 @@ while they use it, and goes on from the snapshots. Everything has to be the same
 python3 test/raspberry_pi_os/snapshot_pins.py build/athrill3 pi/card.img --bus ../athrill-device/build/athrill_device_bus.so
 
 The UARTs 0 (/dev/ttyAMA0) are connected: each sends 64 characters, and the next ones when it has those of the other.
+Linux keeps the interrupts off for more than 300 us at times (it frees pages), and there is no flow control: at 921600
+bit/s the FIFO of the receiver overflows then. At 115200 it takes 1.4 ms.
 On the bus I2C 1 of each is a 24LC64: a page is written, awaited and read back.
 On the bus SPI 0 of each is an MCP3204: its channels are read with 3 bytes, and within 1024, for which Linux uses the DMA.
 The pin 18 of each has a PWM of 5 kHz, whose duty changes; the level of the pin is read again and again.
@@ -26,7 +28,7 @@ VOLTAGES = 0x123, 0x456, 0x789, 0xABC		# as numbers of the converter
 SCRIPT = """export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
 mount -t proc p /proc; mount -t sysfs s /sys
 modprobe -a i2c-designware-platform i2c-dev dw-axi-dmac-platform spi-dw-mmio spidev pwm-rp1 raspberrypi-gpiomem
-stty -F /dev/ttyAMA0 921600 raw -echo
+stty -F /dev/ttyAMA0 115200 raw -echo
 python3 /mnt/work.py; exec sleep 1000
 """
 WORK = """import hashlib,mmap,os,spidev,threading,time
