@@ -1,11 +1,13 @@
-"""Boots Linux on the Raspberry Pi Zero 2 W, saves on the way, and goes on from each
+"""Boots Linux on the Raspberry Pi Zero 2 W or the Raspberry Pi 4, saves on the way, and goes on from each
 snapshot in a new process: the next snapshot has to be the same as that of the run that was not interrupted, in every
 byte of every file, and so has the console.
 
     linux.py <athrill3> <directory with linux-raspizero2w.elf and linux-raspizero2w-smp.elf> <cores> <off|0|default>
-             <first ms> <last ms> <restores>
+             <first ms> <last ms> <restores> [--board pi4]
 
-The kernel's Devicetree is changed in the program: what the board does not have is off.
+For the Zero 2 W the kernel's Devicetree is changed in the program: what the board does not have is off. The Raspberry Pi 4
+has linux-raspi4.elf and linux-raspi4-smp.elf, and the whole board of the other tests. On one core its shell uses GPIO, SPI,
+I2C and PWM too.
 """
 import argparse
 from pathlib import Path
@@ -50,14 +52,18 @@ def fit(program, parameters=()):
 class Linux:
     def __init__(self, options, work):
         self.options, self.work = options, work
-        name = "linux-raspizero2w-smp.elf" if options.cores == 4 else "linux-raspizero2w.elf"
-        (work / "linux.elf").write_bytes(fit((options.images / name).read_bytes()))
+        pi4 = options.board == "pi4"
+        self.memory = TEST / ("raspi4" if pi4 else "raspizero2w") / "memory.txt"
+        program = (options.images / f"linux-{self.memory.parent.name}{'-smp' if options.cores == 4 else ''}.elf").read_bytes()
+        (work / "linux.elf").write_bytes(program if pi4 else fit(program))
         commands = (TEST / "linux" / "commands.txt").read_text()
         if options.cores == 4:
             commands += (TEST / "linux" / "commands-smp.txt").read_text()
+        elif pi4:
+            commands += (TEST / "linux" / "commands-raspi4.txt").read_text()
         (work / "commands.txt").write_text(commands)
         settings = ["DEVICE_CPU_FREQ 100", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEVICE_CONFIG_CONSOLE_STDIN 0",
-                    f"DEVICE_CONFIG_DEVICE_TREE {TEST / BOARD.directory / 'board.dtb'}",
+                    f"DEVICE_CONFIG_DEVICE_TREE {TEST / ('raspi4' if pi4 else BOARD.directory) / 'board.dtb'}",
                     "DEVICE_CONFIG_PL011_RX_FILE commands.txt", "DEVICE_CONFIG_PL011_RX_PROMPT athrill%23%20"]
         if options.jit != "off":
             settings.append("DEVICE_CONFIG_ARMV8A_JIT 1")
@@ -71,7 +77,7 @@ class Linux:
             command += ["--restore", restore]
         for time, path in saves:
             command += ["--save", f"{time}us:{path}"]
-        command += ["--machine", f"-c{self.options.cores}", "-m", TEST / "raspizero2w" / "memory.txt", "-d", "device.txt",
+        command += ["--machine", f"-c{self.options.cores}", "-m", self.memory, "-d", "device.txt",
                     "-t", str(end * 100), "--log", "log.txt", "--console-log", console, "linux.elf"]
         result = subprocess.run([str(word) for word in command], cwd=self.work, capture_output=True)
         if result.returncode:
@@ -88,6 +94,7 @@ def main():
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
     parser.add_argument("restores", type=int)
+    parser.add_argument("--board", choices=["zero2w", "pi4"], default="zero2w")
     parser.add_argument("--delay", type=int, default=100)
     parser.add_argument("--console", type=Path, help="keeps what the system wrote")
     options = parser.parse_args()
@@ -114,7 +121,7 @@ def main():
                 failed += 1
                 print(f"{time / 1000} ms: {difference}", flush=True)
             subprocess.run(["rm", "-rf", output, source], check=True)
-        print(f"Linux, {options.cores} cores, jit={options.jit}: {options.restores} restores, {failed} differences, "
+        print(f"Linux, {options.board}, {options.cores} cores, jit={options.jit}: {options.restores} restores, {failed} differences, "
               f"{len(whole)} characters, met: {' '.join(sorted(seen))}")
         if options.console:
             options.console.write_bytes(whole)
