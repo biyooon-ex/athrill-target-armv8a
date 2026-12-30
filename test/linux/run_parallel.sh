@@ -1,6 +1,6 @@
 #!/bin/sh
 # Boots Linux on four cores, each in a thread of its own (DEBUG_FUNC_PARALLEL_CORES 1), again and again:
-#   test/linux/run_parallel.sh <athrill3> [virt|raspi4] [<runs>] [<at the same time>]
+#   test/linux/run_parallel.sh <athrill3> [virt|raspi4|raspi5] [<runs>] [<at the same time>]
 # No two of these runs are the same, but what the shell prints is: each run has
 # to print what the standard mode prints, from the shell's first prompt on. The
 # commands are commands.txt, commands-smp.txt and commands-stress.txt, whose
@@ -15,7 +15,8 @@ board="${2:-virt}" runs="${3:-3}" together="${4:-1}"
 case "$board" in
   virt) elf=linux-stress.elf; devicetree="$dir/build/board.dtb"; memory="$dir/memory.txt" ;;
   raspi4) elf=linux-raspi4-stress.elf; devicetree="$dir/../raspi4/board.dtb"; memory="$dir/../raspi4/memory.txt" ;;
-  *) echo "usage: $0 <athrill3> [virt|raspi4] [<runs>] [<at the same time>]"; exit 1 ;;
+  raspi5) elf=linux-raspi5-stress.elf; devicetree="$dir/../raspi5/board.dtb"; memory="$dir/../raspi5/memory.txt" ;;
+  *) echo "usage: $0 <athrill3> [virt|raspi4|raspi5] [<runs>] [<at the same time>]"; exit 1 ;;
 esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

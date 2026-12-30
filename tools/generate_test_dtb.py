@@ -337,6 +337,66 @@ CPRMAN_VALUES = [
 ]
 
 
+def raspi5_board():
+    """The Raspberry Pi 5 (BCM2712), with physical addresses and interrupts from its Devicetree.
+    The GPU's mailbox is from edk2-platforms and the UART clock from a Raspberry Pi 5 FreeBSD boot log.
+    """
+    high = 0x10		# upper cell of the peripherals' addresses, starting at 0x10_7C000000
+    return {
+        "#address-cells": [2],
+        "#size-cells": [2],
+        "compatible": ("raspberrypi,5-model-b", "brcm,bcm2712"),
+        "interrupt-parent": [GIC],
+        "cpus": {		# the core number is in Aff1 of MPIDR
+            "#address-cells": [1],
+            "#size-cells": [0],
+            **{"cpu@%x" % (i << 8): {"device_type": ("cpu",), "compatible": ("arm,cortex-a76",),
+                                     "reg": [i << 8], "enable-method": ("psci",)} for i in range(4)},
+        },
+        "psci": {"compatible": ("arm,psci-1.0", "arm,psci-0.2"), "method": ("smc",)},
+        "interrupt-controller@107fff9000": {
+            **INTERRUPT_CONTROLLER,
+            "reg": [high, 0x7FFF9000, 0, 0x1000, high, 0x7FFFA000, 0, 0x2000],
+        },
+        "timer": TIMER,
+        "clock": {**UART_CLOCK, "clock-frequency": [44236800]},
+        "serial@107d001000": {		# the PL011 on the connector between the HDMI sockets
+            **PL011,
+            "reg": [high, 0x7D001000, 0, 0x200],
+            "interrupts": [SPI, 121, LEVEL_HIGH],
+            "arm,primecell-periphid": [0x00341011],
+        },
+        "power@107d200000": {		# power domains, the watchdog and the restart
+            "compatible": ("brcm,bcm2835-pm",),
+            "reg": [high, 0x7D200000, 0, 0x114],
+        },
+        "mailbox@107c013880": {
+            "compatible": ("brcm,bcm2835-mbox",),
+            "reg": [high, 0x7C013880, 0, 0x40],
+            "interrupts": [SPI, 33, LEVEL_HIGH],
+            "athrill,board-revision": [0x00C04170],
+            "athrill,arm-memory": [0, 0x3F800000],		# the firmware takes the last 8 MiB of 1 GiB
+            "athrill,clock-rates": BCM2711_FIRMWARE_CLOCKS,
+        },
+        "random@107d208000": {
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D208000, 0, 0x28],
+            "athrill,read-set": [0x0C, 0x00080000, 0x24, 4],	# the generator is ready and the FIFO has four words
+            "athrill,read-random": [0x20],
+        },
+        "avs-monitor@107d542000": {		# a valid temperature reading
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D542000, 0, 0xF00],
+            "athrill,reset-values": [0x200, 0x10400 | 750],
+        },
+        "virtual-interrupts@107fffc000": {		# the GIC's part for virtual machines
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7FFFC000, 0, 0x2000, high, 0x7FFFE000, 0, 0x2000],
+            "athrill,reset-values": [0x4, 0x90000003],		# four list registers
+        },
+    }
+
+
 def raspizero2w_board():
     """The parts of a Raspberry Pi Zero 2 W that are there so far, by their physical addresses (BCM2837)."""
     return {
@@ -687,6 +747,7 @@ def main():
         return
     for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
                           "raspi4_system": raspi4_system_board(),
+                          "raspi5": raspi5_board(),
                           "raspizero2w": raspizero2w_board(),
                           "raspizero2w_snapshot": raspizero2w_snapshot_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")

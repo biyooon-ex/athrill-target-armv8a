@@ -400,6 +400,20 @@ if(BUILD_TESTING)
     add_athrill_test(linux-network 16
       "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/network.py" athrill $<TARGET_FILE:athrill3>)
   endif()
+  foreach(board raspi5 raspi5-smp)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-${board}.elf")
+      add_athrill_test(linux-${board} 16
+        ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_athrill.sh" $<TARGET_FILE:athrill3> ${board})
+    endif()
+  endforeach()
+  if(ATHRILL_ENABLE_PARALLEL_CORES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-raspi5-stress.elf")
+    add_athrill_test(linux-raspi5-threads 16
+      ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_parallel.sh" $<TARGET_FILE:athrill3> raspi5 3)
+    set_tests_properties(linux-raspi5-threads PROPERTIES PROCESSORS 4)
+    if(ATHRILL_ENABLE_JIT)
+      set_tests_properties(linux-raspi5-threads-jit PROPERTIES PROCESSORS 4)
+    endif()
+  endif()
   # With 32-bit programs: test/linux/build_user32.sh
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/build/linux-user32.elf")
     set(user32 ${ARMV8A_TEST_SH} "${CMAKE_CURRENT_SOURCE_DIR}/test/linux/run_user32.sh" $<TARGET_FILE:athrill3>)

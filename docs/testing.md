@@ -415,6 +415,7 @@ test/linux/build.sh ../linux-src
 cmake -S . -B build && cmake --build build -j4
 test/linux/run_athrill.sh build/athrill3 virt
 test/linux/run_athrill.sh build/athrill3 raspi4
+test/linux/run_athrill.sh build/athrill3 raspi5
 ```
 
 Linux and BusyBox are GPL. Their sources and the built files are separate
@@ -432,6 +433,8 @@ and user32 tests use `test/raspizero2w/board.dtb`.
 | `linux-raspizero2w`, `linux-raspizero2w-smp` | `linux-raspizero2w-smp.elf` |
 | `linux-virt-smp`, `linux-raspi4-smp` | `linux-raspi4-smp.elf` |
 | `linux-virt-threads`, `linux-raspi4-threads`, `linux-network-threads` | Parallel cores and `linux-raspi4-stress.elf` |
+| `linux-raspi5`, `linux-raspi5-smp` | Each its own file, without `linux-raspi4.elf` |
+| `linux-raspi5-threads` | Parallel cores and `linux-raspi5-stress.elf`, without `linux-raspi4.elf` |
 | `linux-user32`, `linux-user32-threads` | `linux-user32.elf`. The second needs parallel cores. |
 | `test-file-login` | Multi-instance and `linux-login.elf` |
 | `test-file-two` | Multi-instance and `linux.elf` |
@@ -617,6 +620,22 @@ PWM is switched off. The commands themselves take time too, so the counts are
 divided by a tenth of what one second gives: 10 is from 400 to 439 steps on the
 left and from 200 to 219 on the right. QEMU has no PWM of the Raspberry Pi. The
 exact times of the edges are in athrill-device's `tests/test_bcm2835_pwm.c`.
+
+### The Raspberry Pi 5's board
+
+`linux-raspi5.elf` has the same kernel and root file system, with Linux's Devicetree of the
+Raspberry Pi 5 and `raspi5.dts` for what the firmware adds. The console is `ttyAMA10`, the PL011
+on the connector between the HDMI sockets. Core 0 starts alone, and Linux starts the others with
+[PSCI](psci.md): there is no `spin-table`.
+
+Athrill's own board is `test/raspi5/board.dtb`: four Cortex-A76, the GIC with 320 interrupts, the
+timer, the PL011, the power management, the GPU's mailbox, random numbers and the temperature.
+PCIe and the RP1 behind it, with the USB, Ethernet and most of the pins, are not there.
+`raspi5.dts` switches off the parts whose missing suppliers Linux would report during the commands.
+
+As for the Raspberry Pi 4, the output is compared with QEMU's from the first prompt on. The lines of
+the processor, the model's name and the size of the memory differ (`differences-raspi5.txt`,
+`differences-raspi5-smp.txt`).
 
 ### The Raspberry Pi Zero 2 W's board
 
