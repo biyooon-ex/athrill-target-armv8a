@@ -50,7 +50,7 @@ std_bool armv8a_gic_is_asserted(uint32 id)
 {
 	Armv8aDeviceState *device = this_device();
 
-	return (device->gic != NULL) && (id < device->gic->registers.interrupt_num)
+	return (device->gic != NULL) && gicv2_is_implemented(&device->gic->registers, id)
 		&& (gicv2_interrupt(&device->gic->registers, 0U, id)->line != 0U);
 }
 
@@ -121,7 +121,9 @@ Std_ReturnType armv8a_gic_attach(const Armv8aGicConfig *config)
 	}
 	gic = &device->gic->registers;
 	device->gic_config = *config;
-	gicv2_reset_with(gic, (uint32)cpu_config_get_core_id_num(), config->interrupts);
+	if (!gicv2_reset_with(gic, (uint32)cpu_config_get_core_id_num(), config->interrupts)) {
+		return STD_E_INVALID;
+	}
 	update_cores();
 	return STD_E_OK;
 }
