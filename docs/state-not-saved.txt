@@ -16,6 +16,7 @@ armv8a_state.c TargetCoreType.interrupt_lines Worked out from the interrupt cont
 armv8a_state.c TargetCoreType.interrupts Worked out by armv8a_system_loaded.
 armv8a_state.c TargetCoreType.counter_hz From the Devicetree.
 armv8a_state.c TargetCoreType.processor From the Devicetree.
+armv8a_state.c TargetCoreType.power Saved in the firmware part on PSCI boards. Otherwise always ON.
 armv8a_state.c TargetCoreType.fault A stopped core prevents a save.
 armv8a_state.c TargetCoreType.fault_address Used only with fault.
 armv8a_state.c TargetCoreType.aarch32_el0 From the configuration.
@@ -30,11 +31,39 @@ armv8a_state.c TargetCoreType.decode_pages A cache, compared with the memory at 
 armv8a_state.c TargetCoreType.exclusive monitor_state visits Armv8aExclusiveMonitor.
 armv8a_state.c Armv8aExclusiveMonitor.host saved as physical
 armv8a_state.c Armv8aExclusiveMonitor.physical Only between loading and starting.
+armv8a_psci.c TargetCoreType.aarch32_el0 Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.code_address Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.code_page Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.code_physical Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.core_id Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.counter_hz Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.decode_pages Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.device_accessed Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.event Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.exclusive Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.fault Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.fault_address Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.instructions Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.interrupt_lines Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.interrupts Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.is_halt Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.memory_window Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.next_pc Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.order_limit Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.processor Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.reg Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.timer_lines Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.tlb Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.tlb_not_global Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.top_byte_ignored Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.vector Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.waits Covered by armv8a_core_state.
 device.c TargetCpuStateType.device target_cpu_state visits Armv8aDeviceState.
 device.c TargetCpuStateType.jit The configuration, and host measurements. A restored run begins without blocks.
 device.c Armv8aDeviceState.failed A failure prevents a save.
 device.c Armv8aDeviceState.exit_registered Of the process.
 device.c Armv8aDeviceState.print_instructions Host output option.
+device.c Armv8aDeviceState.psci From the Devicetree.
 device.c Armv8aDeviceState.gic_config From the Devicetree.
 device.c Armv8aDeviceState.highest_spi Used to check the GIC size when building the Devicetree.
 device.c Armv8aDeviceState.gic A part of its own.

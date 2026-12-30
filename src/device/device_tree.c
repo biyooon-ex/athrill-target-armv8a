@@ -1,6 +1,7 @@
 #include "device_tree.h"
 #include "device_host.h"
 #include "armv8a_system.h"
+#include "armv8a_psci.h"
 #include "arm_common/arm_gicv2.h"
 #include "bcm2837_interrupts.h"
 #include "gic.h"
@@ -18,7 +19,6 @@
 #define PPI 1U
 #define PPI_BASE 16U
 #define PPI_NUM 16U
-#define ARMV8A_REASON_OFF 1U		/* of a reset: the machine stays off (athrill-device's bcm2835_pm.c) */
 #define ARMV8A_EXIT_RESTART 3
 
 static std_bool console_read(void *target, uint32 channel, uint64 since, uint8 *data)
@@ -45,14 +45,19 @@ void target_console_input_arrived(void)
  * A restart needs what only the start of a program does: the image in the memory. So the machine ends, and the exit
  * status says whether it wants to be started again. One of several machines only tells it: the others go on.
  */
-static void request_system_reset(void *target, uint32 reason)
+void armv8a_device_tree_end(uint32 reason)
 {
-	(void)target;
 	printf("\nEXIT: the machine %s\n", (reason == ARMV8A_REASON_OFF) ? "is switched off" : "restarts");
 	(void)fflush(stdout);
 	if (armv8a_is_process()) {
 		exit((reason == ARMV8A_REASON_OFF) ? 0 : ARMV8A_EXIT_RESTART);
 	}
+}
+
+static void request_system_reset(void *target, uint32 reason)
+{
+	(void)target;
+	armv8a_device_tree_end(reason);
 }
 
 static std_bool restoring(void *target)
@@ -220,6 +225,26 @@ static void identify_cores(Armv8aDeviceState *device)
 	}
 }
 
+static void attach_firmware(Armv8aDeviceState *device)
+{
+	static const char *const compatibles[] = { "arm,psci-1.0", "arm,psci-0.2" };
+	uint32 method;
+	uint32 i;
+
+	for (i = 0U; i < 2U; i++) {
+		if (!board_has(device, compatibles[i], "compatible")) {
+			continue;
+		}
+		if ((athrill_device_target_node_u32(device->runtime, compatibles[i], "method", 0U, &method) != 0)
+			|| (method != 0x736D6300U)) {	/* "smc" with its terminating zero */
+			fail(device, "PSCI: only method smc");
+			return;
+		}
+		armv8a_psci_attach();
+		return;
+	}
+}
+
 void armv8a_device_tree_destroy(Armv8aDeviceState *device)
 {
 	uint32 i;
@@ -292,7 +317,8 @@ void armv8a_device_tree_build(Armv8aDeviceState *device)
 	/* The cores, the interrupt controllers and the timer are this target's. */
 	static const char *const target_compatibles[] = {
 		"arm,cortex-a72", "arm,cortex-a53", "arm,cortex-a76", "arm,gic-400", "arm,cortex-a15-gic",
-		"arm,armv8-timer", "brcm,bcm2836-l1-intc", "brcm,bcm2836-armctrl-ic", "arm,armv7-timer"
+		"arm,armv8-timer", "brcm,bcm2836-l1-intc", "brcm,bcm2836-armctrl-ic", "arm,armv7-timer",
+		"arm,psci-1.0", "arm,psci-0.2"
 	};
 	AthrillDevicePluginPath plugins[ARMV8A_PLUGINS_MAX];
 	AthrillDeviceHostValue tick_skip = { ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, NULL };
@@ -328,6 +354,7 @@ void armv8a_device_tree_build(Armv8aDeviceState *device)
 		return;
 	}
 	identify_cores(device);
+	attach_firmware(device);
 	if (board_has(device, "brcm,bcm2836-l1-intc", "reg")) {
 		attach_bcm2837(device);
 	} else {

@@ -11,6 +11,7 @@
  * firmware hands it to the kernel.
  */
 void armv8a_system_reset(TargetCoreType *core);
+void armv8a_reset_registers(TargetCoreType *core);
 
 /* What the board says, after the reset: another processor than the Cortex-A72, another frequency of the counter */
 void armv8a_system_set_processor(TargetCoreType *core, Armv8aProcessor processor);

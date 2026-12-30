@@ -259,6 +259,15 @@ static inline Std_ReturnType execute_one(CpuCoreType *cpu_core)
 	return err;
 }
 
+static void wake_core(TargetCoreType *core)
+{
+	core->is_halt = FALSE;
+	if (core->power == ARMV8A_POWER_STARTING) {
+		core->power = ARMV8A_POWER_ON;
+		armv8a_interrupts_changed(core);
+	}
+}
+
 /* The machine comes as an argument: to look for the thread's own at each instruction is slow. */
 static inline Std_ReturnType supply_clock(CpuType *cpu, CoreIdType id)
 {
@@ -269,7 +278,7 @@ static inline Std_ReturnType supply_clock(CpuType *cpu, CoreIdType id)
 
 	if (core->interrupts) {
 		if (cpu_is_woken(id)) {
-			core->is_halt = FALSE;
+			wake_core(core);
 		}
 		take_interrupt(core);
 	}
@@ -291,12 +300,20 @@ static inline Std_ReturnType supply_clock(CpuType *cpu, CoreIdType id)
 
 Std_ReturnType cpu_supply_clock_for(CpuType *cpu, CoreIdType id)
 {
+	TargetCoreType *core = &cpu->cores[id].core;
+
+	if (core->power == ARMV8A_POWER_OFF) {
+		core->is_halt = TRUE;
+	}
+	else if (core->power == ARMV8A_POWER_STARTING) {
+		wake_core(core);
+	}
 	return supply_clock(cpu, id);
 }
 
 Std_ReturnType cpu_supply_clock(CoreIdType id)
 {
-	return supply_clock(&virtual_cpu, id);
+	return cpu_supply_clock_for(&virtual_cpu, id);
 }
 
 #ifdef ATHRILL_ENABLE_JIT
@@ -392,8 +409,12 @@ static inline Std_ReturnType supply_clocks_of_one(CpuType *cpu, CoreIdType core_
 	TargetCoreType *core = &cpu->cores[core_id].core;
 	Std_ReturnType err;
 
-	if (cpu_is_woken(core_id)) {
-		core->is_halt = FALSE;
+	/* The scheduler must see the first halt to advance the core's clock on wake-up. */
+	if (core->power == ARMV8A_POWER_OFF) {
+		core->is_halt = TRUE;
+	}
+	else if (cpu_is_woken(core_id)) {
+		wake_core(core);
 	}
 	core->waits = FALSE;
 	err = supply_clocks(cpu, core_id, max_clocks, clock, executed);
@@ -471,12 +492,13 @@ std_bool cpu_is_halt(CoreIdType id)
 	return virtual_cpu.cores[id].core.is_halt;
 }
 
-/* The core is halted, and an interrupt ends that. */
+/* A halted core starts again on CPU_ON or on an interrupt. */
 std_bool cpu_is_woken(CoreIdType id)
 {
 	const TargetCoreType *core = &virtual_cpu.cores[id].core;
 
-	return core->is_halt && core->interrupts && a64_interrupt_pending(core);
+	return core->is_halt && ((core->power == ARMV8A_POWER_STARTING)
+		|| (core->interrupts && a64_interrupt_pending(core)));
 }
 
 std_bool cpu_is_halt_all(void)

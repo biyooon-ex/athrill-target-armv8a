@@ -13,5 +13,6 @@ extern int core_num;
 extern uint64 device_writes;
 extern uint64 device_clock;
 extern std_bool aarch32_enabled;
+extern uint32 end_reason;
 
 #endif

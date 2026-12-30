@@ -53,6 +53,7 @@ typedef struct TargetDeviceState {
 	std_bool tick_asked;		/* a device asks for a tick after the next instruction, whichever core has it */
 	std_bool exit_registered;
 	std_bool print_instructions;
+	std_bool psci;
 	Armv8aGicConfig gic_config;
 	uint32 highest_spi;		/* GIC ID requested while building the Devicetree */
 	struct Armv8aGicTag *gic;	/* gic.c; NULL: the board has none */

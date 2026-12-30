@@ -5,6 +5,7 @@
 #include "cpu.h"
 #include "a64_jit.h"
 #include "armv8a_state.h"
+#include "armv8a_psci.h"
 #include "armv8a_system.h"
 #include "armv8a_timer.h"
 #include "bcm2837_interrupts.h"
@@ -114,6 +115,7 @@ void target_cpu_state(const AthrillStateParts *parts)
 		parts->end(parts->context);
 	}
 	armv8a_interrupt_controller_state(parts);
+	armv8a_psci_state(parts);
 }
 
 void target_device_state(const AthrillStateParts *parts)

@@ -142,7 +142,7 @@ void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz)
 	core->reg.system[A64_SYSREG_CNTFRQ_EL0] = hz;
 }
 
-static void reset_registers(TargetCoreType *core)
+void armv8a_reset_registers(TargetCoreType *core)
 {
 	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
 	armv8a_system_set_processor(core, core->processor);
@@ -153,6 +153,7 @@ static void reset_registers(TargetCoreType *core)
 	core->reg.pstate.el = 2U;
 	core->reg.pstate.sp = 1U;
 	core->reg.pstate.daif = 0xFU;
+	armv8a_tlb_flush(core);
 }
 
 void armv8a_system_reset(TargetCoreType *core)
@@ -162,15 +163,14 @@ void armv8a_system_reset(TargetCoreType *core)
 	core->aarch32_el0 = (cpuemu_get_devcfg_value("DEVICE_CONFIG_ARMV8A_AARCH32_EL0", &enabled) == STD_E_OK)
 		&& (enabled == 1U);
 	core->counter_hz = ARMV8A_COUNTER_HZ;
-	reset_registers(core);
-	armv8a_tlb_flush(core);
+	armv8a_reset_registers(core);
 }
 
 void armv8a_interrupts_changed(TargetCoreType *core)
 {
 	uint64 virtual_interrupts = core->reg.system[A64_SYSREG_HCR_EL2] & (A64_HCR_VSE | A64_HCR_VI | A64_HCR_VF);
 
-	core->interrupts = (core->interrupt_lines != 0U) || (virtual_interrupts != 0U);
+	core->interrupts = (core->power == ARMV8A_POWER_ON) && ((core->interrupt_lines != 0U) || (virtual_interrupts != 0U));
 }
 
 /* SEV beside cores in other threads: what this core wrote before it is seen with the event. */

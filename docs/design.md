@@ -98,7 +98,7 @@ What this processor does not have, though a Cortex-A72 does:
 
 | Left out | Seen by a program as |
 |---|---|
-| EL3 | SMC is undefined unless EL2 traps it |
+| EL3 | SMC is undefined unless EL2 traps it or the board provides [PSCI firmware](psci.md). |
 | AArch32 | at EL0 only, with `DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1` (`ID_AA64PFR0_EL1` is 0x112); by default a return to AArch32 is illegal (0x111); `HCR_EL2.RW` is always 1 |
 | Big-endian data | `ID_AA64MMFR0_EL1.BigEnd` is 0 |
 | Counted performance events | `PMCEID0_EL0` and `PMCEID1_EL0` are 0, the counters stand still |

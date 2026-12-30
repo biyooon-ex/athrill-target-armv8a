@@ -14,5 +14,8 @@ void armv8a_device_tree_build(Armv8aDeviceState *device);
 void armv8a_device_tree_tick(Armv8aDeviceState *device, DeviceClockType *clock);
 void armv8a_device_tree_finish(Armv8aDeviceState *device);
 void armv8a_device_tree_destroy(Armv8aDeviceState *device);
+void armv8a_device_tree_end(uint32 reason);
+
+#define ARMV8A_REASON_OFF 1U
 
 #endif

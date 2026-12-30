@@ -2,7 +2,7 @@
 """Generates the Devicetrees of the tests' boards:
 
     python3 tools/generate_test_dtb.py [--check]
-        test/interrupt/board.dtb and test/uart/board.dtb
+        the test boards, including test/psci/board.dtb
     python3 tools/generate_test_dtb.py --linux <size of rootfs.cpio> <output>
         the board of test/linux, which says where the root file system is;
         --linux-smp: the same with four cores
@@ -81,6 +81,10 @@ BOARDS = {
         },
     }),
     "uart": board("athrill,armv8a-test", {"clock": UART_CLOCK, "pl011@9000000": PL011}),
+    "psci": board("athrill,armv8a-test", {
+        "clock": UART_CLOCK, "pl011@9000000": PL011,
+        "psci": {"compatible": ("arm,psci-1.0", "arm,psci-0.2"), "method": ("smc",)},
+    }),
     "snapshot": board("athrill,armv8a-test", {}),		# the cores alone, with the GIC and the timers
     "snapshot_bus": board("athrill,armv8a-test", {		# the console's UART on a bus between machines
         "clock": UART_CLOCK, "pl011@9000000": {**PL011, "athrill,bus": ("line",)}}),
