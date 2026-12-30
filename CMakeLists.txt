@@ -225,6 +225,8 @@ if(BUILD_TESTING)
       endif()
     endif()
   endif()
+  add_test(NAME interrupt-wrong-boards COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/interrupt/wrong_boards.py" $<TARGET_FILE:athrill3>)
   if(ATHRILL_ENABLE_MULTI_INSTANCE)
     function(add_test_file name file runs)
       add_test(NAME test-file-${name} COMMAND "${Python3_EXECUTABLE}" -B

@@ -72,19 +72,9 @@ void armv8a_host_mmio_unregister(void *target, AthrillDeviceMmioToken token)
 	devices[token.value].ops = NULL;
 }
 
-/*
- * <0 number flags>: an SPI of the GIC. Its trigger is what software writes to GICD_ICFGR.
- * <bank number>: a line of the BCM2837's controller, which has levels only
- */
-sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+/* <0 number flags>: an SPI of the GIC. Its trigger is what software writes to GICD_ICFGR. */
+static sint32 resolve_gic(Armv8aDeviceState *device, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
 {
-	Armv8aDeviceState *device = target;
-
-	if ((spec->cell_count == 2U) && (spec->cells[1] < BCM2837_BANK_LINES)
-		&& (((spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1]) < BCM2837_LINES)) {
-		line->value = (spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1];
-		return 0;
-	}
 	if ((spec->cell_count != 3U) || (spec->cells[0] != SPI) || (spec->cells[1] >= SPI_NUM)) {
 		return -1;
 	}
@@ -93,6 +83,32 @@ sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec,
 		device->highest_spi = (uint32)line->value;
 	}
 	return 0;
+}
+
+/* <bank number>: a line of the BCM2837's controller, which has levels only */
+static sint32 resolve_bcm2837(const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+{
+	if ((spec->cell_count != 2U) || (spec->cells[0] >= BCM2837_BANKS)
+		|| (spec->cells[1] >= ((spec->cells[0] == 0U) ? BCM2837_BANK0_LINES : BCM2837_BANK_LINES))) {
+		return -1;
+	}
+	line->value = (spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1];
+	return 0;
+}
+
+/* What the numbers mean depends on the controller that the interrupt goes to. */
+sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+{
+	if (spec->provider_compatible == NULL) {
+		return -1;
+	}
+	if ((strcmp(spec->provider_compatible, "arm,gic-400") == 0) || (strcmp(spec->provider_compatible, "arm,cortex-a15-gic") == 0)) {
+		return resolve_gic(target, spec, line);
+	}
+	if (strcmp(spec->provider_compatible, "brcm,bcm2836-armctrl-ic") == 0) {
+		return resolve_bcm2837(spec, line);
+	}
+	return -1;
 }
 
 sint32 armv8a_host_irq_set(void *target, AthrillDeviceIrqLine line, std_bool asserted)
