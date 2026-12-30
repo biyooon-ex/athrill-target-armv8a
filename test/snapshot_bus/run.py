@@ -1,7 +1,7 @@
-"""Two machines talk over a serial bus. Saves on the way, also with characters on the line, and goes on from each snapshot
+"""Two machines talk over a bus. Saves on the way, also with something on the line, and goes on from each snapshot
 in a new process: the next snapshot has to be the same as that of the run that was not interrupted.
 
-    run.py <athrill3> <athrill_device_bus.so> <off|0|default>
+    run.py <athrill3> <athrill_device_bus.so> <uart|ethernet> <off|0|default>
 """
 import argparse
 import json
@@ -19,6 +19,10 @@ WINDOW = 10		# us
 CYCLE = 50		# of the bus, so that most saves are within a cycle
 SAVES = range(1000, 3500, 70)
 RIGHT, WRONG, SENT = 19, 20, 21		# registers
+PROGRAMS = {
+    "uart": ("board.dtb", {"type": "serial"}),
+    "ethernet": ("../snapshot_bus_ethernet/board.dtb", {"type": "ethernet", "speed_mbps": 100}),
+}
 
 
 def registers(path, machine):
@@ -31,19 +35,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("athrill3", type=Path)
     parser.add_argument("bus", type=Path)
+    parser.add_argument("program", choices=PROGRAMS)
     parser.add_argument("jit", choices=["off", "0", "default"])
     options = parser.parse_args()
+    board, bus = PROGRAMS[options.program]
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         settings = [f"DEVICE_CPU_FREQ {CLOCKS}", "DEVICE_CONFIG_CONSOLE_STDIN 0",
-                    f"DEVICE_CONFIG_DEVICE_TREE {HERE / 'board.dtb'}"]
+                    f"DEVICE_CONFIG_DEVICE_TREE {HERE / board}"]
         if options.jit != "off":
             settings.append("DEVICE_CONFIG_ARMV8A_JIT 1")
         if options.jit == "0":
             settings.append("DEVICE_CONFIG_ARMV8A_JIT_THRESHOLD 0")
         (work / "device.txt").write_text("\n".join(settings) + "\n")
         (work / "buses.json").write_text(json.dumps(
-            {"buses": [{"name": "line", "type": "serial", "cycle_us": CYCLE, "delay_us": CYCLE}]}))
+            {"buses": [{"name": "line", **bus, "cycle_us": CYCLE, "delay_us": CYCLE}]}))
 
         def run(end, saves, restore=()):
             command = [options.athrill3.resolve(), "--device-bus", options.bus.resolve(), "--bus-config", "buses.json",
@@ -52,7 +58,7 @@ def main():
                 command += ["--save", f"{time}us:{path}"]
             for node in range(2):
                 command += ["--machine", "-c1", "-m", HERE / "memory.txt", "-d", "device.txt", "-t", end * CLOCKS,
-                            "--log", f"log{node}", "--console-log", f"console{node}", HERE / f"uart{node}.elf"]
+                            "--log", f"log{node}", "--console-log", f"console{node}", HERE / f"{options.program}{node}.elf"]
             result = subprocess.run([str(word) for word in command], cwd=work, capture_output=True, timeout=300)
             if result.returncode:
                 raise SystemExit(f"exit status {result.returncode}: {result.stderr.decode()[-2000:]}")
@@ -70,8 +76,8 @@ def main():
             nodes = [registers(path, node) for node in range(2)]
             under_way += any(nodes[n][SENT] > nodes[1 - n][RIGHT] for n in range(2))
         nodes = [registers(saves[-1][1], node) for node in range(2)]
-        print(f"jit={options.jit}: {len(saves) - 1} restores, {len(differences)} differences, "
-              f"{under_way} saves with characters under way, received {[n[RIGHT] for n in nodes]}")
+        print(f"{options.program} jit={options.jit}: {len(saves) - 1} restores, {len(differences)} differences, "
+              f"{under_way} saves with something under way, received {[n[RIGHT] for n in nodes]}")
         print("\n".join(differences[:10]))
         if any(n[RIGHT] < 20 or n[WRONG] for n in nodes) or not under_way:
             raise SystemExit("the machines did not talk as they should")

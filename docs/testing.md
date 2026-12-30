@@ -895,7 +895,7 @@ The guest time includes waits. Compare host elapsed time between `begin` and `en
 ### Saving and restoring
 
 `test/snapshot/run.py` goes on from many snapshots of one machine, and `test/snapshot_bus/run.py` from those of two
-machines that talk over a serial bus, also with characters on the line. The next snapshot has to be the same in every
+machines that talk over a serial or an Ethernet bus, also with something on the line. The next snapshot has to be the same in every
 byte. CTest runs both in a multi-instance build. `test/snapshot/build.sh` and `test/snapshot_bus/build.sh` rebuild their
 guests.
 
