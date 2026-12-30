@@ -451,15 +451,12 @@ def raspizero2w_board():
 
 
 def raspizero2w_snapshot_board():
-    """The parts of the Zero 2 W that can be saved: what a system needs with the SD card and the console only."""
+    """The parts of the Zero 2 W that can be saved: all but the screen, USB, Wi-Fi and virtio."""
     board = {name: node for name, node in raspizero2w_board().items()
-             if not name.startswith(("pwm@", "spi@", "i2c@", "emmc-clock", "mmcnr@", "usb@", "ethernet@"))}
-    missing = {"gpio@3f200000": ("athrill,alternate-gpios", "athrill,alternate-pins"),
-               "mailbox@3f00b880": ("athrill,framebuffer-memory", "athrill,screen-input")}
-    for name, properties in missing.items():
-        board[name] = {key: value for key, value in board[name].items() if key not in properties}
-    clocks = "cprman@3f101000"
-    board[clocks] = {**board[clocks], "reg": [0, 0x3F101000, 0, 0x2000]}		# with the one of the PWM
+             if not name.startswith(("emmc-clock", "mmcnr@", "usb@", "ethernet@"))}
+    mailbox = "mailbox@3f00b880"
+    board[mailbox] = {key: value for key, value in board[mailbox].items()
+                      if key not in ("athrill,framebuffer-memory", "athrill,screen-input")}
     return board
 
 

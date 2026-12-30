@@ -1,4 +1,4 @@
-"""Boots Linux on the Raspberry Pi Zero 2 W with the SD card and the console only, saves on the way, and goes on from each
+"""Boots Linux on the Raspberry Pi Zero 2 W as far as it can be saved, saves on the way, and goes on from each
 snapshot in a new process: the next snapshot has to be the same as that of the run that was not interrupted, in every
 byte of every file, and so has the console.
 
@@ -26,7 +26,7 @@ from devicetree import Devicetree, MAGIC
 BOARD = types.SimpleNamespace(directory="raspizero2w_snapshot", missing=boards.ZERO2W.missing)
 
 
-def fit(program):
+def fit(program, parameters=()):
     """The program with a Devicetree for the board, in the place of its own"""
     at = -1
     while True:
@@ -35,6 +35,8 @@ def fit(program):
         if 40 <= structure < size and strings < size < 1 << 20:
             break
     tree = Devicetree(program[at:at + size])
+    for name, value in parameters:
+        tree.set_parameter(name, value)
     boot.switch_off_missing(tree, model=BOARD)
     tree.root.children = [node for node in tree.root.children
                           if b"virtio,mmio" not in node.properties.get("compatible", b"")]
