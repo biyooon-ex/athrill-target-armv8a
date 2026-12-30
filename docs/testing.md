@@ -771,9 +771,11 @@ python3 tools/raspberry_pi_os/boot.py --board pi5 --fresh --seed 7 --user me --d
 
 Log in, compare `md5sum` of a new file with the one after `sync`, look at `systemctl --failed`, use `ssh -p 2222 me@127.0.0.1`, and end with `sudo poweroff`.
 
-One value of the board is assumed: bit 31 of the RP1's registers PLL_SYS_SEC and PLL_AUDIO_SEC is 1. No document at hand has
+Two things about the board's clocks are assumed. The first is bit 31 of the RP1's registers PLL_SYS_SEC and PLL_AUDIO_SEC, which is 1. No document at hand has
 this bit. Of all bits without a known meaning in PLL_SYS_SEC, it is the one without which Linux warns (`clk-rp1.c`) when it starts
-the Ethernet's clock. PLL_AUDIO_SEC has it as the same kind of register. A real board has not been read.
+the Ethernet's clock. PLL_AUDIO_SEC has it as the same kind of register. The second is the clock of the
+UARTs on the connector: the crystal's 50 MHz, while Raspberry Pi's document says that 48 MHz is typical. The registers of this
+clock and of the DMA's were found by changing them and looking at the rates that Linux shows. A real board has not been read.
 
 ### The Raspberry Pi Mouse's driver
 
@@ -953,7 +955,8 @@ runs all three in a multi-instance build, as the jobs `machines` of the CI do. `
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
 they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
-`snapshot_ethernet.py` is for two Raspberry Pi 5, which ping each other and send data through `ssh` in both directions.
+`snapshot_ethernet.py` is for two Raspberry Pi 5, which ping each other and send data through `ssh` in both directions,
+and `snapshot_pins.py` for two whose UARTs 0 (`/dev/ttyAMA0`, on the pins 14 and 15) are connected.
 `test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` or `--board pi5` a Raspberry Pi 4 or 5.
 `test/raspberry_pi_os/screen.py` saves it while the keys of a viewer arrive over USB and are drawn on the display.
 

@@ -343,9 +343,12 @@ CPRMAN_VALUES = [
 
 # The RP1's clocks from a crystal of 50 MHz, at the rates that its Devicetree asks for: the system 200 MHz from
 # PLL_SYS (1 GHz, divided by 5 and 1; by 8 for the Ethernet's 125 MHz), PLL_AUDIO 1536 MHz. The registers are those of
-# OpenBSD's rpiclock.c. Assumed: bit 31 of the second dividers. No document has it; Linux warns when it is not set.
+# OpenBSD's rpiclock.c; those of the DMA and the UARTs, which it does not have, were found by trying: Linux shows other
+# rates. Assumed: that the UARTs' clock is the crystal's, and bit 31 of the second dividers. No document has it; Linux
+# warns when it is not set.
 RP1_CLOCK_VALUES = [
     0x14, 0x802, 0x18, 1, 0x24, 0x800, 0x28, 1,			# the system's clocks
+    0x44, 0x801, 0x48, 1, 0x54, 0x841, 0x58, 1,			# the DMA's of 100 MHz, the UARTs' of 50 MHz
     0x64, 0x801, 0x68, 1, 0x134, 0x801, 0x138, 1,		# the Ethernet's
     0x154, 0x801, 0x158, 50, 0x164, 0x801, 0x168, 1,	# the SD hosts'
     0x74, 0x41, 0x78, 1, 0x84, 0x41, 0x88, 1,			# PWM: off
@@ -412,6 +415,14 @@ def raspi5_board():
                     "gpio-controller": [],
                     "#gpio-cells": [2],
                     "phandle": [RP1_GPIO],
+                },
+                "serial@c040030000": {		# UART 0, on the pins 14 and 15
+                    "compatible": ("arm,pl011",),
+                    "reg": [0xC0, 0x40030000, 0, 0x1000],
+                    "interrupts": [25, 4],
+                    "clock-frequency": [50000000],
+                    "arm,primecell-periphid": [0x00341011],
+                    "athrill,private-uart": [],		# not the console
                 },
                 "ethernet@c040100000": {		# its PHY answers at the address 1
                     "compatible": ("raspberrypi,rp1-gem", "cdns,macb"),

@@ -114,7 +114,7 @@ def write_machine(work, image, number, bus):
         f"DEVICE_CONFIG_PL011_RX_FILE {work / 'input'}\nDEVICE_CONFIG_PL011_RX_PROMPT #%20\n")
 
 
-VERSIONS = {"pci1de4,1": 3}		# the others: 1
+VERSIONS = {"arm,pl011": 2, "pci1de4,1": 3}		# the others: 1
 
 
 def in_use(snapshot, used):
