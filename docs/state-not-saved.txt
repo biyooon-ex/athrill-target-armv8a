@@ -63,6 +63,11 @@ armv8a_psci.c TargetCoreType.tlb_not_global Covered by armv8a_core_state.
 armv8a_psci.c TargetCoreType.top_byte_ignored Covered by armv8a_core_state.
 armv8a_psci.c TargetCoreType.vector Covered by armv8a_core_state.
 armv8a_psci.c TargetCoreType.waits Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.jit Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.jit_code_written Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.jit_map Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.jit_map_global Covered by armv8a_core_state.
+armv8a_psci.c TargetCoreType.parallel Covered by armv8a_core_state.
 device.c TargetCpuStateType.device target_cpu_state visits Armv8aDeviceState.
 device.c TargetCpuStateType.jit The configuration, and host measurements. A restored run begins without blocks.
 device.c Armv8aDeviceState.failed A failure prevents a save.
