@@ -212,7 +212,7 @@ static uint32 saved[4];
 static uint32 index_of_core;
 static std_bool refused;
 
-static uint64 value(void *context, const char *name, AthrillStateType type, void *field, uint64 most)
+static uint64_t value(void *context, const char *name, AthrillStateType type, void *field, uint64_t most)
 {
 	uint32 *slot = &saved[index_of_core++];
 
