@@ -34,7 +34,7 @@ class System:
             program = boot.make_program(partition, seed="1", model=self.model)
         (work / "system.elf").write_bytes(program)
         (work / "device.txt").write_text(
-            f"DEVICE_CPU_FREQ {boot.CPU_MHZ}\nDEBUG_FUNC_ENABLE_SKIP_CLOCK 1\nDEVICE_CONFIG_ARMV8A_JIT 1\n"
+            f"DEVICE_CPU_FREQ {boot.CPU_MHZ}\nDEBUG_FUNC_ENABLE_SKIP_CLOCK 1\nDEVICE_CONFIG_ARMV8A_JIT {int(not options.interpreter)}\n"
             "DEVICE_CONFIG_CONSOLE_STDIN 0\nDEVICE_CONFIG_ARMV8A_AARCH32_EL0 1\n"
             f"DEVICE_CONFIG_DEVICE_TREE {TEST / self.model.directory / 'board.dtb'}\nDEVICE_CONFIG_SDCARD_IMAGE card.img\n")
 
@@ -62,6 +62,7 @@ def main():
     parser.add_argument("--last", type=int, default=124000, help="ms of the last one, which is only compared")
     parser.add_argument("--restores", type=int, default=12)
     parser.add_argument("--login", action="store_true")
+    parser.add_argument("--interpreter", action="store_true", help="without the JIT")
     parser.add_argument("--directory", type=Path, help="where the files are while it runs")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=options.directory) as directory:

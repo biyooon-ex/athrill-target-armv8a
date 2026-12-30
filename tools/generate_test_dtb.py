@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB = 1, 2, 3, 4, 5, 6, 7, 8, 9	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -341,6 +341,20 @@ CPRMAN_VALUES = [
 ]
 
 
+# The RP1's clocks from a crystal of 50 MHz, at the rates that its Devicetree asks for: the system 200 MHz from
+# PLL_SYS (1 GHz, divided by 5 and 1; by 8 for the Ethernet's 125 MHz), PLL_AUDIO 1536 MHz. The registers are those of
+# OpenBSD's rpiclock.c.
+RP1_CLOCK_VALUES = [
+    0x14, 0x802, 0x18, 1, 0x24, 0x800, 0x28, 1,			# the system's clocks
+    0x64, 0x801, 0x68, 1, 0x134, 0x801, 0x138, 1,		# the Ethernet's
+    0x154, 0x801, 0x158, 50, 0x164, 0x801, 0x168, 1,	# the SD hosts'
+    0x74, 0x41, 0x78, 1, 0x84, 0x41, 0x88, 1,			# PWM: off
+    0x8000, 1, 0x8004, 4, 0x8008, 20, 0x8010, 0x51000, 0x8014, 0x800,
+    0xC000, 1, 0xC008, 30, 0xC00C, 0xB851EC, 0xC010, 0x55000, 0xC014, 0xA00,
+    0x10010, 0x77000,		# PLL_VIDEO: off, with the largest divisors
+]
+
+
 def raspi5_board():
     """The Raspberry Pi 5 (BCM2712), with physical addresses and interrupts from its Devicetree.
     The GPU's mailbox is from edk2-platforms and the UART clock from a Raspberry Pi 5 FreeBSD boot log.
@@ -361,6 +375,53 @@ def raspi5_board():
         "interrupt-controller@107fff9000": {
             **INTERRUPT_CONTROLLER,
             "reg": [high, 0x7FFF9000, 0, 0x1000, high, 0x7FFFA000, 0, 0x2000],
+        },
+        "interrupt-controller@1000130000": {
+            "compatible": ("brcm,bcm2712-mip",),
+            "reg": [high, 0x00130000, 0, 0xC0],
+            "msi-ranges": [GIC, SPI, 128, 1, 64],
+        },
+        "pcie@1000120000": {
+            "compatible": ("brcm,bcm2712-pcie",),
+            "reg": [high, 0x00120000, 0, 0x9310, 0x1F, 0, 0, 0x01000000],	# the first 16 MiB for the RP1
+            "num-lanes": [4],
+            "device_type": ("pci",),
+            "#address-cells": [3],
+            "#size-cells": [2],
+            "ranges": [0x02000000, 0, 0, 0x1F, 0, 0, 0xFFFFFFFC],
+            "rp1@0": {
+                "compatible": ("pci1de4,1",),
+                "reg": [0x10000, 0, 0, 0, 0],
+                "#address-cells": [2],
+                "#size-cells": [2],
+                "interrupt-controller": [],
+                "#interrupt-cells": [2],
+                "interrupt-parent": [RP1],		# of what is in the RP1, by the chip's own addresses
+                "phandle": [RP1],
+                "clocks@c040018000": {
+                    "compatible": ("athrill,register-block",),
+                    "reg": [0xC0, 0x40018000, 0, 0x10038],
+                    "athrill,reset-values": RP1_CLOCK_VALUES,
+                    "athrill,read-set": [0x20, 4, 0x30, 1,		# the sources in use: PLL_SYS and the crystal
+                                         0x8000, 1 << 31, 0xC000, 1 << 31, 0x10000, 1 << 31],	# LOCK
+                },
+                "gpio@c0400d0000": {
+                    "compatible": ("raspberrypi,rp1-gpio",),
+                    "reg": [0xC0, 0x400D0000, 0, 0xC000, 0xC0, 0x400E0000, 0, 0xC000, 0xC0, 0x400F0000, 0, 0xC000],
+                    "interrupts": [0, 4, 1, 4, 2, 4],		# one level for each bank
+                    "gpio-controller": [],
+                    "#gpio-cells": [2],
+                    "phandle": [RP1_GPIO],
+                },
+            },
+        },
+        "reset-controller@1000119500": {
+            "compatible": ("brcm,bcm7216-pcie-sata-rescal",),
+            "reg": [high, 0x00119500, 0, 0x10],
+        },
+        "reset-controller@1001504318": {
+            "compatible": ("brcm,brcmstb-reset",),
+            "reg": [high, 0x01504318, 0, 0x30],
         },
         "timer": TIMER,
         "clock": {**UART_CLOCK, "clock-frequency": [44236800]},
@@ -411,10 +472,10 @@ def raspi5_board():
             "reg": [high, address, 0, size],
         } for address, size in ((0x7D504100, 0x30), (0x7D510700, 0x20))},
         # Nothing is known to be there. Athrill looks at the start of a page first, and reports it if it is empty.
-        **{"page-start@10%x" % address: {
+        **{"page-start@10%08x" % address: {
             "compatible": ("athrill,register-block",),
             "reg": [high, address, 0, 4],
-        } for address in (0x7D504000, 0x7D510000, 0x7D517000)},
+        } for address in (0x00119000, 0x01504000, 0x7D504000, 0x7D510000, 0x7D517000)},
         "gpio@107d517c00": {		# the card slot's power, and its detection: nobody drives it, and 0 is a card
             "compatible": ("brcm,brcmstb-gpio",),
             "reg": [high, 0x7D517C00, 0, 0x40],
