@@ -896,8 +896,9 @@ The guest time includes waits. Compare host elapsed time between `begin` and `en
 
 `test/snapshot/run.py` goes on from many snapshots of one machine, and `test/snapshot_bus/run.py` from those of two
 machines that talk over a serial bus, also with characters on the line. The next snapshot has to be the same in every
-byte. CTest runs both in a multi-instance build. `test/snapshot/build.sh` and `test/snapshot_bus/build.sh` rebuild their
-guests.
+byte. `test/snapshot/broken.py` checks that values are refused that would read outside of a table or never end. CTest
+runs all three in a multi-instance build, as the jobs `machines` of the CI do. `test/snapshot/build.sh` and
+`test/snapshot_bus/build.sh` rebuild their guests.
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
 they talk over a CAN bus.
