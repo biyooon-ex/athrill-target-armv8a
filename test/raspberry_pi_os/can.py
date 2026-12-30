@@ -68,7 +68,7 @@ def machine(work, image, number):
     with boot.card.BootPartition(card) as partition:
         program = boot.make_program(partition, can=True, serial_init="/bin/sh")
     (work / "system.elf").write_bytes(program)
-    board = boot.Devicetree((Path(boot.BOARD) / "board.dtb").read_bytes())
+    board = boot.Devicetree(boot.board_blob(False))
     boot.add_can(board, "can1" if number is not None else None)
     (work / "board.dtb").write_bytes(board.to_bytes())
     (work / "input").write_text(commands(number))
@@ -77,7 +77,7 @@ def machine(work, image, number):
         "DEVICE_CONFIG_ARMV8A_JIT 1\n"
         f"DEVICE_CONFIG_DEVICE_TREE {work / 'board.dtb'}\nDEVICE_CONFIG_SDCARD_IMAGE {card}\n"
         f"DEVICE_CONFIG_PL011_RX_FILE {work / 'input'}\nDEVICE_CONFIG_PL011_RX_PROMPT #%20\n")
-    return ["--machine", "-c4", "-m", str(Path(boot.BOARD) / "memory.txt"), "-d", str(work / "device.txt"),
+    return ["--machine", "-c4", "-m", boot.board_file(boot.boards.ZERO2W, "memory.txt"), "-d", str(work / "device.txt"),
             "--console-log", str(work / "console"), "--log", str(work / "log"),
             "-t", str(25 * boot.CPU_MHZ * 1000000), str(work / "system.elf")]
 
