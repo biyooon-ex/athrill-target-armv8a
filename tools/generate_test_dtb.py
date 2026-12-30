@@ -82,6 +82,8 @@ BOARDS = {
     }),
     "uart": board("athrill,armv8a-test", {"clock": UART_CLOCK, "pl011@9000000": PL011}),
     "snapshot": board("athrill,armv8a-test", {}),		# the cores alone, with the GIC and the timers
+    "snapshot_bus": board("athrill,armv8a-test", {		# the console's UART on a bus between machines
+        "clock": UART_CLOCK, "pl011@9000000": {**PL011, "athrill,bus": ("line",)}}),
 }
 
 

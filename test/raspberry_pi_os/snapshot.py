@@ -3,9 +3,10 @@
 snapshots in a new process: the next snapshot has to be the same as that of the run that was not interrupted, in every
 byte of every file, and so has the console.
 
-python3 test/raspberry_pi_os/snapshot.py build/athrill3 pi/card.img
+python3 test/raspberry_pi_os/snapshot.py build/athrill3 pi/card.img [--bus ../athrill-device/build/athrill_device_bus.so]
 
-One sends CAN frames to itself, the other to nobody, so that its chip tries again and again. Each has an EEPROM at its
+With the bus both are on one CAN bus: they send at once, and each waits for the other's frame. Without it one sends CAN
+frames to itself, the other to nobody, so that its chip tries again and again. Each has an EEPROM at its
 I2C 1, which it writes and reads, and sends frames with its Ethernet chip, whose cable is not plugged in.
 The image is read only: each machine starts a copy with a shell as init.
 SPDX-License-Identifier: MIT
@@ -26,10 +27,12 @@ from run import first_difference
 import boot
 
 DELAY = 100		# us
+CYCLE = 40		# us, of the CAN bus
 START = 20		# s of the guest: both begin then
 MODULES = "mcp251x i2c-dev w5100-spi"
 WORK = f"""import socket,struct,time,fcntl,os,threading,hashlib
 n=NUMBER
+peer=PEER
 done=[0,0,0]
 def can():
     s=socket.socket(socket.AF_CAN,socket.SOCK_RAW,socket.CAN_RAW)
@@ -40,10 +43,11 @@ def can():
         s.send(struct.pack('=IB3x8s',0x100+n,8,struct.pack('<II',n,i)))
         i+=1
         done[0]=i
-        if n:
+        if n and not peer:
             time.sleep(1e6)
         ident,size,data=struct.unpack('=IB3x8s',s.recv(16))
-        assert (ident,size,data)==(0x100,8,struct.pack('<II',0,i-1)),(ident,size,data)
+        other=1-n if peer else 0
+        assert (ident,size,data)==(0x100+other,8,struct.pack('<II',other,i-1)),(ident,size,data)
 def i2c():
     d=os.open('/dev/i2c-1',os.O_RDWR)
     fcntl.ioctl(d,0x703,0x50)
@@ -86,7 +90,7 @@ print('STOPPED')
 """
 
 
-def write_machine(work, image, number):
+def write_machine(work, image, number, bus):
     work.mkdir()
     card = work / "card.img"
     boot.card.copy_image(str(image), str(card), image.stat().st_size)
@@ -94,14 +98,14 @@ def write_machine(work, image, number):
         program = boot.make_program(partition, can=True, serial_init="/bin/sh", seed=str(number))
     (work / "system.elf").write_bytes(fit(program, [("i2c_arm", "on")]))
     board = boot.Devicetree((TEST / BOARD.directory / "board.dtb").read_bytes())
-    boot.add_can(board)
+    boot.add_can(board, "can1" if bus else None)
     eeprom = board.node("/i2c@3f804000").make_child("eeprom@50")
     eeprom.set_text("compatible", "microchip,24lc64")
     eeprom.set_cells("reg", 0x50)
     (work / "board.dtb").write_bytes(board.to_bytes())
-    code = WORK.replace("NUMBER", str(number))
+    code = WORK.replace("NUMBER", str(number)).replace("PEER", str(bool(bus)))
     (work / "input").write_text(
-        f"for m in {MODULES}; do modprobe $m; done; ip link set can0 up type can bitrate 500000 loopback {'off' if number else 'on'}; ip link set eth0 up; "
+        f"for m in {MODULES}; do modprobe $m; done; ip link set can0 up type can bitrate 500000 loopback {'off' if number or bus else 'on'}; ip link set eth0 up; "
         f"python3 -c {shlex.quote('exec(' + repr(code) + ')')}; exec sleep 600\n")
     (work / "device.txt").write_text(
         f"DEVICE_CPU_FREQ {boot.CPU_MHZ}\nDEBUG_FUNC_ENABLE_SKIP_CLOCK 1\nDEVICE_CONFIG_ARMV8A_JIT 1\n"
@@ -149,11 +153,17 @@ class Machines:
         self.options, self.directory = options, directory
         self.works = [directory / str(n) for n in range(2)]
         for n, work in enumerate(self.works):
-            write_machine(work, options.image, n)
+            write_machine(work, options.image, n, options.bus)
+
+        self.delay, self.bus = DELAY, []
+        if options.bus:
+            (directory / "buses.json").write_text(json.dumps(
+                {"buses": [{"name": "can1", "type": "can", "cycle_us": CYCLE, "delay_us": 0}]}))
+            self.delay, self.bus = CYCLE, ["--device-bus", options.bus, "--bus-config", "buses.json"]
 
     def run(self, end, saves, name, restore=None):
         """Up to a time in us; the consoles"""
-        command = [self.options.athrill, "--max-delay-usec", DELAY]
+        command = [self.options.athrill, *self.bus, "--max-delay-usec", self.delay]
         if restore:
             command += ["--restore", restore]
         for time, path in saves:
@@ -172,7 +182,8 @@ def main():
     for name in ("athrill", "image"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     parser.add_argument("--first", type=int, default=(START + 1) * 1000, help="ms of the first save")
-    parser.add_argument("--step", type=int, default=1300, help="us between two saves")
+    parser.add_argument("--step", type=int, default=1400, help="us between two saves")
+    parser.add_argument("--bus", type=lambda value: Path(value).resolve(), help="athrill_device_bus.so")
     parser.add_argument("--saves", type=int, default=60)
     parser.add_argument("--restores", type=int, default=8)
     parser.add_argument("--directory", type=Path, help="where the files are while it runs")
@@ -182,7 +193,7 @@ def main():
         machines = Machines(options, directory)
         times = [options.first * 1000 + i * options.step for i in range(options.saves + 1)]
         saves = [(time, directory / f"at-{time}") for time in times]
-        whole = machines.run(times[-1] + DELAY, saves, "whole")
+        whole = machines.run(times[-1] + machines.delay, saves, "whole")
         last = []
         for number, console in enumerate(whole):
             lines = console.decode(errors="replace").splitlines()
@@ -200,7 +211,7 @@ def main():
         for i in chosen:
             (time, source), (following, expected) = saves[i:i + 2]
             output = directory / "restored"
-            rest = machines.run(following + DELAY, [(following, output)], "rest", source)
+            rest = machines.run(following + machines.delay, [(following, output)], "rest", source)
             difference = first_difference(expected, output)
             if not difference and any(part not in console for part, console in zip(rest, whole)):
                 difference = "the console"

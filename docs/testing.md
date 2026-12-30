@@ -891,3 +891,13 @@ aarch64-linux-gnu-gcc -O2 -static -o speed-a64 test/linux/speed/speed.c
 with elapsed guest time in nanoseconds from `CLOCK_MONOTONIC` and a result checksum.
 `speed-a64 run gzip /bin/gzip -kf file` reports the child's wait status in the last field.
 The guest time includes waits. Compare host elapsed time between `begin` and `end` for performance.
+
+### Saving and restoring
+
+`test/snapshot/run.py` goes on from many snapshots of one machine, and `test/snapshot_bus/run.py` from those of two
+machines that talk over a serial bus, also with characters on the line. The next snapshot has to be the same in every
+byte. CTest runs both in a multi-instance build. `test/snapshot/build.sh` and `test/snapshot_bus/build.sh` rebuild their
+guests.
+
+`test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
+they talk over a CAN bus.
