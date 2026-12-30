@@ -114,7 +114,7 @@ def machine(work, image, number, as_is):
     (work / "device.txt").write_text(
         f"DEVICE_CPU_FREQ {boot.CPU_MHZ}\nDEBUG_FUNC_ENABLE_SKIP_CLOCK 1\nDEVICE_CONFIG_ARMV8A_JIT 1\n"
         f"DEVICE_CONFIG_DEVICE_TREE {work / 'board.dtb'}\nDEVICE_CONFIG_SDCARD_IMAGE {card}\n")
-    return ["--machine", "-c4", "-m", str(Path(boot.BOARD) / "memory.txt"), "-d", str(work / "device.txt"),
+    return ["--machine", "-c4", "-m", boot.board_file(boot.boards.ZERO2W, "memory.txt"), "-d", str(work / "device.txt"),
             "--console-log", str(work / "console"), "--log", str(work / "log"),
             "-t", str(SECONDS * boot.CPU_MHZ * 1000000), str(work / "system.elf")]
 

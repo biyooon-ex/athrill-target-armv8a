@@ -311,6 +311,11 @@ void armv8a_device_tree_build(Armv8aDeviceState *device)
 		return;
 	}
 	identify_cores(device);
+	if ((board_has(device, "arm,gic-400", "reg") || board_has(device, "arm,cortex-a15-gic", "reg"))
+		&& (board_has(device, "brcm,bcm2836-l1-intc", "reg") || board_has(device, "brcm,bcm2836-armctrl-ic", "reg"))) {
+		fail(device, "a board has a GIC or the interrupt controllers of the BCM2837, not both");
+		return;
+	}
 	if (board_has(device, "brcm,bcm2836-l1-intc", "reg")) {
 		attach_bcm2837(device);
 	} else {

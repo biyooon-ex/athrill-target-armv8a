@@ -30,7 +30,7 @@ def run(work, cycle, programs):
     command = [str(Path(sys.argv[1]).resolve()), "--device-bus", str(Path(sys.argv[2]).resolve()),
                "--bus-config", str(config), "--max-delay-usec", str(cycle)]
     for n, elf in enumerate(programs):
-        command += ["--machine", "-c1", "-m", str(Path(can.boot.BOARD) / "memory.txt"),
+        command += ["--machine", "-c1", "-m", can.boot.board_file(can.boot.boards.ZERO2W, "memory.txt"),
                     "-d", "device.txt", "-t", "500000", "--console-log", f"console{n}", "--log", f"log{n}", str(elf)]
     result = subprocess.run(command, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             text=True, timeout=30, check=True)
@@ -46,7 +46,7 @@ def run(work, cycle, programs):
 def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        board = can.boot.Devicetree((Path(can.boot.BOARD) / "board.dtb").read_bytes())
+        board = can.boot.Devicetree(can.boot.board_blob(False))
         can.boot.add_can(board, "can1")
         (work / "board.dtb").write_bytes(board.to_bytes())
         (work / "device.txt").write_text("DEVICE_CONFIG_DEVICE_TREE board.dtb\nDEVICE_CPU_FREQ 300\n"
