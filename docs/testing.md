@@ -903,6 +903,7 @@ runs all three in a multi-instance build, as the jobs `machines` of the CI do. `
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
 they talk over a CAN bus.
 `test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` a Raspberry Pi 4.
+`test/raspberry_pi_os/screen.py` saves it while the keys of a viewer arrive over USB and are drawn on the display.
 
 With the Linux images of `test/linux/build.sh`, `test/snapshot/linux.py` does it for a small Linux (`--board pi4` for the
 Raspberry Pi 4), and `test/snapshot/linux_bus.py` for two Raspberry Pi 4 that ping each other over an Ethernet bus.
