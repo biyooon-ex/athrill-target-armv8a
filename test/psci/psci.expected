@@ -1,0 +1,26 @@
+PSCI_VERSION 65537
+features CPU_ON 0
+features unknown -1
+MIGRATE_INFO_TYPE 2
+affinity 0 1 1 1
+CPU_ON 0
+affinity X0 CurrentEL DAIF SCTLR_EL2.M 1 101 8 960 0
+CPU_ON 0
+affinity X0 CurrentEL DAIF SCTLR_EL2.M 2 102 8 960 0
+CPU_ON 0
+affinity X0 CurrentEL DAIF SCTLR_EL2.M 3 103 8 960 0
+affinity 0 0 0 0
+already on -4
+unknown core -2
+affinity 0 1 0 0
+SGI while off 0
+CPU_ON 0
+affinity X0 CurrentEL DAIF SCTLR_EL2.M 1 1234 8 960 0
+SGI masked 0
+SGI enabled 7
+affinity 0 0 0 0
+EL1 PSCI_VERSION 65537
+standby 0
+pending SGI 9
+unknown function -1
+end

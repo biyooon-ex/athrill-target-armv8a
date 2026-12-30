@@ -3,6 +3,11 @@
 
 #define CORES 4U
 #define UART_DR (*(volatile uint32_t *)0x09000000UL)
+#define UART_FR (*(volatile uint32_t *)0x09000018UL)
+#define UART_CR (*(volatile uint32_t *)0x09000030UL)
+#define UART_FR_BUSY 0x08U
+#define UART_FR_TXFF 0x20U
+#define UART_ON 0x301U		/* with both directions */
 #define GICD_CTLR (*(volatile uint32_t *)0x08000000UL)
 #define GICD_SGIR (*(volatile uint32_t *)0x08000F00UL)
 #define GICC_CTLR (*(volatile uint32_t *)0x08010000UL)
@@ -50,6 +55,8 @@ static int64_t smc(uint32_t number, uint64_t a, uint64_t b, uint64_t c)
 static void print(const char *text)
 {
 	while (*text != '\0') {
+		while ((UART_FR & UART_FR_TXFF) != 0U) {
+		}
 		UART_DR = (uint8_t)*text;
 		text++;
 	}
@@ -179,6 +186,8 @@ void finish(void)
 	result("pending SGI", irq);
 	result("unknown function", smc(0x8400FFFFU, 0U, 0U, 0U));
 	print("end\n");
+	while ((UART_FR & UART_FR_BUSY) != 0U) {	/* the power goes off */
+	}
 	(void)smc(SYSTEM_OFF, 0U, 0U, 0U);
 	for (;;) {
 		__asm__ volatile("wfi");
@@ -189,6 +198,7 @@ void primary(void)
 {
 	uint32_t id;
 
+	UART_CR = UART_ON;
 	GICD_CTLR = 1U;
 	enable_gic();
 	result("PSCI_VERSION", smc(PSCI_VERSION, 0U, 0U, 0U));
