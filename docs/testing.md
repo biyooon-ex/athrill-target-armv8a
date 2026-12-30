@@ -956,7 +956,7 @@ runs all three in a multi-instance build, as the jobs `machines` of the CI do. `
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
 they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
 `snapshot_ethernet.py` is for two Raspberry Pi 5, which ping each other and send data through `ssh` in both directions,
-and `snapshot_pins.py` for two whose UARTs 0 (`/dev/ttyAMA0`, on the pins 14 and 15) are connected.
+and `snapshot_pins.py` for two whose UARTs 0 (`/dev/ttyAMA0`, on the pins 14 and 15) are connected and that each have an EEPROM on I2C 1.
 `test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` or `--board pi5` a Raspberry Pi 4 or 5.
 `test/raspberry_pi_os/screen.py` saves it while the keys of a viewer arrive over USB and are drawn on the display.
 

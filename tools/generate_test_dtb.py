@@ -424,6 +424,14 @@ def raspi5_board():
                     "arm,primecell-periphid": [0x00341011],
                     "athrill,private-uart": [],		# not the console
                 },
+                "i2c@c040074000": {		# I2C 1, on the pins 2 and 3
+                    "compatible": ("snps,designware-i2c",),
+                    "reg": [0xC0, 0x40074000, 0, 0x1000],
+                    "interrupts": [8, 4],
+                    "clock-frequency": [100000],
+                    "#address-cells": [1],
+                    "#size-cells": [0],
+                },
                 "ethernet@c040100000": {		# its PHY answers at the address 1
                     "compatible": ("raspberrypi,rp1-gem", "cdns,macb"),
                     "reg": [0xC0, 0x40100000, 0, 0x4000],

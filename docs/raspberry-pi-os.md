@@ -232,8 +232,8 @@ The system starts from the card to the login prompt, runs commands and powers of
 
 | | |
 |---|---|
-| There | four Cortex-A76 cores taking turns, a simulated CPU frequency of 300 MHz, the SD card on its own controller, the serial console, the watchdog, `vcgencmd`, the PCIe root, and an RP1 with its clocks, GPIO (`gpioset`, `gpioget`, `gpiomon`) and Ethernet: the network and `ssh` as on the other boards |
-| Not there | Wi-Fi, USB and the display: they are behind PCIe, most of them in the RP1. I2C, SPI, PWM and the UARTs on the 40-pin connector, also in the RP1. The power button. The EEPROM of the boot loader: `rpi-eeprom-update.service` fails |
+| There | four Cortex-A76 cores taking turns, a simulated CPU frequency of 300 MHz, the SD card on its own controller, the serial console, the watchdog, `vcgencmd`, the PCIe root, and an RP1 with its clocks, GPIO (`gpioset`, `gpioget`, `gpiomon`), UART 0 (`/dev/ttyAMA0`, pins 14 and 15), I2C 1 (pins 2 and 3) and Ethernet: the network and `ssh` as on the other boards. As on a real one, `config.txt` switches the UART and I2C on: `dtparam=uart0=on`, `dtparam=i2c_arm=on`. Nothing is connected to them |
+| Not there | Wi-Fi, USB and the display: they are behind PCIe, most of them in the RP1. SPI, PWM and the other UARTs and I2C buses of the 40-pin connector, also in the RP1. The power button. The EEPROM of the boot loader: `rpi-eeprom-update.service` fails |
 
 `--screen`, `--wifi`, `--bluetooth` and `--can` are not for this board.
 
