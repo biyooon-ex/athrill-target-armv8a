@@ -11,7 +11,8 @@ the checkout. The suite needs Python 3 and a POSIX shell.
   and `generate_test_dtb-up-to-date`. Setting `ATHRILL_INSTRUCTIONS_JSON`
   adds `generate_aarch32-up-to-date`.
 - Programs: `hello`, `insn`, `fpsimd`, `exception`, `fptrap`, `mmu`,
-  `interrupt`, `tasks`, `uart`, `gpio`, `smp`, `parallel` and `order`.
+  `interrupt`, `tasks`, `uart`, `gpio`, `smp`, `psci`, `parallel`
+  and `order`.
 - AArch32: `aarch32-exceptions` and the programs `aarch32`, `aarch32-insn`,
   `aarch32-system`, `aarch32-tasks32`, `aarch32-vfp` and `aarch32-neon`.
   The runner uses the ELFs, `.expected` files, `memory.txt` and `device.txt`
@@ -194,7 +195,12 @@ same 5,368 lines as QEMU (CTest).
 ```bash
 test/mmu/build.sh
 test/run.sh build/athrill3 mmu
+test/mmu/build.sh mmu16
+test/run.sh build/athrill3 mmu mmu16
 ```
+
+`mmu16.elf` has only the walks, also with 16 KiB pages. It is compared with QEMU's Cortex-A76,
+and `run.sh` gives it the board of the Raspberry Pi 5 for the processor.
 
 Not compared: `PAR_EL1.NS` (UNKNOWN), and what QEMU 8.2 does not do. The
 program checks the latter itself (`test_beyond_qemu()`): the alignment Device
@@ -256,6 +262,16 @@ The order in which cores are chosen has a unit test in Athrill's core
 (`test/core_scheduler`).
 
 Not tested: a write of a device into code that another core has run.
+
+## Starting and stopping cores (`test/psci`)
+
+`psci.elf` starts on one core. It starts, stops and asks for the others by [PSCI](psci.md), sends an SGI to a core
+that is off, waits with CPU_SUSPEND and switches the machine off. QEMU's own PSCI gives `psci.expected`:
+
+```bash
+test/psci/build.sh
+test/run.sh build/athrill3 psci
+```
 
 ## Several machines (`test/machines.py`)
 
