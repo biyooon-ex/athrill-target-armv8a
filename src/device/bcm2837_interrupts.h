@@ -10,8 +10,10 @@
 #include "std_types.h"
 #include "device_state.h"
 
-#define BCM2837_BANK_LINES 32U
-#define BCM2837_LINES (3U * BCM2837_BANK_LINES)	/* a device's line: bank * 32 + number; bank 0 has 8 */
+#define BCM2837_BANKS 3U
+#define BCM2837_BANK_LINES 32U		/* a device's line: bank * 32 + number */
+#define BCM2837_BANK0_LINES 8U
+#define BCM2837_LINES (BCM2837_BANKS * BCM2837_BANK_LINES)
 
 /* Puts both on the bus, reset. An error when there is no memory for them. */
 Std_ReturnType armv8a_bcm2837_attach(uint64 local, uint64 devices);

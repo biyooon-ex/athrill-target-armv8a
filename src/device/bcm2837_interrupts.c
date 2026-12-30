@@ -14,7 +14,7 @@
 #include <string.h>
 
 #define CORES 4U
-#define BANKS 3U
+#define BANKS BCM2837_BANKS
 #define BANK0_LINES 0xFFU
 
 /* The controller of the cores: offsets; one register for each core, or four mailboxes for each */
