@@ -900,4 +900,4 @@ byte. CTest runs both in a multi-instance build. `test/snapshot/build.sh` and `t
 guests.
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
-they talk over a CAN bus.
+they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
