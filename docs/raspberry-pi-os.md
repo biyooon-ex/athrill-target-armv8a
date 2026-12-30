@@ -232,7 +232,7 @@ The system starts from the card to the login prompt, runs commands and powers of
 
 | | |
 |---|---|
-| There | four Cortex-A76 cores taking turns, a simulated CPU frequency of 300 MHz, the SD card on its own controller, the serial console, the watchdog, `vcgencmd`, the PCIe root and an RP1 with its clocks only |
+| There | four Cortex-A76 cores taking turns, a simulated CPU frequency of 300 MHz, the SD card on its own controller, the serial console, the watchdog, `vcgencmd`, the PCIe root and an RP1 with its clocks and GPIO only |
 | Not there | the network, USB, the display, and the pins of the 40-pin connector: they are behind PCIe, most of them in the RP1. The power button and the LEDs. The EEPROM of the boot loader: `rpi-eeprom-update.service` fails |
 
 `--screen`, `--wifi`, `--bluetooth`, `--can` and the options for the network's ports are not for this board.

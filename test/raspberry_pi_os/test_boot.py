@@ -655,14 +655,14 @@ class BootTest(unittest.TestCase):
                  tree(pcie, {"reg": cells(0x10, 0x120000, 0, 0x9310), "#address-cells": cells(3)},
                       tree("rp1", bus,
                            tree("mailbox@40088000", {"reg": cells(0xC0, 0x40088000, 0, 0x1000)}),
-                           tree("gpio@400d0000", {"reg": cells(0xC0, 0x400D0000, 0, 0x1000)}))))))
+                           tree("adc@400c8000", {"reg": cells(0xC0, 0x400C8000, 0, 0x1000)}))))))
 
         def statuses(board):
             result = Devicetree(guest)
             with mock.patch("boot.board_blob", return_value=board):
                 boot.switch_off_missing(result, model=boot.boards.PI5)
             return [result.node(path).text("status") for path in
-                    ("/axi/pcie", "/axi/pcie/rp1/mailbox", "/axi/pcie/rp1/gpio", "/rp1_firmware")]
+                    ("/axi/pcie", "/axi/pcie/rp1/mailbox", "/axi/pcie/rp1/adc", "/rp1_firmware")]
 
         disabled = "disabled"
         self.assertEqual(statuses(blob(tree("", bus))), [disabled, "", "", ""])

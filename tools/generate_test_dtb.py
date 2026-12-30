@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1 = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -404,6 +404,14 @@ def raspi5_board():
                     "athrill,reset-values": RP1_CLOCK_VALUES,
                     "athrill,read-set": [0x20, 4, 0x30, 1,		# the sources in use: PLL_SYS and the crystal
                                          0x8000, 1 << 31, 0xC000, 1 << 31, 0x10000, 1 << 31],	# LOCK
+                },
+                "gpio@c0400d0000": {
+                    "compatible": ("raspberrypi,rp1-gpio",),
+                    "reg": [0xC0, 0x400D0000, 0, 0xC000, 0xC0, 0x400E0000, 0, 0xC000, 0xC0, 0x400F0000, 0, 0xC000],
+                    "interrupts": [0, 4, 1, 4, 2, 4],		# one level for each bank
+                    "gpio-controller": [],
+                    "#gpio-cells": [2],
+                    "phandle": [RP1_GPIO],
                 },
             },
         },
