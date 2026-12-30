@@ -50,7 +50,8 @@ std_bool armv8a_gic_is_asserted(uint32 id)
 {
 	Armv8aDeviceState *device = this_device();
 
-	return (device->gic != NULL) && (gicv2_interrupt(&device->gic->registers, 0U, id)->line != 0U);
+	return (device->gic != NULL) && (id < device->gic->registers.interrupt_num)
+		&& (gicv2_interrupt(&device->gic->registers, 0U, id)->line != 0U);
 }
 
 void armv8a_gic_set_timer(CoreIdType core_id, uint32 timer, std_bool asserted)
@@ -120,7 +121,7 @@ Std_ReturnType armv8a_gic_attach(const Armv8aGicConfig *config)
 	}
 	gic = &device->gic->registers;
 	device->gic_config = *config;
-	gicv2_reset(gic, (uint32)cpu_config_get_core_id_num());
+	gicv2_reset_with(gic, (uint32)cpu_config_get_core_id_num(), config->interrupts);
 	update_cores();
 	return STD_E_OK;
 }
@@ -158,7 +159,7 @@ static void gic_fields(GicV2Type *gic, const AthrillStateIo *io)
 			interrupt_state(&interface->interrupts[i], i < GICV2_SGI_NUM, io);
 		}
 	}
-	for (i = 0U; i < (GICV2_INTERRUPTS - GICV2_PRIVATE_NUM); i++) {
+	for (i = 0U; i < (gic->interrupt_num - GICV2_PRIVATE_NUM); i++) {
 		interrupt_state(&gic->shared[i], FALSE, io);
 	}
 }

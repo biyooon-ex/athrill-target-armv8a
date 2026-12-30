@@ -1,6 +1,7 @@
 #include "device_tree.h"
 #include "device_host.h"
 #include "armv8a_system.h"
+#include "arm_common/arm_gicv2.h"
 #include "bcm2837_interrupts.h"
 #include "gic.h"
 #include "athrill_device_if.h"
@@ -160,6 +161,16 @@ static void attach_gic(Armv8aDeviceState *device)
 	static const char *const gics[] = { "arm,gic-400", "arm,cortex-a15-gic", NULL };
 	Armv8aGicConfig config;
 
+	/* The BCM2712 has no public manual: 320 is what FreeBSD reads from a Raspberry Pi 5 (dmesgd.nycbug.org, 8886). */
+	config.interrupts = board_has(device, "brcm,bcm2712", "#address-cells") ? 320U : GICV2_INTERRUPTS;
+	if (device->highest_spi >= config.interrupts) {
+		char reason[96];
+
+		(void)snprintf(reason, sizeof(reason), "a device needs GIC interrupt %u, but the GIC has only %u interrupts",
+			device->highest_spi, config.interrupts);
+		fail(device, reason);
+		return;
+	}
 	config.distributor = controller_address(device, gics, 0U, 0x1000U);
 	config.cpu_interface = controller_address(device, gics, 1U, 0x1000U);
 	config.timers[0] = timer_interrupt(device, 1U);
@@ -188,16 +199,21 @@ static void identify_cores(Armv8aDeviceState *device)
 {
 	static const char *const timers[] = { "arm,armv8-timer", "arm,armv7-timer" };
 	CpuType *cpu = &virtual_cpu;
+	Armv8aProcessor processor = ARMV8A_CORTEX_A72;
 	uint32 frequency = 0U;
 	uint32 i;
 
 	for (i = 0U; (i < 2U) && (frequency == 0U); i++) {
 		(void)athrill_device_target_node_u32(device->runtime, timers[i], "clock-frequency", 0U, &frequency);
 	}
+	if (board_has(device, "arm,cortex-a53", "reg")) {
+		processor = ARMV8A_CORTEX_A53;
+	}
+	else if (board_has(device, "arm,cortex-a76", "reg")) {
+		processor = ARMV8A_CORTEX_A76;
+	}
 	for (i = 0U; i < cpu->core_id_num; i++) {
-		if (board_has(device, "arm,cortex-a53", "reg")) {
-			armv8a_system_be_cortex_a53(&cpu->cores[i].core);
-		}
+		armv8a_system_set_processor(&cpu->cores[i].core, processor);
 		if (frequency != 0U) {
 			armv8a_system_set_counter_frequency(&cpu->cores[i].core, frequency);
 		}
@@ -275,8 +291,8 @@ void armv8a_device_tree_build(Armv8aDeviceState *device)
 {
 	/* The cores, the interrupt controllers and the timer are this target's. */
 	static const char *const target_compatibles[] = {
-		"arm,cortex-a72", "arm,gic-400", "arm,cortex-a15-gic", "arm,armv8-timer",
-		"arm,cortex-a53", "brcm,bcm2836-l1-intc", "brcm,bcm2836-armctrl-ic", "arm,armv7-timer"
+		"arm,cortex-a72", "arm,cortex-a53", "arm,cortex-a76", "arm,gic-400", "arm,cortex-a15-gic",
+		"arm,armv8-timer", "brcm,bcm2836-l1-intc", "brcm,bcm2836-armctrl-ic", "arm,armv7-timer"
 	};
 	AthrillDevicePluginPath plugins[ARMV8A_PLUGINS_MAX];
 	AthrillDeviceHostValue tick_skip = { ATHRILL_DEVICE_TICK_SKIP_HOST_VALUE, NULL };
@@ -288,6 +304,7 @@ void armv8a_device_tree_build(Armv8aDeviceState *device)
 		return;
 	}
 	armv8a_device_tree_destroy(device);
+	device->highest_spi = 0U;
 	memset(&options, 0, sizeof(options));
 	options.dtb_path = path;
 	options.plugins = plugins;

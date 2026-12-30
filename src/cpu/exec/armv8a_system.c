@@ -15,9 +15,6 @@
 #include "device_access.h"
 
 #define PMCR_IDENTIFICATION 0x41003000U	/* IMP, N = 6; and IDCODE of the processor */
-#define PMCR_IDCODE_CORTEX_A53 (0x03U << 16U)
-#define PMCR_IDCODE_CORTEX_A72 (0x02U << 16U)
-#define PART_CORTEX_A53 0xD03U	/* MIDR_EL1.PartNum */
 #define PMCR_WRITABLE 0x59U		/* LC, X, D, E */
 #define PMCR_C 0x4U
 #define PMCR_P 0x2U
@@ -44,8 +41,6 @@ typedef struct {
  * (ID_AA64MMFR0_EL1.BigEnd is 0), no counted events (PMCEID).
  */
 static const RegisterValueType reset_values[] = {
-	{ A64_SYSREG_MIDR_EL1, 0x410FD083U },		/* Cortex-A72 r0p3 */
-	{ A64_SYSREG_MPIDR_EL1, 0x80000000U },
 	{ A64_SYSREG_ID_PFR0_EL1, 0x00000131U },
 	{ A64_SYSREG_ID_PFR1_EL1, 0x00011001U },
 	{ A64_SYSREG_ID_DFR0_EL1, 0x03000006U },
@@ -65,17 +60,20 @@ static const RegisterValueType reset_values[] = {
 	{ A64_SYSREG_ID_AA64PFR0_EL1, 0x00000111U },
 	{ A64_SYSREG_ID_AA64DFR0_EL1, 0x10305106U },
 	{ A64_SYSREG_ID_AA64ISAR0_EL1, 0x00010000U },	/* CRC32, no Cryptographic Extension */
-	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00001024U },
-	{ A64_SYSREG_CLIDR_EL1, 0x0A200023U },
-	{ A64_SYSREG_CTR_EL0, 0x8444C004U },
 	{ A64_SYSREG_DCZID_EL0, 0x4U },			/* DC ZVA: 64 bytes */
 	{ A64_SYSREG_OSLSR_EL1, OSLSR_OSLM | OSLSR_OSLK },
-	{ A64_SYSREG_CNTFRQ_EL0, ARMV8A_COUNTER_HZ },	/* written by the firmware */
-	{ A64_SYSREG_VPIDR_EL2, 0x410FD083U },
-	{ A64_SYSREG_VMPIDR_EL2, 0x80000000U },
 	{ A64_SYSREG_MDCR_EL2, EVENT_COUNTERS },	/* HPMN */
 	{ A64_SYSREG_CNTHCTL_EL2, 0x3U },
 	{ A64_SYSREG_RMR_EL2, 0x1U },			/* AArch64 */
+};
+
+/* The identification registers that depend on the processor. */
+static const RegisterValueType cortex_a72_values[] = {
+	{ A64_SYSREG_MIDR_EL1, 0x410FD083U },		/* Cortex-A72 r0p3 */
+	{ A64_SYSREG_VPIDR_EL2, 0x410FD083U },
+	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00001024U },
+	{ A64_SYSREG_CLIDR_EL1, 0x0A200023U },
+	{ A64_SYSREG_CTR_EL0, 0x8444C004U },
 };
 
 /* Where the Cortex-A53 differs (Technical Reference Manual, r0p4; as above without what is not here) */
@@ -84,6 +82,17 @@ static const RegisterValueType cortex_a53_values[] = {
 	{ A64_SYSREG_VPIDR_EL2, 0x410FD034U },
 	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00001022U },	/* 40 bits of physical address */
 	{ A64_SYSREG_CTR_EL0, 0x84448004U },		/* L1 instruction cache: VIPT */
+};
+
+/*
+ * Cortex-A76 r4p1. Keep the other Cortex-A72 IDs: the simulator lacks Armv8.1
+ * and later features such as LSE atomics, PAN, VHE, half-precision and dot product.
+ */
+static const RegisterValueType cortex_a76_values[] = {
+	{ A64_SYSREG_MIDR_EL1, 0x414FD0B1U },
+	{ A64_SYSREG_VPIDR_EL2, 0x414FD0B1U },
+	{ A64_SYSREG_ID_AA64MMFR0_EL1, 0x00001022U },	/* 40 bits of physical address */
+	{ A64_SYSREG_CLIDR_EL1, 0xC3000123U },
 };
 
 Std_ReturnType armv8a_sp_alignment_fault(TargetCoreType *core)
@@ -110,9 +119,21 @@ static void set_registers(TargetCoreType *core, const RegisterValueType *values,
 	}
 }
 
-void armv8a_system_be_cortex_a53(TargetCoreType *core)
+void armv8a_system_set_processor(TargetCoreType *core, Armv8aProcessor processor)
 {
-	set_registers(core, cortex_a53_values, sizeof(cortex_a53_values) / sizeof(cortex_a53_values[0]));
+	uint64 mpidr = 0x80000000U | core->core_id;	/* Aff0 */
+
+	core->processor = processor;
+	set_registers(core, cortex_a72_values, sizeof(cortex_a72_values) / sizeof(cortex_a72_values[0]));
+	if (processor == ARMV8A_CORTEX_A53) {
+		set_registers(core, cortex_a53_values, sizeof(cortex_a53_values) / sizeof(cortex_a53_values[0]));
+	}
+	else if (processor == ARMV8A_CORTEX_A76) {
+		set_registers(core, cortex_a76_values, sizeof(cortex_a76_values) / sizeof(cortex_a76_values[0]));
+		mpidr = 0x81000000U | (core->core_id << 8U);	/* MT, Aff1 */
+	}
+	core->reg.system[A64_SYSREG_MPIDR_EL1] = mpidr;
+	core->reg.system[A64_SYSREG_VMPIDR_EL2] = mpidr;
 }
 
 void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz)
@@ -121,9 +142,17 @@ void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz)
 	core->reg.system[A64_SYSREG_CNTFRQ_EL0] = hz;
 }
 
-static std_bool is_cortex_a53(const TargetCoreType *core)
+static void reset_registers(TargetCoreType *core)
 {
-	return ((core->reg.system[A64_SYSREG_MIDR_EL1] >> 4U) & 0xFFFU) == PART_CORTEX_A53;
+	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
+	armv8a_system_set_processor(core, core->processor);
+	core->reg.system[A64_SYSREG_CNTFRQ_EL0] = core->counter_hz;
+	if (core->aarch32_el0) {
+		core->reg.system[A64_SYSREG_ID_AA64PFR0_EL1] = 0x00000112U;	/* EL0 has both states */
+	}
+	core->reg.pstate.el = 2U;
+	core->reg.pstate.sp = 1U;
+	core->reg.pstate.daif = 0xFU;
 }
 
 void armv8a_system_reset(TargetCoreType *core)
@@ -132,16 +161,8 @@ void armv8a_system_reset(TargetCoreType *core)
 
 	core->aarch32_el0 = (cpuemu_get_devcfg_value("DEVICE_CONFIG_ARMV8A_AARCH32_EL0", &enabled) == STD_E_OK)
 		&& (enabled == 1U);
-	set_registers(core, reset_values, sizeof(reset_values) / sizeof(reset_values[0]));
-	if (core->aarch32_el0) {
-		core->reg.system[A64_SYSREG_ID_AA64PFR0_EL1] = 0x00000112U;	/* EL0 has both states */
-	}
 	core->counter_hz = ARMV8A_COUNTER_HZ;
-	core->reg.system[A64_SYSREG_MPIDR_EL1] |= core->core_id;	/* Aff0 */
-	core->reg.system[A64_SYSREG_VMPIDR_EL2] |= core->core_id;
-	core->reg.pstate.el = 2U;
-	core->reg.pstate.sp = 1U;
-	core->reg.pstate.daif = 0xFU;
+	reset_registers(core);
 	armv8a_tlb_flush(core);
 }
 
@@ -222,18 +243,15 @@ static Std_ReturnType not_supported(TargetCoreType *core, const char *what, uint
 /* CCSIDR_EL1: the cache CSSELR_EL1 selects */
 static uint64 cache_size(const TargetCoreType *core)
 {
-	std_bool a53 = is_cortex_a53(core);
+	/* L1 data, L1 instruction, L2, no L2 instruction cache, L3 */
+	static const uint32 sizes[][5] = {
+		[ARMV8A_CORTEX_A72] = { 0x701FE00AU, 0x201FE012U, 0x707FE07AU, 0U, 0U },
+		[ARMV8A_CORTEX_A53] = { 0x700FE01AU, 0x201FE00AU, 0x701FE07AU, 0U, 0U },
+		[ARMV8A_CORTEX_A76] = { 0x701FE01AU, 0x201FE01AU, 0x707FE03AU, 0U, 0x70FFE07AU },
+	};
+	uint64 selected = core->reg.system[A64_SYSREG_CSSELR_EL1];
 
-	switch (core->reg.system[A64_SYSREG_CSSELR_EL1]) {
-	case 0U:
-		return a53 ? 0x700FE01AU : 0x701FE00AU;	/* L1 data: 32 KiB, 4 or 2 ways */
-	case 1U:
-		return a53 ? 0x201FE00AU : 0x201FE012U;	/* L1 instruction: 32 KiB, 2 ways, or 48 KiB, 3 ways */
-	case 2U:
-		return a53 ? 0x701FE07AU : 0x707FE07AU;	/* L2: 512 KiB or 1 MiB, 16 ways */
-	default:
-		return 0U;
-	}
+	return (selected < 5U) ? sizes[core->processor][selected] : 0U;
 }
 
 /* The register behind PMXEVTYPER_EL0 or PMXEVCNTR_EL0; the access rule has checked PMSELR_EL0. */
@@ -262,6 +280,11 @@ static uint64 dc_zva_prohibited(const TargetCoreType *core)
 
 Std_ReturnType A64SystemRead(TargetCoreType *core, uint32 id, uint64 *value)
 {
+	static const uint32 pmcr_idcode[] = {
+		[ARMV8A_CORTEX_A72] = 0x02U,
+		[ARMV8A_CORTEX_A53] = 0x03U,
+		[ARMV8A_CORTEX_A76] = 0x0BU,
+	};
 	const uint64 *system = core->reg.system;
 	A64TimerRegisterType reg;
 	A64TimerType timer;
@@ -277,7 +300,7 @@ Std_ReturnType A64SystemRead(TargetCoreType *core, uint32 id, uint64 *value)
 		*value = system[id] | dc_zva_prohibited(core);
 		return STD_E_OK;
 	case A64_SYSREG_PMCR_EL0:
-		*value = PMCR_IDENTIFICATION | (is_cortex_a53(core) ? PMCR_IDCODE_CORTEX_A53 : PMCR_IDCODE_CORTEX_A72) | system[id];
+		*value = PMCR_IDENTIFICATION | (pmcr_idcode[core->processor] << 16U) | system[id];
 		return STD_E_OK;
 	case A64_SYSREG_PMCNTENCLR_EL0:
 		*value = system[A64_SYSREG_PMCNTENSET_EL0];

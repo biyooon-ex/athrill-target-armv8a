@@ -1,5 +1,6 @@
 #include "device_host.h"
 #include "a64_jit.h"
+#include "arm_common/arm_gicv2.h"
 #include "bus.h"
 #include "cpu.h"
 #include "concrete_executor/target/dbg_target_serial.h"
@@ -14,8 +15,8 @@
 #include <string.h>
 
 #define SPI 0U
-#define SPI_BASE 32U
-#define SPI_NUM 224U		/* a GIC-400 with 256 interrupts */
+#define SPI_BASE GICV2_PRIVATE_NUM
+#define SPI_NUM (GICV2_INTERRUPTS_MAX - SPI_BASE)
 
 static Std_ReturnType device_read(void *instance, CoreIdType core_id, uint64 offset, uint32 size, uint32 *value)
 {
@@ -77,7 +78,8 @@ void armv8a_host_mmio_unregister(void *target, AthrillDeviceMmioToken token)
  */
 sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
 {
-	(void)target;
+	Armv8aDeviceState *device = target;
+
 	if ((spec->cell_count == 2U) && (spec->cells[1] < BCM2837_BANK_LINES)
 		&& (((spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1]) < BCM2837_LINES)) {
 		line->value = (spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1];
@@ -87,6 +89,9 @@ sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec,
 		return -1;
 	}
 	line->value = SPI_BASE + spec->cells[1];
+	if (line->value > device->highest_spi) {
+		device->highest_spi = (uint32)line->value;
+	}
 	return 0;
 }
 

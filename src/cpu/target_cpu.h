@@ -154,6 +154,12 @@ typedef struct {
 	uint64 system[A64_SYSREG_NUM];
 } CpuRegisterType;
 
+typedef enum {
+	ARMV8A_CORTEX_A72 = 0,
+	ARMV8A_CORTEX_A53,
+	ARMV8A_CORTEX_A76,
+} Armv8aProcessor;
+
 typedef struct TargetCoreTypeTag {
 	CoreIdType core_id;
 	CpuRegisterType reg;
@@ -170,6 +176,7 @@ typedef struct TargetCoreTypeTag {
 	uint32 interrupt_lines;	/* the physical interrupts, as bits of PSTATE.<A,I,F> */
 	std_bool interrupts;	/* any interrupt, physical or virtual, may be pending */
 	uint32 counter_hz;	/* of the system counter */
+	Armv8aProcessor processor;
 	uint32 timer_lines;	/* the timers' interrupts, a bit for each A64TimerType */
 	std_bool is_halt;
 	const char *fault;	/* why the simulator stopped the core; NULL: running */

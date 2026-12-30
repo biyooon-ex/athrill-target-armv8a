@@ -1,5 +1,5 @@
 /*
- * The system registers of the Cortex-A72 and the system instructions.
+ * The system registers and the system instructions.
  */
 #ifndef ATHRILL_ARMV8A_SYSTEM_H
 #define ATHRILL_ARMV8A_SYSTEM_H
@@ -13,7 +13,7 @@
 void armv8a_system_reset(TargetCoreType *core);
 
 /* What the board says, after the reset: another processor than the Cortex-A72, another frequency of the counter */
-void armv8a_system_be_cortex_a53(TargetCoreType *core);
+void armv8a_system_set_processor(TargetCoreType *core, Armv8aProcessor processor);
 void armv8a_system_set_counter_frequency(TargetCoreType *core, uint32 hz);
 
 /* The interrupt lines or HCR_EL2 changed: whether the core has to look for an interrupt. */
