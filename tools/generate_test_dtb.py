@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO, RP1_DMA = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO, RP1_DMA, RP1_PWM = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -415,6 +415,9 @@ def raspi5_board():
                     "gpio-controller": [],
                     "#gpio-cells": [2],
                     "phandle": [RP1_GPIO],
+                    # The outputs of PWM 0: function 0 of the pins 12 to 15, and 3 of 18 and 19
+                    "athrill,alternate-gpios": [cell for line in (0, 1, 2, 3, 2, 3) for cell in (RP1_PWM, line, 0)],
+                    "athrill,alternate-pins": [12, 0, 13, 0, 14, 0, 15, 0, 18, 3, 19, 3],
                 },
                 "serial@c040030000": {		# UART 0, on the pins 14 and 15
                     "compatible": ("arm,pl011",),
@@ -433,6 +436,13 @@ def raspi5_board():
                     "dma-names": ("tx", "rx"),
                     "#address-cells": [1],
                     "#size-cells": [0],
+                },
+                "pwm@c040098000": {		# PWM 0, with the clock that the card's Devicetree sets
+                    "compatible": ("raspberrypi,rp1-pwm",),
+                    "reg": [0xC0, 0x40098000, 0, 0x100],
+                    "clock-frequency": [50000000],
+                    "#gpio-cells": [2],
+                    "phandle": [RP1_PWM],
                 },
                 "i2c@c040074000": {		# I2C 1, on the pins 2 and 3
                     "compatible": ("snps,designware-i2c",),
