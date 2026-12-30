@@ -129,15 +129,18 @@ Std_ReturnType armv8a_gic_attach(const Armv8aGicConfig *config)
 static void interrupt_state(GicV2InterruptType *interrupt, std_bool sgi, const AthrillStateIo *io)
 {
 	uint8 pending;
+	uint8 line;
+	uint8 edge;
 
 	ATHRILL_STATE_U8(io, interrupt, enabled, 1U);
 	pending = ATHRILL_STATE_U8(io, interrupt, pending, 1U);
 	ATHRILL_STATE_U8(io, interrupt, active, 1U);
-	ATHRILL_STATE_U8(io, interrupt, line, 1U);
-	ATHRILL_STATE_U8(io, interrupt, edge, 1U);
+	line = ATHRILL_STATE_U8(io, interrupt, line, 1U);
+	edge = ATHRILL_STATE_U8(io, interrupt, edge, 1U);
 	ATHRILL_STATE_U8(io, interrupt, priority, UINT8_MAX);
 	ATHRILL_STATE_U8(io, interrupt, targets, UINT8_MAX);
-	if ((ATHRILL_STATE_U8(io, interrupt, sources, UINT8_MAX) == 0U) && sgi && (pending != 0U)) {
+	if ((ATHRILL_STATE_U8(io, interrupt, sources, UINT8_MAX) == 0U) && sgi
+		&& ((pending != 0U) || ((edge == 0U) && (line != 0U)))) {	/* gicv2_is_pending() */
 		io->refuse(io->context, "a pending SGI without a sender");	/* gicv2_sgi_source() would not end */
 	}
 }

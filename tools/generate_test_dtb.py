@@ -88,6 +88,10 @@ BOARDS = {
     "snapshot": board("athrill,armv8a-test", {}),		# the cores alone, with the GIC and the timers
     "snapshot_bus": board("athrill,armv8a-test", {		# the console's UART on a bus between machines
         "clock": UART_CLOCK, "pl011@9000000": {**PL011, "athrill,bus": ("line",)}}),
+    "snapshot_bus_ethernet": board("athrill,armv8a-test", {
+        "ethernet@a000000": {
+            "compatible": ("virtio,mmio",), "reg": [0, 0x0A000000, 0, 0x200], "interrupts": [SPI, 16, LEVEL_HIGH],
+            "athrill,bus": ("line",)}}),
 }
 
 

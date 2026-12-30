@@ -15,13 +15,13 @@ for name, line, member in (("armv8a_state.c", "ATHRILL_STATE_U64(io, core, vecto
                            ("bcm2837_interrupts.c", "ATHRILL_STATE_U32(io, c, fiq_control, 0xFFU);",
                             "Armv8aBcm2837Tag.fiq_control")):
     args = sys.argv[1:]
-    source = next(Path(arg) for arg in args if arg.endswith("/" + name))
-    original = source.read_text()
+    at = next(i for i, arg in enumerate(args) if arg.endswith("/" + name))
+    original = Path(args[at]).read_text()
     if original.count(line) != 1:
         raise AssertionError(f"{name}: {line}")
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / name
-        args[args.index(str(source))] = str(copy)
+        args[at] = str(copy)
         copy.write_text(original.replace(line, ""))
         result = subprocess.run([sys.executable, "-B", *args], capture_output=True, text=True)
         expected = f"{name}: {member} is missing"

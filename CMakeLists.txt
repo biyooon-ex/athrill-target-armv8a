@@ -138,7 +138,7 @@ target_include_directories(athrill_armv8a_device PRIVATE
   "${ATHRILL_SRC_DIR}/device/peripheral/target" "${ATHRILL_SRC_DIR}/device/peripheral/serial/fifo"
   "${ATHRILL_APL_DIR}/include")
 armv8a_target(athrill_armv8a_device)
-target_link_libraries(athrill_armv8a_device PRIVATE athrill_device)
+target_link_libraries(athrill_armv8a_device PRIVATE athrill_armv8a_cpu athrill_device)
 set_source_files_properties(src/device/device.c src/device/device_host.c src/device/device_tree.c src/device/gic.c
   src/device/bcm2837_interrupts.c src/device/interrupt_controller.c
   src/device/mmio_region.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
@@ -285,6 +285,8 @@ if(BUILD_TESTING)
   get_target_property(state_includes athrill_armv8a_device INCLUDE_DIRECTORIES)
   list(TRANSFORM state_includes PREPEND "-I")
   get_directory_property(state_defines COMPILE_DEFINITIONS)
+  list(APPEND state_defines ATHRILL_ENABLE_JIT ATHRILL_ENABLE_PARALLEL_CORES)	# all members, whatever this build has
+  list(REMOVE_DUPLICATES state_defines)
   list(TRANSFORM state_defines PREPEND "-D")
   set(state_args
     --spec "${CMAKE_CURRENT_SOURCE_DIR}/docs" ${state_includes} ${state_defines}
@@ -313,6 +315,9 @@ if(BUILD_TESTING)
         set_tests_properties(snapshot-${image}-jit-${jit} PROPERTIES TIMEOUT 300)
       endforeach()
     endfunction()
+    add_test(NAME snapshot-broken COMMAND "${Python3_EXECUTABLE}" -B
+      "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot/broken.py" $<TARGET_FILE:athrill3>)
+    set_tests_properties(snapshot-broken PROPERTIES TIMEOUT 300)
     # The cores, the first and the last save in us, how many saves
     add_snapshot_test(snapshot guest 4 100 1100 100 --see event exclusive halted timer)
     add_snapshot_test(smp smp 4 100 24100 40)
@@ -325,10 +330,12 @@ if(BUILD_TESTING)
     if(ATHRILL_DEVICE_BUILD_BUS)
       add_dependencies(athrill3 athrill_device_bus)
       foreach(jit ${jits})
-        add_test(NAME snapshot-bus-uart-jit-${jit} COMMAND "${Python3_EXECUTABLE}" -B
+        foreach(program uart ethernet)
+        add_test(NAME snapshot-bus-${program}-jit-${jit} COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/test/snapshot_bus/run.py" $<TARGET_FILE:athrill3> $<TARGET_FILE:athrill_device_bus>
-          ${jit})
-        set_tests_properties(snapshot-bus-uart-jit-${jit} PROPERTIES TIMEOUT 300)
+          ${program} ${jit})
+        set_tests_properties(snapshot-bus-${program}-jit-${jit} PROPERTIES TIMEOUT 300)
+        endforeach()
       endforeach()
     endif()
   endif()
