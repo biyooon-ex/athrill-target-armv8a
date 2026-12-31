@@ -7,11 +7,14 @@
 #ifndef ATHRILL_ARMV8A_BCM2837_INTERRUPTS_H
 #define ATHRILL_ARMV8A_BCM2837_INTERRUPTS_H
 
+#include "athrill_state.h"
 #include "std_types.h"
 #include "device_state.h"
 
-#define BCM2837_BANK_LINES 32U
-#define BCM2837_LINES (3U * BCM2837_BANK_LINES)	/* a device's line: bank * 32 + number; bank 0 has 8 */
+#define BCM2837_BANKS 3U
+#define BCM2837_BANK_LINES 32U		/* a device's line: bank * 32 + number */
+#define BCM2837_BANK0_LINES 8U
+#define BCM2837_LINES (BCM2837_BANKS * BCM2837_BANK_LINES)
 
 /* Puts both on the bus, reset. An error when there is no memory for them. */
 Std_ReturnType armv8a_bcm2837_attach(uint64 local, uint64 devices);
@@ -20,5 +23,8 @@ void armv8a_bcm2837_destroy(void);
 void armv8a_bcm2837_set_interrupt(uint32 id, std_bool asserted);
 std_bool armv8a_bcm2837_is_asserted(uint32 id);
 void armv8a_bcm2837_set_timer(CoreIdType core_id, uint32 timer, std_bool asserted);
+
+/* A part of a snapshot */
+void armv8a_bcm2837_state(const AthrillStateParts *parts);
 
 #endif

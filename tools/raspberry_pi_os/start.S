@@ -6,13 +6,17 @@
  * The kernel starts at EL2 with the Devicetree's address in x0 (Linux:
  * Documentation/arch/arm64/booting.rst), the UART is on. The other cores wait until
  * Linux writes where they start (the Devicetree's "spin-table" with cpu-release-addr).
+ * On the Raspberry Pi 5 only core 0 comes here. PSCI starts the others.
  *
  * start.bin is made from it by
  *   aarch64-linux-gnu-gcc -c -o start.o start.S
  *   aarch64-linux-gnu-objcopy -O binary -j .text start.o start.bin
  * For start-bt.bin compile with -DBLUETOOTH, for start-pi4.bin with -DRASPI4.
+ * For start-pi5.bin compile with -DRASPI5.
  */
-#ifdef RASPI4
+#ifdef RASPI5
+	.equ	UART, 0x107d001000
+#elif defined(RASPI4)
 	.equ	UART, 0xfe201000
 #else
 	.equ	UART, 0x3f201000

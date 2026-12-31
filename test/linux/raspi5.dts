@@ -1,0 +1,41 @@
+/*
+ * What the Raspberry Pi 5's firmware adds to Linux's own Devicetree of the
+ * board. The console is the PL011 on the connector between the two HDMI
+ * sockets. ROOTFS_START and ROOTFS_END come from build_in_image.sh, and
+ * ONE_CORE for a machine with one.
+ */
+#include "arm64/broadcom/bcm2712-rpi-5-b.dts"
+
+/ {
+	chosen {
+#ifdef ONE_CORE
+		bootargs = "console=ttyAMA10,115200 earlycon=pl011,mmio32,0x107d001000 rdinit=/init initramfs_async=0 nr_cpus=1";
+#else
+		bootargs = "console=ttyAMA10,115200 earlycon=pl011,mmio32,0x107d001000 rdinit=/init initramfs_async=0";
+#endif
+		stdout-path = "serial10:115200n8";
+		linux,initrd-start = <ROOTFS_START>;
+		linux,initrd-end = <ROOTFS_END>;
+	};
+
+	/* What needs the RP1 or a GPIO that the board does not have: Linux would report them in the middle of the test. */
+	leds {
+		status = "disabled";
+	};
+	rp1_firmware {
+		status = "disabled";
+	};
+};
+
+&{/soc@107c000000/spi@7d004000} {
+	status = "disabled";
+};
+
+&{/memory@0} {
+	reg = <0x0 0x00000000 0x0 0x10000000>;
+};
+
+/* The UART's clock, as the firmware sets it */
+&clk_uart {
+	clock-frequency = <44236800>;
+};

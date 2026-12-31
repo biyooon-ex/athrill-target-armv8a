@@ -3,6 +3,22 @@
  * are generated (a64_gen.c).
  */
 #include "a64_exec.h"
+#include "armv8a_psci.h"
+#include "arm_common/a64_pseudo_exception.h"
+#include "cpu.h"
+
+static Std_ReturnType exec_smc(TargetCoreType *core, uint32 insn)
+{
+	uint32 el = core->reg.pstate.el;
+	a64_exception_input_type in;
+
+	if (virtual_cpu.target_state.device.psci && ((el == 2U)
+		|| ((el == 1U) && ((core->reg.system[A64_SYSREG_HCR_EL2] & A64_HCR_TSC) == 0U)))) {
+		return armv8a_psci_call(core);
+	}
+	in.imm16 = a64_SMC_EX_exception_imm16(insn);
+	return a64_pseudo_smc(core, &in);
+}
 
 /*
  * An instruction word that no instruction has, or UDF: UNDEFINED. The
@@ -30,6 +46,7 @@ static Std_ReturnType exec_no_operation(TargetCoreType *core, uint32 insn)
 
 static const A64Executor a64_hand_executors[A64_ID_NUM] = {
 	[A64_UNDEFINED] = exec_undefined,
+	[A64_SMC_EX_exception] = exec_smc,
 	[A64_UDF_only_perm_undef] = exec_undefined,
 	[A64_HLT_EX_exception] = exec_undefined,
 	[A64_DCPS1_DC_exception] = exec_undefined,

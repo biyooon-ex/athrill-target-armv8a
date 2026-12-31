@@ -2,7 +2,7 @@
 """Generates the Devicetrees of the tests' boards:
 
     python3 tools/generate_test_dtb.py [--check]
-        test/interrupt/board.dtb and test/uart/board.dtb
+        the test boards, including test/psci/board.dtb
     python3 tools/generate_test_dtb.py --linux <size of rootfs.cpio> <output>
         the board of test/linux, which says where the root file system is;
         --linux-smp: the same with four cores
@@ -16,7 +16,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB = 1, 2, 3, 4, 5, 6, 7, 8, 9	# the phandles
+GIC, CLOCK, GPIO, LIGHT_SENSORS, PWM, BODY, LOCAL_INTERRUPTS, DMA, USB, RP1, RP1_GPIO, RP1_DMA, RP1_PWM, RADIO_GPIO = range(1, 15)	# the phandles
 EMMC_CLOCK = 10
 SPI, PPI, LEVEL_HIGH, LEVEL_LOW = 0, 1, 4, 0xF08
 
@@ -81,6 +81,17 @@ BOARDS = {
         },
     }),
     "uart": board("athrill,armv8a-test", {"clock": UART_CLOCK, "pl011@9000000": PL011}),
+    "psci": board("athrill,armv8a-test", {
+        "clock": UART_CLOCK, "pl011@9000000": PL011,
+        "psci": {"compatible": ("arm,psci-1.0", "arm,psci-0.2"), "method": ("smc",)},
+    }),
+    "snapshot": board("athrill,armv8a-test", {}),		# the cores alone, with the GIC and the timers
+    "snapshot_bus": board("athrill,armv8a-test", {		# the console's UART on a bus between machines
+        "clock": UART_CLOCK, "pl011@9000000": {**PL011, "athrill,bus": ("line",)}}),
+    "snapshot_bus_ethernet": board("athrill,armv8a-test", {
+        "ethernet@a000000": {
+            "compatible": ("virtio,mmio",), "reg": [0, 0x0A000000, 0, 0x200], "interrupts": [SPI, 16, LEVEL_HIGH],
+            "athrill,bus": ("line",)}}),
 }
 
 
@@ -328,6 +339,239 @@ CPRMAN_VALUES = [
     0x1440, 6,		# PLLD_CORE
     0x1540, 4,		# PLLD_PER
 ]
+
+
+# The RP1's clocks from a crystal of 50 MHz, at the rates that its Devicetree asks for: the system 200 MHz from
+# PLL_SYS (1 GHz, divided by 5 and 1; by 8 for the Ethernet's 125 MHz), PLL_AUDIO 1536 MHz. The registers are those of
+# OpenBSD's rpiclock.c; those of the DMA and the UARTs, which it does not have, were found by trying: Linux shows other
+# rates. Assumed: that the UARTs' clock is the crystal's, and bit 31 of the second dividers. No document has it; Linux
+# warns when it is not set.
+RP1_CLOCK_VALUES = [
+    0x14, 0x802, 0x18, 1, 0x24, 0x800, 0x28, 1,			# the system's clocks
+    0x44, 0x801, 0x48, 1, 0x54, 0x841, 0x58, 1,			# the DMA's of 100 MHz, the UARTs' of 50 MHz
+    0x64, 0x801, 0x68, 1, 0x134, 0x801, 0x138, 1,		# the Ethernet's
+    0x154, 0x801, 0x158, 50, 0x164, 0x801, 0x168, 1,	# the SD hosts'
+    0x74, 0x41, 0x78, 1, 0x84, 0x41, 0x88, 1,			# PWM: off
+    0x8000, 1, 0x8004, 4, 0x8008, 20, 0x8010, 0x51000, 0x8014, 0x80000800,
+    0xC000, 1, 0xC008, 30, 0xC00C, 0xB851EC, 0xC010, 0x55000, 0xC014, 0x80000A00,
+    0x10010, 0x77000,		# PLL_VIDEO: off, with the largest divisors
+]
+
+
+def raspi5_board():
+    """The Raspberry Pi 5 (BCM2712), with physical addresses and interrupts from its Devicetree.
+    The GPU's mailbox is from edk2-platforms and the UART clock from a Raspberry Pi 5 FreeBSD boot log.
+    """
+    high = 0x10		# upper cell of the peripherals' addresses, starting at 0x10_7C000000
+    return {
+        "#address-cells": [2],
+        "#size-cells": [2],
+        "compatible": ("raspberrypi,5-model-b", "brcm,bcm2712"),
+        "interrupt-parent": [GIC],
+        "cpus": {		# the core number is in Aff1 of MPIDR
+            "#address-cells": [1],
+            "#size-cells": [0],
+            **{"cpu@%x" % (i << 8): {"device_type": ("cpu",), "compatible": ("arm,cortex-a76",),
+                                     "reg": [i << 8], "enable-method": ("psci",)} for i in range(4)},
+        },
+        "psci": {"compatible": ("arm,psci-1.0", "arm,psci-0.2"), "method": ("smc",)},
+        "interrupt-controller@107fff9000": {
+            **INTERRUPT_CONTROLLER,
+            "reg": [high, 0x7FFF9000, 0, 0x1000, high, 0x7FFFA000, 0, 0x2000],
+        },
+        "interrupt-controller@1000130000": {
+            "compatible": ("brcm,bcm2712-mip",),
+            "reg": [high, 0x00130000, 0, 0xC0],
+            "msi-ranges": [GIC, SPI, 128, 1, 64],
+        },
+        "pcie@1000120000": {
+            "compatible": ("brcm,bcm2712-pcie",),
+            "reg": [high, 0x00120000, 0, 0x9310, 0x1F, 0, 0, 0x01000000],	# the first 16 MiB for the RP1
+            "num-lanes": [4],
+            "device_type": ("pci",),
+            "#address-cells": [3],
+            "#size-cells": [2],
+            "ranges": [0x02000000, 0, 0, 0x1F, 0, 0, 0xFFFFFFFC],
+            "rp1@0": {
+                "compatible": ("pci1de4,1",),
+                "reg": [0x10000, 0, 0, 0, 0],
+                "#address-cells": [2],
+                "#size-cells": [2],
+                "interrupt-controller": [],
+                "#interrupt-cells": [2],
+                "interrupt-parent": [RP1],		# of what is in the RP1, by the chip's own addresses
+                "phandle": [RP1],
+                "clocks@c040018000": {
+                    "compatible": ("athrill,register-block",),
+                    "reg": [0xC0, 0x40018000, 0, 0x10038],
+                    "athrill,reset-values": RP1_CLOCK_VALUES,
+                    "athrill,read-set": [0x20, 4, 0x30, 1,		# the sources in use: PLL_SYS and the crystal
+                                         0x8000, 1 << 31, 0xC000, 1 << 31, 0x10000, 1 << 31],	# LOCK
+                },
+                "gpio@c0400d0000": {
+                    "compatible": ("raspberrypi,rp1-gpio",),
+                    "reg": [0xC0, 0x400D0000, 0, 0xC000, 0xC0, 0x400E0000, 0, 0xC000, 0xC0, 0x400F0000, 0, 0xC000],
+                    "interrupts": [0, 4, 1, 4, 2, 4],		# one level for each bank
+                    "gpio-controller": [],
+                    "#gpio-cells": [2],
+                    "phandle": [RP1_GPIO],
+                    # The outputs of PWM 0: function 0 of the pins 12 to 15, and 3 of 18 and 19
+                    "athrill,alternate-gpios": [cell for line in (0, 1, 2, 3, 2, 3) for cell in (RP1_PWM, line, 0)],
+                    "athrill,alternate-pins": [12, 0, 13, 0, 14, 0, 15, 0, 18, 3, 19, 3],
+                },
+                "serial@c040030000": {		# UART 0, on the pins 14 and 15
+                    "compatible": ("arm,pl011",),
+                    "reg": [0xC0, 0x40030000, 0, 0x1000],
+                    "interrupts": [25, 4],
+                    "clock-frequency": [50000000],
+                    "arm,primecell-periphid": [0x00341011],
+                    "athrill,private-uart": [],		# not the console
+                },
+                "spi@c040050000": {		# SPI 0, on the pins 7 to 11
+                    "compatible": ("snps,dw-apb-ssi",),
+                    "reg": [0xC0, 0x40050000, 0, 0x130],
+                    "interrupts": [19, 4],
+                    "cs-gpios": [RP1_GPIO, 8, 1, RP1_GPIO, 7, 1],
+                    "dmas": [RP1_DMA, 13, RP1_DMA, 12],
+                    "dma-names": ("tx", "rx"),
+                    "#address-cells": [1],
+                    "#size-cells": [0],
+                },
+                "pwm@c040098000": {		# PWM 0, with the clock that the card's Devicetree sets
+                    "compatible": ("raspberrypi,rp1-pwm",),
+                    "reg": [0xC0, 0x40098000, 0, 0x100],
+                    "clock-frequency": [50000000],
+                    "#gpio-cells": [2],
+                    "phandle": [RP1_PWM],
+                },
+                "i2c@c040074000": {		# I2C 1, on the pins 2 and 3
+                    "compatible": ("snps,designware-i2c",),
+                    "reg": [0xC0, 0x40074000, 0, 0x1000],
+                    "interrupts": [8, 4],
+                    "clock-frequency": [100000],
+                    "#address-cells": [1],
+                    "#size-cells": [0],
+                },
+                "dma@c040188000": {
+                    "compatible": ("snps,axi-dma-1.01a",),
+                    "reg": [0xC0, 0x40188000, 0, 0x1000],
+                    "interrupts": [40, 4],
+                    "#dma-cells": [1],
+                    "dma-channels": [8],
+                    "phandle": [RP1_DMA],
+                },
+                "ethernet@c040100000": {		# its PHY answers at the address 1
+                    "compatible": ("raspberrypi,rp1-gem", "cdns,macb"),
+                    "reg": [0xC0, 0x40100000, 0, 0x4000],
+                    "interrupts": [6, 4],
+                },
+            },
+        },
+        "reset-controller@1000119500": {
+            "compatible": ("brcm,bcm7216-pcie-sata-rescal",),
+            "reg": [high, 0x00119500, 0, 0x10],
+        },
+        "reset-controller@1001504318": {
+            "compatible": ("brcm,brcmstb-reset",),
+            "reg": [high, 0x01504318, 0, 0x30],
+        },
+        "timer": TIMER,
+        "clock": {**UART_CLOCK, "clock-frequency": [44236800]},
+        "serial@107d001000": {		# the PL011 on the connector between the HDMI sockets
+            **PL011,
+            "reg": [high, 0x7D001000, 0, 0x200],
+            "interrupts": [SPI, 121, LEVEL_HIGH],
+            "arm,primecell-periphid": [0x00341011],
+        },
+        "power@107d200000": {		# power domains, the watchdog and the restart
+            "compatible": ("brcm,bcm2835-pm",),
+            "reg": [high, 0x7D200000, 0, 0x114],
+        },
+        "mailbox@107c013880": {
+            "compatible": ("brcm,bcm2835-mbox",),
+            "reg": [high, 0x7C013880, 0, 0x40],
+            "interrupts": [SPI, 33, LEVEL_HIGH],
+            "athrill,board-revision": [0x00C04170],
+            "athrill,arm-memory": [0, 0x3F800000],		# the firmware takes the last 8 MiB of 1 GiB
+            "athrill,clock-rates": BCM2711_FIRMWARE_CLOCKS,
+        },
+        "random@107d208000": {
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D208000, 0, 0x28],
+            "athrill,read-set": [0x0C, 0x00080000, 0x24, 4],	# the generator is ready and the FIFO has four words
+            "athrill,read-random": [0x20],
+        },
+        "avs-monitor@107d542000": {		# a valid temperature reading
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D542000, 0, 0xF00],
+            "athrill,reset-values": [0x200, 0x10400 | 750],
+        },
+        "virtual-interrupts@107fffc000": {		# the GIC's part for virtual machines
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7FFFC000, 0, 0x2000, high, 0x7FFFE000, 0, 0x2000],
+            "athrill,reset-values": [0x4, 0x90000003],		# four list registers
+        },
+        "arm-control@107c013000": {		# the start of the mailbox's page: nothing is known to be there
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7C013000, 0, 0x840],
+        },
+        "doorbells@107c013840": {		# to the GPU, which does not answer
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7C013840, 0, 0x3C],
+        },
+        **{"pinctrl@10%x" % address: {		# the pins' functions and pulls: kept, without an effect
+            "compatible": ("athrill,register-block",),
+            "reg": [high, address, 0, size],
+        } for address, size in ((0x7D504100, 0x30), (0x7D510700, 0x20))},
+        # Nothing is known to be there. Athrill looks at the start of a page first, and reports it if it is empty.
+        **{"page-start@10%08x" % address: {
+            "compatible": ("athrill,register-block",),
+            "reg": [high, address, 0, 4],
+        } for address in (0x00119000, 0x01504000, 0x7D504000, 0x7D510000, 0x7D517000)},
+        "gpio@107d517c00": {		# the card slot's power, and its detection: nobody drives it, and 0 is a card
+            "compatible": ("brcm,brcmstb-gpio",),
+            "reg": [high, 0x7D517C00, 0, 0x40],
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "brcm,gpio-bank-widths": [17, 6],
+            "phandle": [GPIO],
+        },
+        "mmc@1000fff000": {
+            "compatible": ("brcm,bcm2712-sdhci",),
+            "reg": [high, 0x00FFF000, 0, 0x260, high, 0x00FFF400, 0, 0x200],
+            "interrupts": [SPI, 273, LEVEL_HIGH],
+            "card": {"compatible": ("zephyr,sdmmc-disk",)},
+        },
+        "interrupt-controller@107d508400": {		# of the next GPIO, whose pins nobody changes: it has no events
+            "compatible": ("athrill,register-block",),
+            "reg": [high, 0x7D508400, 0, 0x10],
+        },
+        "gpio@107d508500": {		# the radio's power on the pins 28 (Wi-Fi) and 29 (Bluetooth)
+            "compatible": ("brcm,brcmstb-gpio",),
+            "reg": [high, 0x7D508500, 0, 0x40],
+            "gpio-controller": [],
+            "#gpio-cells": [2],
+            "brcm,gpio-bank-widths": [32, 4],
+            "phandle": [RADIO_GPIO],
+        },
+        "mmc@1001100000": {
+            "compatible": ("brcm,bcm2712-sdhci",),
+            "reg": [high, 0x01100000, 0, 0x260, high, 0x01100400, 0, 0x200],
+            "interrupts": [SPI, 274, LEVEL_HIGH],
+            "card": {"compatible": ("athrill,sdio-card",), "athrill,chip": [43455]},
+        },
+        "serial@107d50c000": {
+            "compatible": ("brcm,bcm7271-uart",),
+            "reg": [high, 0x7D50C000, 0, 0x20],
+            "interrupts": [SPI, 276, LEVEL_HIGH],
+            "clock-frequency": [96000000],
+            "bluetooth": {
+                "compatible": ("brcm,bcm43438-bt",),
+                "athrill,chip": [43455],
+                "shutdown-gpios": [RADIO_GPIO, 29, 0],
+            },
+        },
+    }
 
 
 def raspizero2w_board():
@@ -670,6 +914,7 @@ def main():
         return
     for name, content in {**BOARDS, "gpio": gpio_board(), "raspi4": raspi4_board(),
                           "raspi4_system": raspi4_system_board(),
+                          "raspi5": raspi5_board(),
                           "raspizero2w": raspizero2w_board(), "raspimouse": raspimouse_board()}.items():
         path = os.path.join(ROOT, "test", name, "board.dtb")
         data = blob(content)

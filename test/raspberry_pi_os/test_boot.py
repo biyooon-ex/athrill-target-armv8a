@@ -385,6 +385,17 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(settings.parameters, [(None, "audio", "on"), (None, "i2c_arm", "true"), (fan, "temp", "60000"),
                                                (None, "spi", "on")])
 
+    def test_pi5_kernel(self):
+        files = Files(config_txt="os_prefix=new/\nauto_initramfs=1")
+        files.files.update({"new/kernel8.img": "", "new/initramfs8": "", "kernel_2712.img": ""})
+        settings = Settings(files, board=boot.boards.PI5)
+        self.assertEqual((settings.kernel, settings.initramfs_file), ("new/kernel8.img", "new/initramfs8"))
+        files.files.update({"new/kernel_2712.img": "", "new/initramfs_2712": ""})
+        self.assertEqual((settings.kernel, settings.initramfs_file), ("new/kernel_2712.img", "new/initramfs_2712"))
+        self.assertEqual(Settings(files, board=boot.boards.PI4).kernel, "new/kernel8.img")
+        files.files["config.txt"] += "\n[pi5]\nkernel=other.img"
+        self.assertEqual(Settings(files, board=boot.boards.PI5).kernel, "new/other.img")
+
     def test_command_line(self):
         for text, expected in (("console=serial0,115200 root=x\nnot this", "console=ttyAMA0,115200 root=x"),
                                ("  # UART\r\n\r\n# root\nroot=/dev/mmcblk0p5 rootwait console=serial0,115200 quiet\n",
@@ -704,6 +715,96 @@ class BootTest(unittest.TestCase):
         self.assertEqual(parsed("--board", "pi4", "--screen").screen, 5901)
         for option in ("--wifi", "--bluetooth", "--can"):
             self.assertRaises(SystemExit, parsed, "--board", "pi4", option)
+
+    def test_pi5(self):
+        bus = {"compatible": b"simple-bus\0", "#address-cells": cells(1), "#size-cells": cells(1)}
+        root = tree("", {"#address-cells": cells(2), "#size-cells": cells(2)},
+            tree("clocks", {}, tree("clk-uart", {"clock-frequency": cells(0)})),
+            tree("soc@107c000000", dict(bus, ranges=cells(0, 0x10, 0, 0x80000000)),
+                 tree("serial", {"reg": cells(0x7D001000, 0x200)}), tree("spi", {"reg": cells(0x7D004000, 0x200)})),
+            tree("axi", dict(bus, ranges=cells(0x10, 0, 0x10, 0, 1, 0), **{"#address-cells": cells(2)}),
+                 tree("mailbox", {"reg": cells(0x10, 0x7C013880, 0x40)}),
+                 tree("pcie", {"reg": cells(0x10, 0x120000, 0x9310)})))
+        self.make_card(**{"bcm2712-rpi-5-b.dtb": blob(root), "config.txt": b""})
+        _, segments, output = self.program(model=boot.boards.PI5)
+        result = Devicetree(segments[0x100000])
+        self.assertEqual(result.node("/chosen").text("bootargs"), "console=ttyAMA10,115200 root=x")
+        self.assertEqual(result.node("/clocks/clk-uart").cells("clock-frequency"), [44236800])
+        self.assertIn("kernel kernel8.img\n", output)
+        for path in ("/soc/serial", "/axi/mailbox", "/axi/pcie"):
+            self.assertEqual(result.node(path).text("status"), "")
+        self.assertEqual(result.node("/soc/spi").text("status"), "disabled")
+
+    def test_pi5_rp1(self):
+        bus = {"compatible": b"simple-bus\0", "#address-cells": cells(2), "#size-cells": cells(2)}
+        pcie = "pcie@1000120000"
+        guest = blob(tree("", bus,
+            tree("rp1_firmware"),
+            tree("axi", dict(bus, ranges=cells(0x10, 0, 0x10, 0, 1, 0)),
+                 tree(pcie, {"reg": cells(0x10, 0x120000, 0, 0x9310), "#address-cells": cells(3)},
+                      tree("rp1", bus,
+                           tree("mailbox@40088000", {"reg": cells(0xC0, 0x40088000, 0, 0x1000)}),
+                           tree("adc@400c8000", {"reg": cells(0xC0, 0x400C8000, 0, 0x1000)}))))))
+
+        def statuses(board):
+            result = Devicetree(guest)
+            with mock.patch("boot.board_blob", return_value=board):
+                boot.switch_off_missing(result, model=boot.boards.PI5)
+            return [result.node(path).text("status") for path in
+                    ("/axi/pcie", "/axi/pcie/rp1/mailbox", "/axi/pcie/rp1/adc", "/rp1_firmware")]
+
+        disabled = "disabled"
+        self.assertEqual(statuses(blob(tree("", bus))), [disabled, "", "", ""])
+        board = Devicetree(boot.board_blob(False, boot.boards.PI5))
+        self.assertEqual(statuses(board.to_bytes()), ["", disabled, disabled, disabled])
+        self.assertNotIn(0x10000 << 32, [start for start, end in boot.board_addresses(board=board)])
+        chip = board.node("/pcie/rp1@0")
+        chip.make_child("mailbox").set_cells("reg", 0xC0, 0x40088000, 0, 0x1000)
+        self.assertEqual(statuses(board.to_bytes()), ["", "", disabled, ""])
+
+    def test_pi5_radio(self):
+        """Each half of the radio is switched on by its option only, with one address in both trees."""
+        bus = {"compatible": b"simple-bus\0", "#size-cells": cells(1)}
+        wifi, bluetooth = "/axi/mmc@1100000", "/soc@107c000000/serial@7d50c000"
+        root = tree("", {"#address-cells": cells(2), "#size-cells": cells(2)},
+            tree("soc@107c000000", {**bus, "#address-cells": cells(1), "ranges": cells(0, 0x10, 0, 0x80000000)},
+                 tree("serial@7d50c000", {"reg": cells(0x7D50C000, 0x20)}, tree("bluetooth", {"local-bd-address": bytes(6)}))),
+            tree("axi", {**bus, "#address-cells": cells(2), "ranges": cells(0x10, 0, 0x10, 0, 0xFFFFFFFF)},
+                 tree("mmc@1100000", {"reg": cells(0x10, 0x1100000, 0x260)}, tree("wifi@1", {"reg": cells(1)}))))
+        self.make_card(**{"bcm2712-rpi-5-b.dtb": blob(root), "config.txt": b""})
+        for options in ({}, {"wifi": True}, {"bluetooth": True}, {"wifi": True, "bluetooth": True}):
+            board = Devicetree(boot.board_blob(False, boot.boards.PI5))
+            _, segments, _ = self.program(seed=7, board=board, model=boot.boards.PI5, **options)
+            result = Devicetree(segments[0x100000])
+            self.assertIn("console=ttyAMA10,115200", result.node("/chosen").text("bootargs"))
+            for path, chip, own, key, option in (
+                    (wifi, "/wifi@1", "/mmc@1001100000/card", "local-mac-address", "wifi"),
+                    (bluetooth, "/bluetooth", "/serial@107d50c000/bluetooth", "local-bd-address", "bluetooth")):
+                on = option in options
+                self.assertEqual(result.node(path).text("status"), "" if on else "disabled")
+                address = boot.seed_address(7, option) if on else None
+                self.assertEqual(board.node(own).properties.get(key), address)
+                if on:
+                    self.assertEqual(result.node(path + chip).properties[key], address)
+
+    def test_pi5_network(self):
+        with mock.patch("sys.argv", ["boot.py", "--board", "pi5", "--cable-port", "21001"]):
+            options = boot.parse()
+        machine = boot.Machine(options)
+        self.assertEqual(machine.ports(), (21001, None))
+        with mock.patch("subprocess.Popen") as process, contextlib.redirect_stdout(io.StringIO()):
+            process.return_value.wait.side_effect = subprocess.TimeoutExpired("", 0.5)
+            machine.start_network(*machine.ports())
+        self.assertIn("127.0.0.1:21001", process.call_args.args[0])
+        self.assertEqual(boot.boards.PI5.cable, "DEVICE_CONFIG_ETHERNET_TCP_PORT")
+
+    def test_pi5_address(self):
+        root = tree("", {"#address-cells": cells(2), "#size-cells": cells(2)},
+                    tree("ethernet", {"compatible": b"raspberrypi,rp1-gem\0cdns,macb\0", "local-mac-address": bytes(6)}))
+        for seed, address in ((None, boot.MAC), (7, boot.seed_address(7, "ethernet"))):
+            result = Devicetree(blob(root))
+            boot.complete(result, "", 0, seed, 0, boot.boards.PI5)
+            self.assertEqual(result.node("/ethernet").properties["local-mac-address"], address)
 
     def test_seed(self):
         """The number alone makes the Ethernet address, and with the count of the starts the random numbers."""

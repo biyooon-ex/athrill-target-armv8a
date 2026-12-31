@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Starts Raspberry Pi OS (64-bit) or Nerves (--nerves) from an SD card image on Athrill's Raspberry Pi
-Zero 2 W or 4 (--board pi4).
+Zero 2 W, 4 (--board pi4) or 5 (--board pi5).
 
     boot.py <card.img or card.img.xz>	the first time: makes a copy, which the machine works on
     boot.py				goes on with the copy
@@ -26,7 +26,7 @@ import boards
 import card
 import first_user
 from devicetree import Devicetree, DevicetreeError
-from settings import CONSOLE, Settings
+from settings import Settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -39,7 +39,6 @@ SERIAL = 0
 MAC = bytes.fromhex("020000000002")
 DEVICETREE_AT, KERNEL_AT, INITRAMFS_AT = 0x100000, 0x200000, 0x8000000	# start.S
 STATUS_OFF, STATUS_RESTART, STATUS_CUT = 0, 3, None	# None: by Ctrl+C
-ADDED = (("disable-bt", ()), ("w5500", ()))		# the UART for the console; the Ethernet chip
 SCREEN_ADDED = (("dwc2", (("dr_mode", "host"),)),)	# Linux's own USB driver: Raspberry Pi's needs the FIQ
 SCREEN_PARTS = ("fb", "usb")			# drawing and asking the keyboard take time
 RNG_SEED, KASLR_SEED = 64, 8		# bytes
@@ -122,7 +121,7 @@ def board_file(model, name):
 
 
 def board_blob(bluetooth, model=boards.ZERO2W):
-    if bluetooth:
+    if bluetooth and model is boards.ZERO2W:
         sys.path.insert(0, os.path.dirname(HERE))
         try:
             import generate_test_dtb
@@ -133,14 +132,19 @@ def board_blob(bluetooth, model=boards.ZERO2W):
         return file.read()
 
 
-def board_addresses(bluetooth=False, model=boards.ZERO2W):
+def board_addresses(bluetooth=False, model=boards.ZERO2W, board=None):
     """What the board has, from its Devicetree: (first address, last address)"""
-    board = Devicetree(board_blob(bluetooth, model))
+    if board is None:
+        board = Devicetree(board_blob(bluetooth, model))
     places = []
-    for _, node in board.root.walk():
-        cells = node.cells("reg")
-        if len(cells) >= 4 and b"virtio,mmio" not in node.properties.get("compatible", b""):
-            places.append((cells[1], cells[1] + cells[3] - 1))
+    for _, bus in board.root.walk():
+        if bus.cells("#address-cells") != [2]:
+            continue
+        for node in bus.children:
+            cells = node.cells("reg")
+            if len(cells) >= 4 and b"virtio,mmio" not in node.properties.get("compatible", b""):
+                address = number(cells[:2])
+                places.append((address, address + number(cells[2:4]) - 1))
     return places
 
 
@@ -161,9 +165,30 @@ def number(cells):
     return value
 
 
+def enabled(node):
+    return node is not None and node.text("status") in ("", "ok", "okay")
+
+
+def switch_off_rp1(tree, rp1, chip, missing):
+    """Both trees use the chip's own addresses here, before any PCIe translation."""
+    if not enabled(rp1):
+        return
+    addresses = [node.cells("reg")[:2] for node in chip.children if enabled(node)] if enabled(chip) else []
+    for node in rp1.children:
+        if enabled(node) and node.cells("reg")[:2] not in addresses:
+            node.set_text("status", "disabled")
+            missing.append(node.name.split("@")[0])
+    mailbox = rp1.child("mailbox")
+    firmware = tree.root.child("rp1_firmware")
+    if mailbox and not enabled(mailbox) and enabled(firmware):
+        firmware.set_text("status", "disabled")
+        missing.append(firmware.name)
+
+
 def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
     """A driver must not look for what the board does not have: there is nothing at its address."""
-    places = board_addresses(bluetooth, model)
+    board = Devicetree(board_blob(bluetooth, model))
+    places = board_addresses(board=board)
     missing = []
     for bus in tree.root.children:
         if b"simple-bus" not in bus.properties.get("compatible", b"") or not bus.cells("ranges"):
@@ -171,7 +196,7 @@ def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
         ranges = list(bus_ranges(bus, tree.root))
         for node in bus.children:
             cells = node.cells("reg")
-            if not cells or node.text("status") not in ("", "ok", "okay"):
+            if not cells or not enabled(node):
                 continue
             address = number(cells[:bus.cells("#address-cells")[0]])
             for start, processor, size in ranges:
@@ -181,6 +206,9 @@ def switch_off_missing(tree, bluetooth=False, model=boards.ZERO2W):
             if node.name in model.missing or not any(first <= address <= last for first, last in places):
                 node.set_text("status", "disabled")
                 missing.append(node.name.split("@")[0])
+            elif node.name == "pcie@1000120000":
+                pcie = board.root.child(node.name)
+                switch_off_rp1(tree, node.child("rp1"), pcie.child("rp1@0") if pcie else None, missing)
     return missing
 
 
@@ -216,21 +244,20 @@ def complete(tree, command_line, initramfs_size, seed, start, model=boards.ZERO2
     system.set_cells("linux,revision", model.revision)
     system.set_cells("linux,serial", 0, SERIAL)
     root.set_text("serial-number", f"{SERIAL:016x}")
+    for path, hz in model.clocks:
+        clock = tree.node(path)
+        if clock is not None:
+            clock.set_cells("clock-frequency", hz)
     for _, node in root.walk():
-        if b"wiznet,w5500" in node.properties.get("compatible", b""):
+        if any(chip in node.properties.get("compatible", b"") for chip in (b"wiznet,w5500", b"raspberrypi,rp1-gem")):
             node.properties["local-mac-address"] = MAC if seed is None else seed_address(seed, "ethernet")
 
 
-def bluetooth_console(tree, partition, board, seed):
-    aliases = tree.node("/aliases")
-    mini = "/soc/serial@7e215040"
-    pl011 = "/soc/serial@7e201000"
-    if aliases.text("serial0") != mini or aliases.text("serial1") != pl011:
-        raise BootError("--bluetooth requires serial0 on the mini UART and serial1 on PL011")
-    for path in (mini, pl011, pl011 + "/bluetooth"):
-        if not tree.node(path) or tree.node(path).text("status") not in ("", "ok", "okay"):
-            raise BootError(f"--bluetooth requires {path} enabled")
-    chip = tree.node(pl011 + "/bluetooth")
+def bluetooth_address(tree, partition, board, seed, model):
+    path, own = model.bluetooth
+    chip = tree.node(path + "/bluetooth")
+    if not chip or any(node.text("status") not in ("", "ok", "okay") for node in (chip, tree.node(path))):
+        raise BootError(f"--bluetooth requires {path}/bluetooth enabled")
     address = chip.properties.get("local-bd-address", bytes(6))
     if len(address) != 6:
         raise BootError("local-bd-address must have six bytes")
@@ -243,7 +270,19 @@ def bluetooth_console(tree, partition, board, seed):
     chip.properties["local-bd-address"] = address
     chip.properties.pop("fallback-bd-address", None)
     if board:
-        board.node("/serial@3f201000/bluetooth").properties["local-bd-address"] = address
+        board.node(own + "/bluetooth").properties["local-bd-address"] = address
+
+
+def bluetooth_console(tree, partition, board, seed):
+    aliases = tree.node("/aliases")
+    mini = "/soc/serial@7e215040"
+    pl011 = "/soc/serial@7e201000"
+    if aliases.text("serial0") != mini or aliases.text("serial1") != pl011:
+        raise BootError("--bluetooth requires serial0 on the mini UART and serial1 on PL011")
+    for path in (mini, pl011, pl011 + "/bluetooth"):
+        if not tree.node(path) or tree.node(path).text("status") not in ("", "ok", "okay"):
+            raise BootError(f"--bluetooth requires {path} enabled")
+    bluetooth_address(tree, partition, board, seed, boards.ZERO2W)
     pins = tree.node("/soc/gpio@7e200000/uart1_pins")
     if not pins or not tree.node("/soc/aux@7e215000"):
         raise BootError("--bluetooth requires the mini UART pins and AUX clock")
@@ -258,31 +297,35 @@ def bluetooth_console(tree, partition, board, seed):
                                          if not word.startswith(("console=", "earlycon", "earlyprintk"))))
 
 
-def configure_wifi(tree, settings, wifi):
+def configure_wifi(tree, settings, wifi, model):
     """Only the non-removable slot shares the on-board radio's wiring."""
-    soc = tree.node("/soc")
-    host = soc.child("mmcnr@7e300000")
+    path = model.wifi[0]
+    bus = tree.node(path.rsplit("/", 1)[0])
+    host = tree.node(path)
+    address = int(path.rsplit("@", 1)[1], 16)
+    cell = bus.cells("#address-cells")[0] - 1 if bus else 0
     if wifi:
-        if any(overlay.name == "disable-wifi" for overlay in settings.overlays):
+        if any(overlay.name.startswith("disable-wifi") for overlay in settings.overlays):
             raise BootError("--wifi conflicts with dtoverlay=disable-wifi in the card configuration")
-        if not host or host.cells("reg")[:1] != [0x7E300000] or host.text("status") not in ("", "ok", "okay"):
-            raise BootError("--wifi needs an enabled mmcnr@7e300000 in the card's Devicetree")
-    for node in soc.children:
-        if node.cells("reg")[:1] == [0x7E300000] and (not wifi or node is not host):
+        if not host or host.cells("reg")[cell:cell + 1] != [address] or host.text("status") not in ("", "ok", "okay"):
+            raise BootError(f"--wifi needs an enabled {path} in the card's Devicetree")
+    for node in bus.children if bus else ():
+        if node.cells("reg")[cell:cell + 1] == [address] and (not wifi or node is not host):
             node.set_text("status", "disabled")
 
 
-def wifi_address(tree, partition, board, seed):
+def wifi_address(tree, partition, board, seed, model):
+    path, own = model.wifi
     if seed is None:
         identity = os.fsencode(os.path.realpath(partition.file.name))
         address = b"\x02" + hashlib.sha256(identity + b" wifi").digest()[:5]
     else:
         address = seed_address(seed, "wifi")
-    chip = tree.node("/soc/mmcnr@7e300000/wifi@1")
+    chip = tree.node(path + "/wifi@1")
     if chip:
         chip.properties["local-mac-address"] = address
     if board:
-        board.node("/mmcnr@3f300000/card").properties["local-mac-address"] = address
+        board.node(own + "/card").properties["local-mac-address"] = address
 
 
 CAN_OVERLAY = ("mcp2515-can1", (("oscillator", "16000000"), ("interrupt", "24")))
@@ -324,7 +367,8 @@ def nerves_overlays(settings, screen):
 def make_program(partition, screen=False, can=False, serial_init=None, seed=None, start=1,
                  bluetooth=False, board=None, wifi=False, ethernet=True, model=boards.ZERO2W, nerves=False):
     """One ELF file with everything that is in the memory when the kernel starts"""
-    settings = Settings(partition, bluetooth, model)
+    on_console = bluetooth and model is boards.ZERO2W		# there Bluetooth takes the console's UART
+    settings = Settings(partition, on_console, model)
     kernel = load_kernel(partition, settings)
     initramfs = partition.read(settings.initramfs_file) if settings.initramfs_file else b""
     if INITRAMFS_AT + len(initramfs) > model.memory:
@@ -332,13 +376,13 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
     if not partition.exists(settings.devicetree):
         raise BootError(f"there is no {settings.devicetree}: this system is not for a {model.title}")
     tree = Devicetree(partition.read(settings.devicetree))
-    if bluetooth and any(o.name in ("disable-bt", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
+    if bluetooth and any(o.name in ("disable-bt", "disable-bt-pi5", "miniuart-bt", "pi3-disable-bt", "pi3-miniuart-bt")
                          for o in settings.overlays):
         raise BootError("--bluetooth conflicts with the Bluetooth overlay in config.txt")
     if nerves:
         added = nerves_overlays(settings, screen)
     else:
-        added = (ADDED[1:] if bluetooth else ADDED) + (SCREEN_ADDED if screen else ())
+        added = (model.added[1:] if on_console else model.added) + (SCREEN_ADDED if screen else ())
     if can:
         added += (CAN_OVERLAY,)
     apply_overlays(tree, partition, settings, added)
@@ -346,16 +390,20 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
         uart = tree.node("/soc/serial@7e201000")
         if not uart or tree.node("serial0") is not uart or uart.text("status") not in ("", "ok", "okay"):
             raise BootError("--nerves needs serial0 routed to the PL011 UART (ttyAMA0)")
-    configure_wifi(tree, settings, wifi)
+    configure_wifi(tree, settings, wifi, model)
     if wifi:
-        wifi_address(tree, partition, board, seed)
+        wifi_address(tree, partition, board, seed, model)
         if not ethernet:
             for _, node in tree.root.walk():
                 if b"wiznet,w5500" in node.properties.get("compatible", b""):
                     node.set_text("status", "disabled")
-    if bluetooth:
+    if on_console:
         bluetooth_console(tree, partition, board, seed)
-    missing = switch_off_missing(tree, bluetooth, model)
+    elif bluetooth:
+        bluetooth_address(tree, partition, board, seed, model)
+    elif model is boards.PI5 and tree.node(model.bluetooth[0]):
+        tree.node(model.bluetooth[0]).set_text("status", "disabled")
+    missing = switch_off_missing(tree, on_console, model)
     if not screen:
         for name in SCREEN_PARTS:
             for node in tree.node("/soc").children:
@@ -366,23 +414,24 @@ def make_program(partition, screen=False, can=False, serial_init=None, seed=None
         # Linux passes arguments after -- to erlinit. Its rpi4 default is tty1.
         if "--" not in command_line.split():
             command_line += " --"
-        command_line += f" -c {CONSOLE}"
+        command_line += f" -c {model.console}"
     if serial_init:
         # The test shell needs /dev/console on the UART.
         args = [word for word in command_line.split() if not word.startswith("console=")]
-        console = "ttyS0" if bluetooth else "ttyAMA0"
+        console = "ttyS0" if on_console else model.console
         command_line = " ".join([*args, f"console={console},115200", f"init={serial_init}"])
     complete(tree, command_line, len(initramfs), seed, start, model)
     blob = tree.to_bytes()
     if DEVICETREE_AT + len(blob) > KERNEL_AT:
         raise BootError("the Devicetree is too large")
-    with open(os.path.join(HERE, "start-bt.bin" if bluetooth else model.start), "rb") as file:
+    with open(os.path.join(HERE, "start-bt.bin" if on_console else model.start), "rb") as file:
         start = file.read()
     if nerves:
-        terminal = "tty1 (VNC)" if model == boards.PI4 and screen else CONSOLE
+        terminal = "tty1 (VNC)" if model == boards.PI4 and screen else model.console
         say(f"Nerves on {model.title}: boot partition {partition.number}, kernel {settings.kernel}, IEx on {terminal}")
     else:
-        say(f"kernel {settings.kernel}, with {' and '.join(name for name, _ in added)} beside what config.txt has")
+        overlays = f", with {' and '.join(name for name, _ in added)} beside what config.txt has" if added else ""
+        say(f"kernel {settings.kernel}{overlays}")
     say(f"not on this board: {', '.join(sorted(set(missing)))}")
     return elf([(0, start), (DEVICETREE_AT, blob), (KERNEL_AT, kernel), (INITRAMFS_AT, initramfs)])
 
@@ -466,10 +515,10 @@ class Machine:
         with open(self.path("board.dtb"), "wb") as file:
             file.write(board.to_bytes())
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
-                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1",
+                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TICK_SKIP 1", "DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1",
                  "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
         if cable_port is not None:
-            lines.append(f"DEVICE_CONFIG_W5500_TCP_PORT {cable_port}")
+            lines.append(f"{self.model.cable} {cable_port}")
         if wifi_port is not None:
             lines.append(f"DEVICE_CONFIG_WIFI_TCP_PORT {wifi_port}")
         if self.options.screen is not None:
@@ -573,7 +622,7 @@ def parse():
     parser = argparse.ArgumentParser(description="Starts Raspberry Pi OS (64-bit) or Nerves from an SD card image on "
                                      "Athrill's Raspberry Pi. The image itself is only read.")
     parser.add_argument("image", nargs="?", help="the image of the whole card, or an .img.xz; without it the copy goes on")
-    parser.add_argument("--board", choices=boards.BOARDS, default="zero2w", help="the Raspberry Pi: Zero 2 W or 4 (%(default)s)")
+    parser.add_argument("--board", choices=boards.BOARDS, default="zero2w", help="the Raspberry Pi: Zero 2 W, 4 or 5 (%(default)s)")
     parser.add_argument("--nerves", action="store_true",
                         help="boot Nerves without networking, with IEx on serial (or the screen on Pi 4)")
     parser.add_argument("--dir", default="raspberry-pi", help="where the copy and the other files are (%(default)s)")

@@ -3,6 +3,7 @@
 #include "mpu_ops.h"
 #include "cpuemu_ops.h"
 #include "interrupt_controller.h"
+#include "device_tree.h"
 #include <string.h>
 
 uint8 memory[RAM_SIZE] = { 0U };
@@ -11,6 +12,13 @@ int core_num = 1;
 uint64 device_writes;
 uint64 device_clock;
 std_bool aarch32_enabled;
+uint32 end_reason;
+
+/* A machine beside others: the process goes on. */
+void armv8a_device_tree_end(uint32 reason)
+{
+	end_reason = reason;
+}
 
 /* ------------------------------------------------------------------ */
 /* What the processor needs from the simulator */

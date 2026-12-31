@@ -1,5 +1,6 @@
 #include "device_host.h"
 #include "a64_jit.h"
+#include "arm_common/arm_gicv2.h"
 #include "bus.h"
 #include "cpu.h"
 #include "concrete_executor/target/dbg_target_serial.h"
@@ -14,8 +15,8 @@
 #include <string.h>
 
 #define SPI 0U
-#define SPI_BASE 32U
-#define SPI_NUM 224U		/* a GIC-400 with 256 interrupts */
+#define SPI_BASE GICV2_PRIVATE_NUM
+#define SPI_NUM (GICV2_INTERRUPTS_MAX - SPI_BASE)
 
 static Std_ReturnType device_read(void *instance, CoreIdType core_id, uint64 offset, uint32 size, uint32 *value)
 {
@@ -71,23 +72,43 @@ void armv8a_host_mmio_unregister(void *target, AthrillDeviceMmioToken token)
 	devices[token.value].ops = NULL;
 }
 
-/*
- * <0 number flags>: an SPI of the GIC. Its trigger is what software writes to GICD_ICFGR.
- * <bank number>: a line of the BCM2837's controller, which has levels only
- */
-sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+/* <0 number flags>: an SPI of the GIC. Its trigger is what software writes to GICD_ICFGR. */
+static sint32 resolve_gic(Armv8aDeviceState *device, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
 {
-	(void)target;
-	if ((spec->cell_count == 2U) && (spec->cells[1] < BCM2837_BANK_LINES)
-		&& (((spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1]) < BCM2837_LINES)) {
-		line->value = (spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1];
-		return 0;
-	}
 	if ((spec->cell_count != 3U) || (spec->cells[0] != SPI) || (spec->cells[1] >= SPI_NUM)) {
 		return -1;
 	}
 	line->value = SPI_BASE + spec->cells[1];
+	if (line->value > device->highest_spi) {
+		device->highest_spi = (uint32)line->value;
+	}
 	return 0;
+}
+
+/* <bank number>: a line of the BCM2837's controller, which has levels only */
+static sint32 resolve_bcm2837(const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+{
+	if ((spec->cell_count != 2U) || (spec->cells[0] >= BCM2837_BANKS)
+		|| (spec->cells[1] >= ((spec->cells[0] == 0U) ? BCM2837_BANK0_LINES : BCM2837_BANK_LINES))) {
+		return -1;
+	}
+	line->value = (spec->cells[0] * BCM2837_BANK_LINES) + spec->cells[1];
+	return 0;
+}
+
+/* What the numbers mean depends on the controller that the interrupt goes to. */
+sint32 armv8a_host_irq_resolve(void *target, const AthrillDeviceSpecifier *spec, AthrillDeviceIrqLine *line)
+{
+	if (spec->provider_compatible == NULL) {
+		return -1;
+	}
+	if ((strcmp(spec->provider_compatible, "arm,gic-400") == 0) || (strcmp(spec->provider_compatible, "arm,cortex-a15-gic") == 0)) {
+		return resolve_gic(target, spec, line);
+	}
+	if (strcmp(spec->provider_compatible, "brcm,bcm2836-armctrl-ic") == 0) {
+		return resolve_bcm2837(spec, line);
+	}
+	return -1;
 }
 
 sint32 armv8a_host_irq_set(void *target, AthrillDeviceIrqLine line, std_bool asserted)

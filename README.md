@@ -3,15 +3,15 @@
 [![ctest](https://github.com/hakoniwalab/athrill-target-armv8a/actions/workflows/ctest.yml/badge.svg)](https://github.com/hakoniwalab/athrill-target-armv8a/actions/workflows/ctest.yml)
 
 **The Raspberry Pi OS of your SD card starts on an emulated Raspberry Pi Zero 2 W, with its own kernel, drivers and
-settings.** Log in on the serial console or with ssh. The card is only read. With `--board pi4` it starts on a
-Raspberry Pi 4.
+settings.** Log in on the serial console or with ssh. The card is only read. With `--board pi4` or `--board pi5` it
+starts on a Raspberry Pi 4 or 5.
 
 On macOS or Linux, run `python3 tools/raspberry_pi_os/boot.py my-card.img` after building, or with a
 [downloaded](#download) `athrill3`. A whole `.img.xz` works too.
 Use `--user me` for a new system. The guest writes to `raspberry-pi/card.img`. With ssh enabled, use `127.0.0.1:2222`.
 Use `--screen` for VNC at `127.0.0.1:5901`, `--wifi` for the open 2.4 GHz `athrill` network, `--bluetooth` or `--can`.
 
-This is the Armv8-A (Cortex-A53 and Cortex-A72) target of [Athrill](https://github.com/toppers/athrill), a lightweight
+This is the Armv8-A (Cortex-A53, Cortex-A72 and Cortex-A76) target of [Athrill](https://github.com/toppers/athrill), a lightweight
 emulator with an exact virtual clock. With cores taking turns, the same virtual-time inputs give the same run.
 
 ## Where to start
@@ -22,6 +22,7 @@ emulator with an exact virtual clock. With cores taking turns, the same virtual-
 | **Start IEx on a Nerves SD card image** | [Nerves on the Zero 2 W and Pi 4](docs/nerves.md) (macOS, Linux) |
 | Try it without building | [Download](#download) |
 | Build `athrill3` and run a first program | [Build and test](#build-and-test) |
+| Save a running machine and go on from there | [Snapshots](docs/snapshot.md) |
 | Know how it works, and how it is checked | [docs/design.md](docs/design.md), [docs/testing.md](docs/testing.md) |
 
 ## What runs
@@ -30,10 +31,11 @@ emulator with an exact virtual clock. With cores taking turns, the same virtual-
 | --- | --- |
 | Raspberry Pi Zero 2 W | Raspberry Pi OS Lite (64-bit) from the image of an SD card: four cores, SD card, serial console, GPIO, SPI, I2C, PWM, Ethernet (a W5500 on SPI), Wi-Fi to an open access point, Bluetooth LE between machines, CAN (an MCP2515 on SPI), a screen with keyboard and mouse for a VNC viewer. 32-bit programs (`armhf`) run on the 64-bit system |
 | Raspberry Pi 4 | Raspberry Pi OS Lite (64-bit) from the image of an SD card ([how](docs/raspberry-pi-os.md#raspberry-pi-4)): four cores, SD card, serial console, GPIO, SPI, I2C, PWM and Ethernet by a W5500 on SPI, not the board's own. Also Raspberry Pi's Linux 6.12.123 with BusyBox, built for the tests, with up to four cores and virtio Ethernet. The [Raspberry Pi Mouse driver](docs/testing.md#the-raspberry-pi-mouses-driver) uses GPIO, SPI, I2C and PWM with its board number set to 4 |
+| Raspberry Pi 5 | Raspberry Pi OS Lite (64-bit) with its default kernel of 16 KiB pages, from the image of an SD card ([how](docs/raspberry-pi-os.md#raspberry-pi-5)): four cores, SD card, serial console, and behind PCIe the RP1 with its GPIO, UART 0, I2C 1, SPI 0, PWM 0, DMA and Ethernet; Wi-Fi to an open access point, Bluetooth LE |
 | QEMU's `virt` | the same Linux, for comparison with QEMU |
 | None, or one of your own from a Devicetree | bare-metal programs and a two-task OS, with A64, A32 and T32 code |
 
-`virt` and Pi 4 use a GIC. The Zero 2 W uses BCM2837 interrupts and 448 MiB of RAM. It also boots the small Linux
+`virt`, Pi 4 and Pi 5 use a GIC. The Zero 2 W uses BCM2837 interrupts and 448 MiB of RAM. It also boots the small Linux
 image with virtio Ethernet. Raspberry Pi OS uses the W5500 by default. See [Linux](docs/testing.md#linux-testlinux).
 
 Not there: the GPU, the camera, sound, WPA and 5 GHz Wi-Fi, Classic Bluetooth, and a 32-bit Raspberry Pi OS. The whole
@@ -46,11 +48,28 @@ Up to four cores run (`-c 4`). By default they take turns on one host thread. On
 build can run each core in its own thread with `DEBUG_FUNC_PARALLEL_CORES 1`. This experimental mode tests concurrency.
 Runs can differ in timing and order ([design](docs/design.md#cores-in-threads-of-their-own-experimental)).
 
+### Raspberry Pi 5
+
+```bash
+python3 tools/raspberry_pi_os/boot.py --board pi5 --dir raspberry-pi-5 --user me my-download.img.xz
+```
+
+- **Start:** the unchanged system comes to its login prompt on the serial console, runs commands and powers off.
+- **GPIO:** `gpioset`, `gpioget` and `gpiomon` work with the pins of the RP1.
+- **Ethernet and ssh:** the board's own Ethernet gets its address by DHCP. `ssh -p 2222 me@127.0.0.1` leads to the system.
+- **Wi-Fi and Bluetooth LE:** `--wifi` and `--bluetooth` switch them on. The system's own driver joins the open network `athrill`.
+  Networks with a password are not supported on any board: remove the password setting in the guest.
+
+USB and the display are not there yet. The release `v0.1.1` does not have this
+board: [build](#build-and-test) `athrill3`. See
+[Raspberry Pi 5](docs/raspberry-pi-os.md#raspberry-pi-5).
+
 ## Download
 
 [The release](https://github.com/hakoniwalab/athrill-target-armv8a/releases) has `athrill3` for macOS 14 or later on
 Apple silicon (`macos-arm64`), Linux x86_64 with glibc 2.39 or later (`linux-x86_64`, Ubuntu 24.04) and Windows 10 or 11
-(`windows-x64`), with the JIT and tick skip built in. In an empty directory (on Windows, in Git Bash):
+(`windows-x64`), with the JIT and tick skip built in. The ready-made programs are those of `v0.1.1`; `v0.2.0` is source
+only: [build](#build-and-test) it. In an empty directory (on Windows, in Git Bash):
 
 ```bash
 NAME=athrill3-armv8a-v0.1.1-macos-arm64		# or -linux-x86_64, -windows-x64
@@ -106,6 +125,8 @@ Run the first program:
 ./build/athrill3 -c1 -m test/hello/memory.txt -t 3000000 test/hello/hello.elf
 ```
 
+`-t` is a limit in clocks: the run ends there with exit status 1, here and in the examples below.
+
 A board comes from a Devicetree, which the device configuration names
 (`DEVICE_CONFIG_DEVICE_TREE <file>.dtb`, the path from the directory Athrill
 starts in). Without one there is no interrupt controller. An example is
@@ -151,7 +172,8 @@ the devices that support it are asked again only when their next event is due.
 
 ## Documents
 
-- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start Raspberry Pi OS from your SD card on the Zero 2 W or the Raspberry Pi 4
+- [docs/raspberry-pi-os.md](docs/raspberry-pi-os.md): start Raspberry Pi OS from your SD card on the Zero 2 W, the Raspberry Pi 4 or 5
+- [docs/snapshot.md](docs/snapshot.md): save a running machine and go on from there, and what cannot be saved yet
 - [docs/design.md](docs/design.md): how an instruction runs, and the sources
 - [docs/testing.md](docs/testing.md): how to run the tests, from single instructions to Linux on several cores
 

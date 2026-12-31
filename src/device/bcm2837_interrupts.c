@@ -14,7 +14,7 @@
 #include <string.h>
 
 #define CORES 4U
-#define BANKS 3U
+#define BANKS BCM2837_BANKS
 #define BANK0_LINES 0xFFU
 
 /* The controller of the cores: offsets; one register for each core, or four mailboxes for each */
@@ -253,6 +253,42 @@ Std_ReturnType armv8a_bcm2837_attach(uint64 local, uint64 devices)
 	memset(device->bcm2837, 0, sizeof(*device->bcm2837));
 	update_cores(device->bcm2837);
 	return STD_E_OK;
+}
+
+static void controller_fields(struct Armv8aBcm2837Tag *c, const AthrillStateIo *io)
+{
+	uint32 i;
+	uint32 j;
+
+	for (i = 0U; i < (IRQ_SOURCE / 4U); i++) {	/* the ones behind it are not kept */
+		ATHRILL_STATE_U32(io, c, local[i], UINT32_MAX);
+	}
+	for (i = 0U; i < CORES; i++) {
+		ATHRILL_STATE_U32(io, c, timers[i], ENABLED_IRQS);
+		for (j = 0U; j < 4U; j++) {
+			ATHRILL_STATE_U32(io, c, mailboxes[i][j], UINT32_MAX);
+		}
+	}
+	for (i = 0U; i < BANKS; i++) {
+		ATHRILL_STATE_U32(io, c, lines[i], UINT32_MAX);
+		ATHRILL_STATE_U32(io, c, enabled[i], (i == 0U) ? BANK0_LINES : UINT32_MAX);
+	}
+	ATHRILL_STATE_U32(io, c, fiq_control, 0xFFU);
+}
+
+void armv8a_bcm2837_state(const AthrillStateParts *parts)
+{
+	const AthrillStateIo *io;
+
+	if (parts->mode == ATHRILL_STATE_LOADED) {
+		update_cores(this_controller());
+		return;
+	}
+	io = parts->begin(parts->context, "interrupts", "", "brcm,bcm2836-armctrl-ic", 1U);
+	if (io != NULL) {
+		controller_fields(this_controller(), io);
+		parts->end(parts->context);
+	}
 }
 
 void armv8a_bcm2837_destroy(void)

@@ -9,7 +9,7 @@
 #include "a64_sysreg.h"
 
 #define ATHRILL_TARGET_ARCH "Armv8-A (AArch64)"
-#define ATHRILL_TARGET_VERSION "0.1.1"
+#define ATHRILL_TARGET_VERSION "0.2.0"
 
 typedef enum {
 	CpuMemoryAccess_NONE = 0,
@@ -133,7 +133,10 @@ typedef struct {
 	std_bool valid;
 	uint64 address;
 	uint32 size;
-	const uint8 *host;	/* NULL: not in the host's memory */
+	union {
+		const uint8 *host;	/* NULL: not in the host's memory */
+		uint64 physical;	/* instead, while a snapshot is loaded (armv8a_state.c) */
+	};
 	uint8 data[16];
 } Armv8aExclusiveMonitor;
 
@@ -151,6 +154,18 @@ typedef struct {
 	uint64 system[A64_SYSREG_NUM];
 } CpuRegisterType;
 
+typedef enum {
+	ARMV8A_CORTEX_A72 = 0,
+	ARMV8A_CORTEX_A53,
+	ARMV8A_CORTEX_A76,
+} Armv8aProcessor;
+
+typedef enum {
+	ARMV8A_POWER_ON = 0,
+	ARMV8A_POWER_OFF,
+	ARMV8A_POWER_STARTING,
+} Armv8aPower;
+
 typedef struct TargetCoreTypeTag {
 	CoreIdType core_id;
 	CpuRegisterType reg;
@@ -167,11 +182,13 @@ typedef struct TargetCoreTypeTag {
 	uint32 interrupt_lines;	/* the physical interrupts, as bits of PSTATE.<A,I,F> */
 	std_bool interrupts;	/* any interrupt, physical or virtual, may be pending */
 	uint32 counter_hz;	/* of the system counter */
+	Armv8aProcessor processor;
 	uint32 timer_lines;	/* the timers' interrupts, a bit for each A64TimerType */
 	std_bool is_halt;
 	const char *fault;	/* why the simulator stopped the core; NULL: running */
 	uint64 fault_address;
 	std_bool aarch32_el0;
+	Armv8aPower power;
 	uint64 code_address;	/* armv8a_code_address() of the page of the pc; NONE: to be looked up */
 	uint64 code_physical;
 	Armv8aDecodePage *code_page;	/* NULL: not in the decode cache */
