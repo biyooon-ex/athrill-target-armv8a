@@ -19,6 +19,23 @@
 #define IMM(value) athrill_jit_imm((sint64)(value))
 #define PC athrill_jit_core((uint32)offsetof(TargetCoreType, reg.pc), 8U)
 
+/* X[n, size * 8]: register 31 is zero */
+static inline AthrillJitOperand a64_jit_xzr(uint32 n, uint32 size)
+{
+	if (n == A64_REG_ZR) {
+		return IMM(0);
+	}
+	return athrill_jit_core((uint32)(offsetof(TargetCoreType, reg.x) + (8U * n)), (uint8)size);
+}
+
+/* X[d, size * 8] = value: the upper half of the register becomes zero for 4 bytes. */
+static inline void a64_jit_write_xzr(A64JitEmitter *e, uint32 d, AthrillJitOperand value)
+{
+	if (d != A64_REG_ZR) {
+		athrill_jit_mov(e->b, a64_jit_xzr(d, 8U), value);
+	}
+}
+
 /* PSTATE.<N,Z,C,V> as one word: a byte for each flag */
 #define FLAGS athrill_jit_core((uint32)offsetof(TargetCoreType, reg.flags), 4U)
 #define FLAG_N 0x00000001U

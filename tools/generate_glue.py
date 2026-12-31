@@ -94,11 +94,13 @@ BARRIERS = {"DMB": "memory_barrier", "DSB": "memory_barrier", "ISB": "synchroniz
 
 def has_translation(entry, functions):
     # These pseudo-code functions also serve instructions that still call the executor.
-    if entry.kind == "simd_integer" and entry.id.split("_")[0] not in ("ADD", "SUB"):
-        return False
-    if entry.kind == "simd_shift" and entry.id.split("_")[0] not in ("SHL", "USHR", "USRA", "SLI", "SRI"):
-        return False
-    return entry.call in functions
+    operations = {
+        "simd_integer": ("ADD", "SUB", "CMEQ", "CMHS", "CMHI", "CMGE", "CMGT", "CMTST"),
+        "simd_unary": ("CMEQ", "CMGE", "CMGT", "CMLE", "CMLT"),
+        "simd_shift": ("SHL", "USHR", "USRA", "SLI", "SRI"),
+        "fp_unary": ("FMOV",),
+    }
+    return entry.call in functions and (entry.kind not in operations or entry.id.split("_")[0] in operations[entry.kind])
 
 
 def jit_text(fields):

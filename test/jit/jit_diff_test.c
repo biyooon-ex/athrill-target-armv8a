@@ -793,7 +793,11 @@ static uint32 run_two_cores(const CpuRegisterType *reset)
 /* ------------------------------------------------------------------ */
 /* A64 SIMD */
 
-typedef enum { SIMD_LOGICAL, SIMD_INTEGER, SIMD_SHIFT } SimdForm;
+typedef enum {
+	SIMD_LOGICAL, SIMD_INTEGER, SIMD_SHIFT, SIMD_ZERO, SIMD_EXT,
+	SIMD_DUP, SIMD_COPY, SIMD_INS, SIMD_SMOV_W, SIMD_SMOV_X, SIMD_UMOV_W, SIMD_UMOV_X,
+	SIMD_REGISTER, SIMD_FP_IMM, SIMD_IMM_LSL32, SIMD_IMM_LSL16, SIMD_IMM_MSL, SIMD_IMM, SIMD_IMM_FIXED,
+} SimdForm;
 
 static const struct {
 	uint32 id;
@@ -822,38 +826,174 @@ static const struct {
 	{ A64_USHR_asisdshf_R, 0x7F000400U, SIMD_SHIFT },
 	{ A64_USRA_asisdshf_R, 0x7F001400U, SIMD_SHIFT },
 	{ A64_SRI_asisdshf_R, 0x7F004400U, SIMD_SHIFT },
+	{ A64_EXT_asimdext_only, 0x2E000000U, SIMD_EXT },
+	{ A64_DUP_asisdone_only, 0x5E000400U, SIMD_COPY },
+	{ A64_DUP_asimdins_DV_v, 0x0E000400U, SIMD_DUP },
+	{ A64_DUP_asimdins_DR_r, 0x0E000C00U, SIMD_DUP },
+	{ A64_INS_asimdins_IR_r, 0x4E001C00U, SIMD_COPY },
+	{ A64_INS_asimdins_IV_v, 0x6E000400U, SIMD_INS },
+	{ A64_SMOV_asimdins_W_w, 0x0E002C00U, SIMD_SMOV_W },
+	{ A64_SMOV_asimdins_X_x, 0x4E002C00U, SIMD_SMOV_X },
+	{ A64_UMOV_asimdins_W_w, 0x0E003C00U, SIMD_UMOV_W },
+	{ A64_UMOV_asimdins_X_x, 0x4E083C00U, SIMD_UMOV_X },
+	{ A64_FMOV_32S_float2int, 0x1E260000U, SIMD_REGISTER },
+	{ A64_FMOV_S32_float2int, 0x1E270000U, SIMD_REGISTER },
+	{ A64_FMOV_64D_float2int, 0x9E660000U, SIMD_REGISTER },
+	{ A64_FMOV_D64_float2int, 0x9E670000U, SIMD_REGISTER },
+	{ A64_FMOV_64VX_float2int, 0x9EAE0000U, SIMD_REGISTER },
+	{ A64_FMOV_V64I_float2int, 0x9EAF0000U, SIMD_REGISTER },
+	{ A64_FMOV_S_floatdp1, 0x1E204000U, SIMD_REGISTER },
+	{ A64_FMOV_S_floatimm, 0x1E201000U, SIMD_FP_IMM },
+	{ A64_FMOV_D_floatdp1, 0x1E604000U, SIMD_REGISTER },
+	{ A64_FMOV_D_floatimm, 0x1E601000U, SIMD_FP_IMM },
+	{ A64_MOVI_asimdimm_L_sl, 0x0F000400U, SIMD_IMM_LSL32 },
+	{ A64_MOVI_asimdimm_L_hl, 0x0F008400U, SIMD_IMM_LSL16 },
+	{ A64_MOVI_asimdimm_M_sm, 0x0F00C400U, SIMD_IMM_MSL },
+	{ A64_MOVI_asimdimm_N_b, 0x0F00E400U, SIMD_IMM },
+	{ A64_MOVI_asimdimm_D_ds, 0x2F00E400U, SIMD_IMM_FIXED },
+	{ A64_MOVI_asimdimm_D2_d, 0x6F00E400U, SIMD_IMM_FIXED },
+	{ A64_MVNI_asimdimm_L_sl, 0x2F000400U, SIMD_IMM_LSL32 },
+	{ A64_MVNI_asimdimm_L_hl, 0x2F008400U, SIMD_IMM_LSL16 },
+	{ A64_MVNI_asimdimm_M_sm, 0x2F00C400U, SIMD_IMM_MSL },
+	{ A64_ORR_asimdimm_L_sl, 0x0F001400U, SIMD_IMM_LSL32 },
+	{ A64_ORR_asimdimm_L_hl, 0x0F009400U, SIMD_IMM_LSL16 },
+	{ A64_BIC_asimdimm_L_sl, 0x2F001400U, SIMD_IMM_LSL32 },
+	{ A64_BIC_asimdimm_L_hl, 0x2F009400U, SIMD_IMM_LSL16 },
+	{ A64_FMOV_asimdimm_S_s, 0x0F00F400U, SIMD_IMM },
+	{ A64_FMOV_asimdimm_D2_d, 0x6F00F400U, SIMD_IMM_FIXED },
+	{ A64_CMEQ_asimdsame_only, 0x2E208C00U, SIMD_INTEGER },
+	{ A64_CMEQ_asisdsame_only, 0x7EE08C00U, SIMD_INTEGER },
+	{ A64_CMHS_asimdsame_only, 0x2E203C00U, SIMD_INTEGER },
+	{ A64_CMHS_asisdsame_only, 0x7EE03C00U, SIMD_INTEGER },
+	{ A64_CMHI_asimdsame_only, 0x2E203400U, SIMD_INTEGER },
+	{ A64_CMHI_asisdsame_only, 0x7EE03400U, SIMD_INTEGER },
+	{ A64_CMGE_asimdsame_only, 0x0E203C00U, SIMD_INTEGER },
+	{ A64_CMGE_asisdsame_only, 0x5EE03C00U, SIMD_INTEGER },
+	{ A64_CMGT_asimdsame_only, 0x0E203400U, SIMD_INTEGER },
+	{ A64_CMGT_asisdsame_only, 0x5EE03400U, SIMD_INTEGER },
+	{ A64_CMTST_asimdsame_only, 0x0E208C00U, SIMD_INTEGER },
+	{ A64_CMTST_asisdsame_only, 0x5EE08C00U, SIMD_INTEGER },
+	{ A64_CMEQ_asimdmisc_Z, 0x0E209800U, SIMD_ZERO },
+	{ A64_CMEQ_asisdmisc_Z, 0x5EE09800U, SIMD_ZERO },
+	{ A64_CMGE_asimdmisc_Z, 0x2E208800U, SIMD_ZERO },
+	{ A64_CMGE_asisdmisc_Z, 0x7EE08800U, SIMD_ZERO },
+	{ A64_CMGT_asimdmisc_Z, 0x0E208800U, SIMD_ZERO },
+	{ A64_CMGT_asisdmisc_Z, 0x5EE08800U, SIMD_ZERO },
+	{ A64_CMLE_asimdmisc_Z, 0x2E209800U, SIMD_ZERO },
+	{ A64_CMLE_asisdmisc_Z, 0x7EE09800U, SIMD_ZERO },
+	{ A64_CMLT_asimdmisc_Z, 0x0E20A800U, SIMD_ZERO },
+	{ A64_CMLT_asisdmisc_Z, 0x5EE0A800U, SIMD_ZERO },
 };
 
-/* Four alias patterns per arrangement, then advance the immediate. The
- * seven vector arrangements end at 2D (1D is reserved). Scalar encodings
- * fix the size at D and already have bit 30 set. */
+/* Visit each arrangement and index with all four alias patterns. For
+ * INS, advance the source index independently of the destination. */
+static uint32 simd_copy_fields(SimdForm form, uint32 number)
+{
+	uint32 sizes = (form == SIMD_SMOV_W) ? 2U : 4U;
+	uint32 size;
+	uint32 index;
+	uint32 fields;
+
+	if ((form == SIMD_SMOV_X) || (form == SIMD_UMOV_W)) {
+		sizes = 3U;
+	}
+	size = (form == SIMD_UMOV_X) ? 3U : number % sizes;
+	index = (number / sizes) % (16U >> size);
+	fields = ((2U * index + 1U) << size) << 16U;
+	if (form == SIMD_INS) {
+		uint32 source = (index + number / (16U * sizes)) % (16U >> size);
+
+		fields |= source << (11U + size);
+	}
+	return fields;
+}
+
 static uint32 simd_instruction(uint32 index, uint32 number)
 {
 	uint32 base = simd[index].base;
 	SimdForm form = simd[index].form;
 	std_bool scalar = (base & (1U << 28U)) != 0U;
 	uint32 arrangements = scalar ? 1U : (form == SIMD_LOGICAL ? 2U : 7U);
-	uint32 arrangement = (number / 4U) % arrangements;
+	uint32 step = number / 4U;
+	uint32 arrangement = step % arrangements;
 	uint32 size = scalar ? 3U : arrangement / 2U;
 	uint32 Q = (arrangement & 1U) || (size == 3U);
-	uint32 d = random_below(32U);
+	uint32 d = (number % 32U == 0U) ? A64_REG_ZR : random_below(32U);
 	uint32 n = (number & 1U) ? d : random_below(32U);
 	uint32 m = (number & 2U) ? d : random_below(32U);
-	uint32 fields = m << 16U;
+	uint32 fields = 0U;
 
-	if (form == SIMD_SHIFT) {
+	if (number % 32U == 0U) {
+		n = A64_REG_ZR;
+	}
+	switch (form) {
+	case SIMD_SHIFT: {
 		uint32 bits = 8U << size;
-		uint32 offset = (number / (4U * arrangements)) % bits;
+		uint32 offset = (step / arrangements) % bits;
 
 		fields = (bits + offset) << 16U;
+		break;
 	}
-	else if (form == SIMD_INTEGER) {
-		fields |= size << 22U;
+	case SIMD_INTEGER:
+	case SIMD_ZERO:
+		fields = size << 22U;
+		if (form == SIMD_INTEGER) {
+			fields |= m << 16U;
+		}
+		break;
+	case SIMD_LOGICAL:
+		fields = m << 16U;
+		break;
+	case SIMD_EXT:
+		/* Eight positions for 8B, then sixteen for 16B. */
+		Q = (step % 24U) >= 8U;
+		fields = (m << 16U) | (((step % 24U) - 8U * Q) << 11U);
+		break;
+	case SIMD_DUP:
+		fields = simd_copy_fields(form, step / 2U);
+		Q = (step & 1U) || (((step / 2U) % 4U) == 3U);
+		break;
+	case SIMD_COPY:
+	case SIMD_INS:
+	case SIMD_SMOV_W:
+	case SIMD_SMOV_X:
+	case SIMD_UMOV_W:
+	case SIMD_UMOV_X:
+		fields = simd_copy_fields(form, step);
+		Q = 0U;
+		break;
+	case SIMD_REGISTER:
+		Q = 0U;
+		break;
+	case SIMD_FP_IMM:
+		Q = 0U;
+		fields = (number & 255U) << 13U;
+		n = 0U;
+		break;
+	case SIMD_IMM_LSL32:
+	case SIMD_IMM_LSL16:
+	case SIMD_IMM_MSL:
+	case SIMD_IMM:
+	case SIMD_IMM_FIXED:
+		/* Sweep imm8 for each Q and each permitted shift in cmode. */
+		Q = (form != SIMD_IMM_FIXED) && ((number >> 8U) & 1U);
+		fields = ((number & 0xE0U) << 11U) | ((number & 31U) << 5U);
+		if (form == SIMD_IMM_LSL32) {
+			fields |= ((number >> 9U) & 3U) << 13U;
+		}
+		else if (form == SIMD_IMM_LSL16) {
+			fields |= ((number >> 9U) & 1U) << 13U;
+		}
+		else if (form == SIMD_IMM_MSL) {
+			fields |= ((number >> 9U) & 1U) << 12U;
+		}
+		n = 0U;
+		break;
 	}
 	return base | (Q << 30U) | fields | (n << 5U) | d;
 }
 
-static void simd_registers(CpuRegisterType *reg, uint32 number)
+static void simd_registers(CpuRegisterType *reg, uint32 number, uint32 insn, SimdForm form)
 {
 	static const uint64 edges[] = {
 		0U, 1U, ~0ULL, 0x0101010101010101ULL, 0x7F7F7F7F7F7F7F7FULL, 0x8080808080808080ULL,
@@ -864,8 +1004,36 @@ static void simd_registers(CpuRegisterType *reg, uint32 number)
 	uint32 j;
 
 	for (i = 0U; i < 32U; i++) {
+		if (i < A64_REG_ZR) {
+			reg->x[i] = random64();
+		}
 		for (j = 0U; j < 2U; j++) {
 			reg->v[i].part[j] = (number % 4U == 0U) ? edges[random_below(sizeof(edges) / sizeof(edges[0]))] : random64();
+		}
+	}
+	if ((form == SIMD_INTEGER) || (form == SIMD_ZERO)) {
+		uint32 bits = 8U << ((insn >> 22U) & 3U);
+		uint64 sign = 1ULL << (bits - 1U);
+		uint64 mask = A64Ones(bits);
+		uint64 lanes[] = { 0U, sign - 1U, sign, mask, 1U };
+		uint32 n = (insn >> 5U) & 31U;
+		uint32 m = (insn >> 16U) & 31U;
+
+		for (j = 0U; j < 2U; j++) {
+			for (i = 0U; i < 64U; i += bits) {
+				uint64 a = lanes[random_below(5U)];
+				uint64 b = lanes[random_below(5U)];
+
+				if (random_below(2U) == 0U) {
+					reg->v[n].part[j] = (reg->v[n].part[j] & ~(mask << i)) | (a << i);
+					if (form == SIMD_INTEGER) {
+						reg->v[m].part[j] = (reg->v[m].part[j] & ~(mask << i)) | (b << i);
+					}
+				}
+				if ((form == SIMD_INTEGER) && (random_below(4U) == 0U)) {
+					reg->v[m].part[j] = (reg->v[m].part[j] & ~(mask << i)) | (reg->v[n].part[j] & (mask << i));
+				}
+			}
 		}
 	}
 	reg->system[A64_SYSREG_FPSR] = random64();
@@ -970,7 +1138,7 @@ static uint32 run_simd(const CpuRegisterType *reset)
 
 		for (count = 0U; count < 2048U; count++) {
 			insn = simd_instruction(i, count);
-			simd_registers(&reg, count);
+			simd_registers(&reg, count, insn, simd[i].form);
 			if (!simd_case(&reg, simd[i].id, insn, 0U)) {
 				return 1U;
 			}
