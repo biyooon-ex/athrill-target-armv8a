@@ -67,7 +67,8 @@ board: [build](#build-and-test) `athrill3`. See
 
 [The release](https://github.com/hakoniwalab/athrill-target-armv8a/releases) has `athrill3` for macOS 14 or later on
 Apple silicon (`macos-arm64`), Linux x86_64 with glibc 2.39 or later (`linux-x86_64`, Ubuntu 24.04) and Windows 10 or 11
-(`windows-x64`), with the JIT and tick skip built in. In an empty directory (on Windows, in Git Bash):
+(`windows-x64`), with the JIT and tick skip built in. The ready-made programs are those of `v0.1.1`; `v0.2.0` is source
+only: [build](#build-and-test) it. In an empty directory (on Windows, in Git Bash):
 
 ```bash
 NAME=athrill3-armv8a-v0.1.1-macos-arm64		# or -linux-x86_64, -windows-x64
