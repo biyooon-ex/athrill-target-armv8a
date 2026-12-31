@@ -123,6 +123,8 @@ Run the first program:
 ./build/athrill3 -c1 -m test/hello/memory.txt -t 3000000 test/hello/hello.elf
 ```
 
+`-t` is a limit in clocks: the run ends there with exit status 1, here and in the examples below.
+
 A board comes from a Devicetree, which the device configuration names
 (`DEVICE_CONFIG_DEVICE_TREE <file>.dtb`, the path from the directory Athrill
 starts in). Without one there is no interrupt controller. An example is
