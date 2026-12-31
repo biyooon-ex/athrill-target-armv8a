@@ -3,6 +3,7 @@
  * the exceptions.
  */
 #include "armv8a_memory.h"
+#include "armv8a_atomic.h"
 #include "a64_jit.h"
 #include "arm_common/a64_pseudo_mmu.h"
 #include "bus.h"
@@ -376,6 +377,52 @@ static uint64 atomic_result(A64MemAtomicOp op, uint32 size, uint64 old, uint64 o
 	}
 }
 
+/* Two loads may see different writes. Even a failed CASP must confirm
+ * the pair it returns, by swapping it for itself. */
+static void atomic_pair(uint8 *host, const uint64 operand[2], const uint64 expected[2], uint64 old[2])
+{
+	const uint64 *value;
+
+	do {
+		old[0] = armv8a_atomic_load(host, 8U);
+		old[1] = armv8a_atomic_load(host + 8U, 8U);
+		value = ((old[0] == expected[0]) && (old[1] == expected[1])) ? operand : old;
+	} while (!compare_and_swap_16(host, old, value));
+}
+
+static void atomic_word(uint8 *host, uint32 size, A64MemAtomicOp op, uint64 operand, uint64 expected, uint64 *old)
+{
+	uint64 value;
+
+	do {
+		*old = armv8a_atomic_load(host, size);
+		if ((op == A64MemAtomic_CAS) && (*old != expected)) {
+			return;
+		}
+		value = atomic_result(op, size, *old, operand);
+	} while (!armv8a_compare_and_swap(host, size, *old, value));
+}
+
+static Std_ReturnType parallel_atomic(TargetCoreType *core, uint64 address, uint32 size, A64MemAtomicOp op,
+	const uint64 operand[2], const uint64 expected[2], uint64 old[2])
+{
+	uint8 *host = armv8a_memory_pointer(core, address, size, A64AccessType_NORMAL, FALSE);
+
+	if ((host == NULL) || (host != armv8a_memory_pointer(core, address, size, A64AccessType_NORMAL, TRUE))
+		|| ((size == 16U) && (HAS_SWAP_16 == 0))) {
+		return ARMV8A_E_ORDER;
+	}
+	if (size == 16U) {
+		atomic_pair(host, operand, expected, old);
+	}
+	else {
+		old[1] = 0U;
+		atomic_word(host, size, op, operand[0], expected[0], &old[0]);
+	}
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
+	return STD_E_OK;
+}
+
 /* An aligned atomic access fits in one page. Check both permissions even
  * for a compare that fails, before reading the data or calling the bus. */
 static Std_ReturnType atomic_prepare(TargetCoreType *core, uint64 address, uint32 size, PartType *part, std_bool *writable)
@@ -384,9 +431,6 @@ static Std_ReturnType atomic_prepare(TargetCoreType *core, uint64 address, uint3
 	Armv8aTlbEntry *entry;
 	uint32 fault;
 
-	if ((address & (size - 1U)) != 0U) {
-		return a64_data_abort(core, address, A64_FSC_ALIGNMENT, FALSE);
-	}
 	fault = look_up(core, el, address, A64Permission_READ, &entry);
 	if (fault != A64_FSC_NONE) {
 		return a64_data_abort(core, address, fault, FALSE);
@@ -423,8 +467,11 @@ Std_ReturnType A64MemAtomic(TargetCoreType *core, uint64 address, uint32 size, A
 	uint64 value;
 	Std_ReturnType err;
 
+	if ((address & (size - 1U)) != 0U) {
+		return a64_data_abort(core, address, A64_FSC_ALIGNMENT, FALSE);
+	}
 	if (armv8a_is_parallel(core)) {
-		return ARMV8A_E_ORDER;
+		return parallel_atomic(core, address, size, op, operand, expected, old);
 	}
 	err = atomic_prepare(core, address, size, &part, &writable);
 	if (err != STD_E_OK) {
