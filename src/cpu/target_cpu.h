@@ -162,6 +162,7 @@ typedef enum {
 
 typedef enum {
 	ARMV8A_FEATURE_LRCPC,
+	ARMV8A_FEATURE_LSE,
 } Armv8aFeature;
 
 typedef enum {
@@ -213,7 +214,8 @@ typedef struct TargetCoreTypeTag {
 
 static inline std_bool armv8a_has_feature(const TargetCoreType *core, Armv8aFeature feature)
 {
-	return (feature == ARMV8A_FEATURE_LRCPC) && (core->processor == ARMV8A_CORTEX_A76);
+	return (core->processor == ARMV8A_CORTEX_A76)
+		&& ((feature == ARMV8A_FEATURE_LRCPC) || (feature == ARMV8A_FEATURE_LSE));
 }
 
 /*
