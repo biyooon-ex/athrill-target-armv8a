@@ -102,6 +102,7 @@ add_library(athrill_armv8a_cpu STATIC ${ARMV8A_JIT_SOURCES} ${ARMV8A_PARALLEL_SO
   src/cpu/decoder/a64_sysreg.c
   src/cpu/decoder/arm_decode.c
   src/cpu/decoder/thumb_decode.c
+  src/cpu/exec/a64_atomic.c
   src/cpu/exec/a64_exec.c
   src/cpu/exec/a64_gen.c
   src/cpu/exec/aarch32_exec.c
@@ -120,7 +121,7 @@ armv8a_target(athrill_armv8a_cpu)
 set_source_files_properties(src/cpu/config/cpu_config.c src/cpu/decoder/a64_decode.c src/cpu/decoder/a64_sysreg.c src/cpu/exec/aarch32_exec.c
   src/cpu/decoder/arm_decode.c src/cpu/exec/arm_gen.c src/cpu/exec/aarch32_system.c
   src/cpu/decoder/thumb_decode.c src/cpu/exec/thumb_gen.c src/cpu/exec/aarch32_memory.c
-  src/cpu/exec/armv8a_psci.c
+  src/cpu/exec/a64_atomic.c src/cpu/exec/armv8a_psci.c
   src/cpu/exec/a64_exec.c src/cpu/exec/a64_gen.c src/cpu/exec/armv8a_memory.c src/cpu/exec/armv8a_state.c src/cpu/exec/armv8a_system.c src/cpu/exec/armv8a_timer.c src/cpu/exec/armv8a_tlb.c
   PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 

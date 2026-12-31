@@ -85,8 +85,9 @@ static const RegisterValueType cortex_a53_values[] = {
 };
 
 /*
- * Cortex-A76 r4p1. Keep the other Cortex-A72 IDs: the simulator lacks Armv8.1
- * and later features such as LSE atomics, PAN, VHE, half-precision and dot product.
+ * Cortex-A76 r4p1. Keep the other Cortex-A72 IDs. Code built for this
+ * core can use the RAM atomics in a64_atomic.c. Do not advertise additional
+ * capabilities to the kernel (PAN, VHE and dot product are still missing).
  */
 static const RegisterValueType cortex_a76_values[] = {
 	{ A64_SYSREG_MIDR_EL1, 0x414FD0B1U },

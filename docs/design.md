@@ -9,7 +9,12 @@
 3. `src/cpu/exec/a64_gen.c` (generated from `tools/glue_table.py` and `tools/glue_table_fp.py`) turns the
    fields into the inputs of the instruction's pseudo-code. Every instruction
    of the decoder has an executor; the generator checks it.
-   `src/cpu/exec/a64_exec.c` has the few executors written by hand.
+   `src/cpu/exec/a64_exec.c` dispatches the hand-written executors. For words
+   outside the generated Armv8.0-A decoder, `src/cpu/exec/a64_atomic.c` checks
+   for Cortex-A76 instructions. LDAPR uses the stronger LDAR ordering. LSE
+   operations (CAS, CASP, SWP and the atomic arithmetic and bit operations)
+   run in order with other cores stopped. They require aligned, writable RAM.
+   The Cortex-A53 and Cortex-A72 still take an undefined instruction exception.
 4. The pseudo-code is athrill-arm-common's (`arm_common/a64_pseudo_*.h`). It
    reaches the registers and the memory through
    `src/cpu/exec/a64_target_profile.h`.

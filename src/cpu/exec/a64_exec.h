@@ -10,6 +10,9 @@
 /* From tools/glue_table.py (a64_gen.c); NULL where there is none. */
 extern const A64Executor a64_generated_executors[A64_ID_NUM];
 
+/* Cortex-A76 memory instructions outside the generated Armv8.0-A decoder. */
+Std_ReturnType exec_a76_atomic(TargetCoreType *core, uint32 insn);
+
 #ifdef ATHRILL_ENABLE_PARALLEL_CORES
 /* a64_find_executor() gives those of a64_parallel.c from now on, where there is one. */
 void a64_use_parallel_executors(void);

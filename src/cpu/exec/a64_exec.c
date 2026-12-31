@@ -1,6 +1,6 @@
 /*
- * The hand-written A64 executors: hints, barriers and prefetches. The others
- * are generated (a64_gen.c).
+ * The hand-written A64 executors and dispatch to a64_atomic.c for the Cortex-A76.
+ * The others are generated (a64_gen.c).
  */
 #include "a64_exec.h"
 #include "armv8a_psci.h"
@@ -45,7 +45,7 @@ static Std_ReturnType exec_no_operation(TargetCoreType *core, uint32 insn)
 }
 
 static const A64Executor a64_hand_executors[A64_ID_NUM] = {
-	[A64_UNDEFINED] = exec_undefined,
+	[A64_UNDEFINED] = exec_a76_atomic,
 	[A64_SMC_EX_exception] = exec_smc,
 	[A64_UDF_only_perm_undef] = exec_undefined,
 	[A64_HLT_EX_exception] = exec_undefined,

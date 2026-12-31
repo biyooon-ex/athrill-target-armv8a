@@ -1,6 +1,7 @@
-/* Identification registers as MRS reads them at EL2. */
+/* Processor identification, memory instructions and translation. */
 #include "../cpu_fixture.h"
 #include "std_cpu_ops.h"
+#include "a64_exec.h"
 #include "arm_common/a64_pseudo_mmu.h"
 #include "armv8a_system.h"
 #include <stdio.h>
@@ -79,6 +80,117 @@ static void test_processor(TargetCoreType *core, Armv8aProcessor processor)
 	check(core, A64_SYSREG_CCSIDR_EL1, 0U);
 }
 
+#define CHECK(actual, expected) do { \
+	uint64 got = (actual); \
+	uint64 want = (expected); \
+	if (got != want) { \
+		fprintf(stderr, "%d: %s = %llx, expected %llx\n", __LINE__, #actual, got, want); \
+		failures++; \
+	} \
+} while (0)
+
+static Std_ReturnType execute(TargetCoreType *core, uint32 insn)
+{
+	return a64_find_executor(insn)(core, insn);
+}
+
+static void test_atomics(TargetCoreType *core)
+{
+	/* X0 is the address, W1/X1 the operand and W2/X2 the destination. */
+	static const struct {
+		uint32 word;
+		uint64 before, operand, after, result;
+	} cases[] = {
+		{ 0x38BFC002U, 0xAB80U, 0U, 0xAB80U, 0x80U },	/* LDAPRB */
+		{ 0x78BFC002U, 0xAB8001U, 0U, 0xAB8001U, 0x8001U },	/* LDAPRH */
+		{ 0xB8BFC002U, 0x100000001ULL, 0U, 0x100000001ULL, 1U },	/* LDAPR W */
+		{ 0xF8BFC002U, 0x100000001ULL, 0U, 0x100000001ULL, 0x100000001ULL },	/* LDAPR X */
+		{ 0x38E10002U, 0xABFFU, 2U, 0xAB01U, 0xFFU },	/* LDADDALB */
+		{ 0x78611002U, 0xABFFFFU, 0x8001U, 0xAB7FFEU, 0xFFFFU },	/* LDCLRLH */
+		{ 0xB8A12002U, 5U, 3U, 6U, 5U },	/* LDEORA */
+		{ 0xF8213002U, 5U, 0x100000002ULL, 0x100000007ULL, 5U },	/* LDSET */
+		{ 0x38214002U, 0x80U, 1U, 1U, 0x80U },	/* LDSMAXB */
+		{ 0x38215002U, 1U, 0x80U, 0x80U, 1U },	/* LDSMINB */
+		{ 0x38216002U, 0x80U, 1U, 0x80U, 0x80U },	/* LDUMAXB */
+		{ 0x38217002U, 1U, 0x80U, 1U, 1U },	/* LDUMINB */
+		{ 0xF8E18002U, 11U, 42U, 42U, 11U },	/* SWPAL */
+		{ 0xF821001FU, 11U, 42U, 53U, UINT64_MAX },	/* STADD (Rt = XZR) */
+	};
+	uint8 *data = &memory[0x3000U];
+	uint64 *x = core->reg.x;
+	uint32 i;
+
+	x[0] = 0x3000U;
+	for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		armv8a_host_write(data, 8U, cases[i].before);
+		x[1] = cases[i].operand;
+		x[2] = UINT64_MAX;
+		armv8a_system_set_processor(core, ARMV8A_CORTEX_A53);
+		CHECK(execute(core, cases[i].word), STD_E_DECODE);
+		armv8a_system_set_processor(core, ARMV8A_CORTEX_A72);
+		CHECK(execute(core, cases[i].word), STD_E_DECODE);
+		armv8a_system_set_processor(core, ARMV8A_CORTEX_A76);
+		CHECK(execute(core, cases[i].word), STD_E_OK);
+		CHECK(x[2], cases[i].result);
+		CHECK(armv8a_host_read(data, 8U), cases[i].after);
+	}
+
+	/* CAS returns the old value in Rs, also on a failed comparison. */
+	armv8a_host_write(data, 8U, 0x1234U);
+	x[1] = 0x1134U;
+	x[2] = 0x56U;
+	CHECK(execute(core, 0x08E17C02U), STD_E_OK);	/* CASAB W1, W2, [X0] */
+	CHECK(x[1], 0x34U);
+	CHECK(armv8a_host_read(data, 8U), 0x1256U);
+	CHECK(execute(core, 0xC8E1FC02U), STD_E_OK);	/* CASAL X1, X2, [X0] */
+	CHECK(x[1], 0x1256U);
+	CHECK(armv8a_host_read(data, 8U), 0x1256U);
+	CHECK(execute(core, 0xC8E1FC02U), STD_E_OK);
+	CHECK(armv8a_host_read(data, 8U), 0x56U);
+
+	/* CASPAL X4, X5, X6, X7, [X0]: the high half differs on the first try. */
+	armv8a_host_write(data + 8U, 8U, 2U);
+	x[4] = 0x56U;
+	x[5] = 1U;
+	x[6] = 3U;
+	x[7] = 4U;
+	CHECK(execute(core, 0x4864FC06U), STD_E_OK);
+	CHECK(x[4], 0x56U);
+	CHECK(x[5], 2U);
+	CHECK(armv8a_host_read(data, 8U), 0x56U);
+	CHECK(armv8a_host_read(data + 8U, 8U), 2U);
+	CHECK(execute(core, 0x4864FC06U), STD_E_OK);
+	CHECK(armv8a_host_read(data, 8U), 3U);
+	CHECK(armv8a_host_read(data + 8U, 8U), 4U);
+	/* The W form compares a pair of 32-bit values and leaves the next word alone. */
+	x[4] = 3U;
+	x[5] = 0U;
+	CHECK(execute(core, 0x08247C06U), STD_E_OK);
+	CHECK(armv8a_host_read(data, 8U), 0x400000003ULL);
+	CHECK(armv8a_host_read(data + 8U, 8U), 4U);
+	core->reg.sp = x[0];
+	CHECK(execute(core, 0xF83F83E1U), STD_E_OK);	/* SWP XZR, X1, [SP] */
+	CHECK(x[1], 0x400000003ULL);
+	CHECK(armv8a_host_read(data, 8U), 0U);
+	CHECK(execute(core, 0x4865FC06U), STD_E_DECODE);	/* odd Rs */
+	CHECK(execute(core, 0x4864FC07U), STD_E_DECODE);	/* odd Rt */
+	CHECK(execute(core, 0xF8219002U), STD_E_DECODE);	/* reserved operation */
+#ifdef ATHRILL_ENABLE_PARALLEL_CORES
+	core->parallel = TRUE;
+	CHECK(execute(core, 0xF8210002U), ARMV8A_E_ORDER);
+	core->parallel = FALSE;
+	CHECK(armv8a_host_read(data, 8U), 0U);
+#endif
+	x[0] += 8U;	/* aligned for a single X, misaligned for a pair */
+	CHECK(execute(core, 0x4864FC06U), A64_E_EXCEPTION);
+	CHECK(core->reg.system[A64_SYSREG_ESR_EL2] & 63U, A64_FSC_ALIGNMENT);
+	CHECK(armv8a_host_read(data + 8U, 8U), 4U);
+	x[0] = DEVICE;
+	CHECK(execute(core, 0xF8210002U), A64_E_EXCEPTION);
+	CHECK(core->reg.system[A64_SYSREG_ESR_EL2] & 63U, A64_FSC_EXTERNAL);
+	CHECK(device_writes, 0U);
+}
+
 /* A single level 3 table maps two 16 KiB pages. Fetch each of their 4 KiB parts into the TLB. */
 static void test_invalidation(TargetCoreType *core)
 {
@@ -132,6 +244,8 @@ int main(void)
 			test_processor(core, ARMV8A_CORTEX_A76);
 		}
 	}
+	cpu_reset(0U);
+	test_atomics(&virtual_cpu.cores[0].core);
 	cpu_reset(0U);
 	test_invalidation(&virtual_cpu.cores[0].core);
 	armv8a_cpu_destroy();
