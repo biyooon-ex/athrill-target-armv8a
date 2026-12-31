@@ -718,7 +718,7 @@ void a64_jit_find_host_memory(A64JitEmitter *e, uint32 size, uint32 count, A64Ac
 }
 
 /* T0 = the base register plus a constant; a misaligned SP may be an exception. */
-static void base_address(A64JitEmitter *e, uint32 n, uint64 offset, const A64JitRareCase *rare)
+void a64_jit_base_address(A64JitEmitter *e, uint32 n, uint64 offset, const A64JitRareCase *rare)
 {
 	if ((n == A64_REG_ZR) && !e->sp_aligned) {
 		athrill_jit_alu(e->b, ATHRILL_JIT_AND, T1(8U), stack_pointer(8U), IMM(15U));
@@ -749,15 +749,15 @@ static void load_register(A64JitEmitter *e, uint32 t, uint32 size, uint32 regsiz
 }
 
 /* The base register after the access: T0 is the address of the access. */
-static void write_back(A64JitEmitter *e, uint32 n, uint64 offset, A64IndexType index)
+void a64_jit_write_back(A64JitEmitter *e, uint32 n, AthrillJitOperand offset, A64IndexType index)
 {
-	std_bool sp_aligned = e->sp_aligned && ((n != A64_REG_ZR) || ((offset & 15U) == 0U));
+	std_bool sp_aligned = e->sp_aligned && ((n != A64_REG_ZR) || (is_immediate(offset) && ((offset.value & 15U) == 0U)));
 
 	if (index == A64Index_OFFSET) {
 		return;
 	}
 	if (index == A64Index_POST) {
-		athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T0(8U), T0(8U), IMM(offset));
+		athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T0(8U), T0(8U), offset);
 	}
 	write_register_or_sp(e, n, T0(8U));
 	e->sp_aligned = sp_aligned;
@@ -785,11 +785,11 @@ A64JitResult a64_jit_ldr_imm(A64JitEmitter *e, const a64_ls_imm_input_type *in)
 {
 	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 
-	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
+	a64_jit_base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
 	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, in->access, FALSE, rare);
 	load_register(e, in->t, in->datasize / 8U, in->regsize, in->is_signed);
 	emit_barrier_of(e, in->access);
-	write_back(e, in->n, in->offset, in->index);
+	a64_jit_write_back(e, in->n, IMM(in->offset), in->index);
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
 }
@@ -798,41 +798,36 @@ A64JitResult a64_jit_str_imm(A64JitEmitter *e, const a64_ls_imm_input_type *in)
 {
 	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 
-	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
+	a64_jit_base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
 	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, in->access, TRUE, rare);
 	emit_barrier_of(e, in->access);
 	athrill_jit_store_host(e->b, a64_jit_xzr(in->t, 8U), T0(8U), T1(8U), (uint8)(in->datasize / 8U));
 	emit_barrier_of(e, in->access);
-	write_back(e, in->n, in->offset, in->index);
+	a64_jit_write_back(e, in->n, IMM(in->offset), in->index);
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
 }
 
 /* T0 = base + ExtendReg(m, extend_type, shift, 64) */
-static void register_address(A64JitEmitter *e, const a64_ls_reg_input_type *in, const A64JitRareCase *rare)
+void a64_jit_register_address(A64JitEmitter *e, uint32 n, uint32 m, A64ExtendType type, uint32 shift,
+	const A64JitRareCase *rare)
 {
 	AthrillJitOperand offset;
 
-	base_address(e, in->n, 0U, rare);
-	offset = extended_register(e, in->m, 8U, in->extend_type, in->shift);
+	a64_jit_base_address(e, n, 0U, rare);
+	offset = extended_register(e, m, 8U, type, shift);
 	athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T0(8U), T0(8U), offset);
-}
-
-/* option<1> == '0' is UNDEFINED. */
-static std_bool index_is_undefined(const a64_ls_reg_input_type *in)
-{
-	return ((uint32)in->extend_type & 2U) == 0U;
 }
 
 A64JitResult a64_jit_ldr_reg(A64JitEmitter *e, const a64_ls_reg_input_type *in)
 {
 	const A64JitRareCase *rare;
 
-	if (index_is_undefined(in)) {
+	if (a64_jit_index_is_undefined(in->extend_type)) {
 		return A64_JIT_CALL;
 	}
 	rare = a64_jit_new_rare_case(e);
-	register_address(e, in, rare);
+	a64_jit_register_address(e, in->n, in->m, in->extend_type, in->shift, rare);
 	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, FALSE, rare);
 	load_register(e, in->t, in->datasize / 8U, in->regsize, in->is_signed);
 	athrill_jit_label_place(e->b, rare->resume);
@@ -843,11 +838,11 @@ A64JitResult a64_jit_str_reg(A64JitEmitter *e, const a64_ls_reg_input_type *in)
 {
 	const A64JitRareCase *rare;
 
-	if (index_is_undefined(in)) {
+	if (a64_jit_index_is_undefined(in->extend_type)) {
 		return A64_JIT_CALL;
 	}
 	rare = a64_jit_new_rare_case(e);
-	register_address(e, in, rare);
+	a64_jit_register_address(e, in->n, in->m, in->extend_type, in->shift, rare);
 	a64_jit_find_host_memory(e, in->datasize / 8U, 1U, A64AccessType_NORMAL, TRUE, rare);
 	athrill_jit_store_host(e->b, a64_jit_xzr(in->t, 8U), T0(8U), T1(8U), (uint8)(in->datasize / 8U));
 	athrill_jit_label_place(e->b, rare->resume);
@@ -870,12 +865,12 @@ A64JitResult a64_jit_ldp(A64JitEmitter *e, const a64_ls_pair_input_type *in)
 	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 	uint32 size = in->datasize / 8U;
 
-	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
+	a64_jit_base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
 	a64_jit_find_host_memory(e, size, 2U, A64AccessType_NORMAL, FALSE, rare);
 	load_register(e, in->t, size, 64U, in->is_signed);
 	athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
 	load_register(e, in->t2, size, 64U, in->is_signed);
-	write_back(e, in->n, in->offset, in->index);
+	a64_jit_write_back(e, in->n, IMM(in->offset), in->index);
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
 }
@@ -885,12 +880,12 @@ A64JitResult a64_jit_stp(A64JitEmitter *e, const a64_ls_pair_input_type *in)
 	const A64JitRareCase *rare = a64_jit_new_rare_case(e);
 	uint32 size = in->datasize / 8U;
 
-	base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
+	a64_jit_base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
 	a64_jit_find_host_memory(e, size, 2U, A64AccessType_NORMAL, TRUE, rare);
 	athrill_jit_store_host(e->b, a64_jit_xzr(in->t, 8U), T0(8U), T1(8U), (uint8)size);
 	athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
 	athrill_jit_store_host(e->b, a64_jit_xzr(in->t2, 8U), T0(8U), T1(8U), (uint8)size);
-	write_back(e, in->n, in->offset, in->index);
+	a64_jit_write_back(e, in->n, IMM(in->offset), in->index);
 	athrill_jit_label_place(e->b, rare->resume);
 	return A64_JIT_DONE;
 }

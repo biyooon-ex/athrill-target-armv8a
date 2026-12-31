@@ -4,6 +4,7 @@
  * one. Moves that cross halves take their sources before writing Vd.
  */
 #include "a64_jit_parts.h"
+#include "a64_exec.h"
 
 static AthrillJitOperand half(uint32 reg, uint32 part)
 {
@@ -528,4 +529,163 @@ A64JitResult a64_jit_simd_imm(A64JitEmitter *e, const a64_simd_imm_input_type *i
 		}
 	}
 	return finish(e, rare, in->d, in->Q);
+}
+
+/* SIMD loads and stores. A64MemRead/Write use little-endian data. Check
+ * the whole span before changing anything, then use host accesses in
+ * address order: with cores in threads one aligned access per executor
+ * part, else LD1 and ST1 take 8 bytes at once, at any alignment. */
+static void transfer_half(A64JitEmitter *e, std_bool load, AthrillJitOperand reg, uint32 bytes, uint32 size)
+{
+	uint32 offset;
+
+	for (offset = 0U; offset < bytes; offset += size) {
+		if (offset != 0U) {
+			athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
+		}
+		if (load) {
+			AthrillJitOperand part = (offset == 0U) ? reg : S0(8U);
+
+			athrill_jit_load_host(e->b, part, T0(8U), T1(8U), (uint8)size, FALSE);
+			if (offset != 0U) {
+				athrill_jit_alu(e->b, ATHRILL_JIT_SHL, part, part, IMM(8U * offset));
+				athrill_jit_alu(e->b, ATHRILL_JIT_OR, reg, reg, part);
+			}
+		}
+		else {
+			AthrillJitOperand part = reg;
+
+			if (offset != 0U) {
+				part = S0(8U);
+				athrill_jit_alu(e->b, ATHRILL_JIT_SHR, part, reg, IMM(8U * offset));
+			}
+			athrill_jit_store_host(e->b, part, T0(8U), T1(8U), (uint8)size);
+		}
+	}
+}
+
+/* T0 stays at the first address for write-back. T1 advances to the last
+ * part of this register. A Q has two parts, LD1/ST1 one per element. */
+static void transfer_vector(A64JitEmitter *e, std_bool load, uint32 t, uint32 bytes, uint32 size)
+{
+	transfer_half(e, load, half(t, 0U), bytes < 8U ? bytes : 8U, size);
+	if (bytes == 16U) {
+		athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
+		transfer_half(e, load, half(t, 1U), 8U, size);
+	}
+	else if (load) {
+		athrill_jit_mov(e->b, half(t, 1U), IMM(0));
+	}
+}
+
+static void transfer_single(A64JitEmitter *e, const A64JitRareCase *rare, std_bool load, uint32 t, uint32 bytes)
+{
+	uint32 size = bytes < 8U ? bytes : 8U;
+
+	a64_jit_find_host_memory(e, size, bytes / size, A64AccessType_NORMAL, !load, rare);
+	transfer_vector(e, load, t, bytes, size);
+}
+
+A64JitResult a64_jit_simd_ls_imm(A64JitEmitter *e, const a64_simd_ls_imm_input_type *in)
+{
+	const A64JitRareCase *rare = check_access(e);
+
+	a64_jit_base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
+	transfer_single(e, rare, in->load, in->t, in->datasize / 8U);
+	a64_jit_write_back(e, in->n, IMM(in->offset), in->index);
+	athrill_jit_label_place(e->b, rare->resume);
+	return A64_JIT_DONE;
+}
+
+A64JitResult a64_jit_simd_ls_reg(A64JitEmitter *e, const a64_simd_ls_reg_input_type *in)
+{
+	const A64JitRareCase *rare;
+
+	if (a64_jit_index_is_undefined(in->extend_type)) {
+		return A64_JIT_CALL;
+	}
+	rare = check_access(e);
+	a64_jit_register_address(e, in->n, in->m, in->extend_type, in->shift, rare);
+	transfer_single(e, rare, in->load, in->t, in->datasize / 8U);
+	athrill_jit_label_place(e->b, rare->resume);
+	return A64_JIT_DONE;
+}
+
+A64JitResult a64_jit_simd_ldr_lit(A64JitEmitter *e, const a64_simd_ls_lit_input_type *in)
+{
+	const A64JitRareCase *rare = check_access(e);
+
+	athrill_jit_mov(e->b, T0(8U), IMM(e->pc + in->offset));
+	transfer_single(e, rare, TRUE, in->t, in->datasize / 8U);
+	athrill_jit_label_place(e->b, rare->resume);
+	return A64_JIT_DONE;
+}
+
+A64JitResult a64_jit_simd_ls_pair(A64JitEmitter *e, const a64_simd_ls_pair_input_type *in)
+{
+	const A64JitRareCase *rare = check_access(e);
+	uint32 bytes = in->datasize / 8U;
+	uint32 size = bytes < 8U ? bytes : 8U;
+
+	a64_jit_base_address(e, in->n, (in->index == A64Index_POST) ? 0U : in->offset, rare);
+	a64_jit_find_host_memory(e, size, 2U * bytes / size, A64AccessType_NORMAL, !in->load, rare);
+	transfer_vector(e, in->load, in->t, bytes, size);
+	athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(size));
+	transfer_vector(e, in->load, in->t2, bytes, size);
+	a64_jit_write_back(e, in->n, IMM(in->offset), in->index);
+	athrill_jit_label_place(e->b, rare->resume);
+	return A64_JIT_DONE;
+}
+
+static void structure_write_back(A64JitEmitter *e, uint32 n, uint32 m, uint32 transferred)
+{
+	AthrillJitOperand offset = (m == A64_REG_ZR) ? IMM(transferred) : a64_jit_xzr(m, 8U);
+
+	a64_jit_write_back(e, n, offset, A64Index_POST);
+}
+
+A64JitResult a64_jit_simd_ls_multiple(A64JitEmitter *e, const a64_simd_ls_multiple_input_type *in)
+{
+	const A64JitRareCase *rare = check_access(e);
+	uint32 bytes = 8U << in->Q;
+	uint32 size = 1U << in->size;
+	uint32 total = bytes * in->repeat;
+	/* Elements one by one only matter to cores in other threads. */
+	uint32 part = a64_uses_parallel_executors() ? size : 8U;
+	uint32 r;
+
+	a64_jit_base_address(e, in->n, 0U, rare);
+	a64_jit_find_host_memory(e, size, total / size, A64AccessType_NORMAL, !in->load, rare);
+	for (r = 0U; r < in->repeat; r++) {
+		if (r != 0U) {
+			athrill_jit_alu(e->b, ATHRILL_JIT_ADD, T1(8U), T1(8U), IMM(part));
+		}
+		transfer_vector(e, in->load, (in->t + r) % 32U, bytes, part);
+	}
+	if (in->wback) {
+		structure_write_back(e, in->n, in->m, total);
+	}
+	athrill_jit_label_place(e->b, rare->resume);
+	return A64_JIT_DONE;
+}
+
+A64JitResult a64_jit_simd_ls_replicate(A64JitEmitter *e, const a64_simd_ls_replicate_input_type *in)
+{
+	const A64JitRareCase *rare = check_access(e);
+	uint32 size = 1U << in->size;
+	AthrillJitOperand low = half(in->t, 0U);
+
+	a64_jit_base_address(e, in->n, 0U, rare);
+	a64_jit_find_host_memory(e, size, 1U, A64AccessType_NORMAL, FALSE, rare);
+	athrill_jit_load_host(e->b, low, T0(8U), T1(8U), (uint8)size, FALSE);
+	if (size != 8U) {
+		athrill_jit_alu(e->b, ATHRILL_JIT_MUL, low, low, IMM(repeat(1U, size * 8U)));
+	}
+	if (in->Q) {
+		athrill_jit_mov(e->b, half(in->t, 1U), low);
+	}
+	if (in->wback) {
+		structure_write_back(e, in->n, in->m, size);
+	}
+	return finish(e, rare, in->t, in->Q);
 }
