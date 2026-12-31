@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the table-driven A64 executors (src/cpu/exec/a64_gen.c) and the
-JIT's translators (src/cpu/jit/a64_jit_gen.c) from tools/glue_table.py and
-tools/glue_table_fp.py.
+JIT's translators (src/cpu/jit/a64_jit_gen.c) from tools/glue_table.py,
+tools/glue_table_fp.py and tools/glue_table_a76.py.
 
 Each entry becomes one executor: it reads the instruction's fields with the
 generated decoder accessors, fills the pseudo-code's input structure and
@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import glue_table  # noqa: E402
 import glue_table_fp  # noqa: E402,F401  (adds its entries)
+import glue_table_a76  # noqa: E402,F401  (adds its entries)
 
 
 # In a64_pseudo_system.h and a64_pseudo_exception.h: a block ends before them,
@@ -72,6 +73,9 @@ def executor(entry, fields):
     if entry.decode:
         comment += "\n *     " + entry.decode
     lines = [comment + " */", "static Std_ReturnType exec_%s(TargetCoreType *core, uint32 insn)" % entry.id, "{"]
+    if entry.feature:
+        lines += ["\tif (!armv8a_has_feature(core, ARMV8A_FEATURE_%s)) {" % entry.feature,
+                  "\t\treturn STD_E_DECODE;", "\t}", ""]
     if entry.kind is None:
         lines += ["\t(void)insn;", "\treturn %s(core);" % entry.call, "}", ""]
         return "\n".join(lines)
@@ -93,6 +97,9 @@ BARRIERS = {"DMB": "memory_barrier", "DSB": "memory_barrier", "ISB": "synchroniz
 
 
 def has_translation(entry, functions):
+    # The executor checks the feature on the core that runs the block.
+    if entry.feature:
+        return False
     # These pseudo-code functions also serve instructions that still call the executor.
     operations = {
         "simd_integer": ("ADD", "SUB", "CMEQ", "CMHS", "CMHI", "CMGE", "CMGT", "CMTST"),

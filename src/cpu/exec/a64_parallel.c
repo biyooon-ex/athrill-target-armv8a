@@ -7,7 +7,7 @@
  * so the host's order holds where the guest has no rule. For the rules there is
  * the host's barrier
  * - in DMB, DSB, ISB and ERET;
- * - after LDAR, before STLR, and also after STLR and each store-exclusive, as a
+ * - after LDAR and LDAPR, before STLR, and also after STLR and each store-exclusive, as a
  *   later LDAR may not come before them. LDAR itself then needs nothing before it.
  * Whatever makes the core stop orders everything: the threads wait for each
  * other. That is so for devices, TLBI and new code (armv8a_is_parallel()).
@@ -208,7 +208,7 @@ static Std_ReturnType exec_barrier(TargetCoreType *core, uint32 insn)
 	return STD_E_OK;
 }
 
-/* LDAR and ERET: what follows is read later. */
+/* LDAR, LDAPR and ERET: what follows is read later. */
 static Std_ReturnType exec_then_barrier(TargetCoreType *core, uint32 insn)
 {
 	Std_ReturnType err = run_usual(core, insn);
@@ -239,6 +239,10 @@ A64Executor a64_find_parallel_executor(A64DecodeId id)
 	case A64_LDARH_LR32_ldstord:
 	case A64_LDAR_LR32_ldstord:
 	case A64_LDAR_LR64_ldstord:
+	case A64_LDAPRB_32L_memop:
+	case A64_LDAPRH_32L_memop:
+	case A64_LDAPR_32L_memop:
+	case A64_LDAPR_64L_memop:
 	case A64_ERET_64E_branch_reg:
 		return exec_then_barrier;
 	case A64_STLRB_SL32_ldstord:

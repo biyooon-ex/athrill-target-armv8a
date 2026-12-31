@@ -16314,6 +16314,86 @@ static Std_ReturnType exec_LD4R_asisdlsop_RX4_r(TargetCoreType *core, uint32 ins
 	return a64_pseudo_simd_ls_replicate(core, &in);
 }
 
+/* LDAPRB_32L_memop: LDAPRB <Wt>, [<Xn|SP>{, #0}] */
+static Std_ReturnType exec_LDAPRB_32L_memop(TargetCoreType *core, uint32 insn)
+{
+	if (!armv8a_has_feature(core, ARMV8A_FEATURE_LRCPC)) {
+		return STD_E_DECODE;
+	}
+
+	a64_ls_imm_input_type in;
+
+	in.datasize = 8U;
+	in.regsize = 32U;
+	in.is_signed = FALSE;
+	in.t = a64_LDAPRB_32L_memop_Rt(insn);
+	in.n = a64_LDAPRB_32L_memop_Rn(insn);
+	in.offset = 0U;
+	in.index = A64Index_OFFSET;
+	in.access = A64AccessType_ORDERED;
+	return a64_pseudo_ldr_imm(core, &in);
+}
+
+/* LDAPRH_32L_memop: LDAPRH <Wt>, [<Xn|SP>{, #0}] */
+static Std_ReturnType exec_LDAPRH_32L_memop(TargetCoreType *core, uint32 insn)
+{
+	if (!armv8a_has_feature(core, ARMV8A_FEATURE_LRCPC)) {
+		return STD_E_DECODE;
+	}
+
+	a64_ls_imm_input_type in;
+
+	in.datasize = 16U;
+	in.regsize = 32U;
+	in.is_signed = FALSE;
+	in.t = a64_LDAPRH_32L_memop_Rt(insn);
+	in.n = a64_LDAPRH_32L_memop_Rn(insn);
+	in.offset = 0U;
+	in.index = A64Index_OFFSET;
+	in.access = A64AccessType_ORDERED;
+	return a64_pseudo_ldr_imm(core, &in);
+}
+
+/* LDAPR_32L_memop: LDAPR <Wt>, [<Xn|SP>{, #0}] */
+static Std_ReturnType exec_LDAPR_32L_memop(TargetCoreType *core, uint32 insn)
+{
+	if (!armv8a_has_feature(core, ARMV8A_FEATURE_LRCPC)) {
+		return STD_E_DECODE;
+	}
+
+	a64_ls_imm_input_type in;
+
+	in.datasize = 32U;
+	in.regsize = 32U;
+	in.is_signed = FALSE;
+	in.t = a64_LDAPR_32L_memop_Rt(insn);
+	in.n = a64_LDAPR_32L_memop_Rn(insn);
+	in.offset = 0U;
+	in.index = A64Index_OFFSET;
+	in.access = A64AccessType_ORDERED;
+	return a64_pseudo_ldr_imm(core, &in);
+}
+
+/* LDAPR_64L_memop: LDAPR <Xt>, [<Xn|SP>{, #0}] */
+static Std_ReturnType exec_LDAPR_64L_memop(TargetCoreType *core, uint32 insn)
+{
+	if (!armv8a_has_feature(core, ARMV8A_FEATURE_LRCPC)) {
+		return STD_E_DECODE;
+	}
+
+	a64_ls_imm_input_type in;
+
+	in.datasize = 64U;
+	in.regsize = 64U;
+	in.is_signed = FALSE;
+	in.t = a64_LDAPR_64L_memop_Rt(insn);
+	in.n = a64_LDAPR_64L_memop_Rn(insn);
+	in.offset = 0U;
+	in.index = A64Index_OFFSET;
+	in.access = A64AccessType_ORDERED;
+	return a64_pseudo_ldr_imm(core, &in);
+}
+
 const A64Executor a64_generated_executors[A64_ID_NUM] = {
 	[A64_ADD_32_addsub_imm] = exec_ADD_32_addsub_imm,
 	[A64_ADDS_32S_addsub_imm] = exec_ADDS_32S_addsub_imm,
@@ -17345,4 +17425,8 @@ const A64Executor a64_generated_executors[A64_ID_NUM] = {
 	[A64_LD4R_asisdlso_R4] = exec_LD4R_asisdlso_R4,
 	[A64_LD4R_asisdlsop_R4_i] = exec_LD4R_asisdlsop_R4_i,
 	[A64_LD4R_asisdlsop_RX4_r] = exec_LD4R_asisdlsop_RX4_r,
+	[A64_LDAPRB_32L_memop] = exec_LDAPRB_32L_memop,
+	[A64_LDAPRH_32L_memop] = exec_LDAPRH_32L_memop,
+	[A64_LDAPR_32L_memop] = exec_LDAPR_32L_memop,
+	[A64_LDAPR_64L_memop] = exec_LDAPR_64L_memop,
 };

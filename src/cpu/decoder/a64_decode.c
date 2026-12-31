@@ -420,6 +420,10 @@ const char *const a64_decode_names[A64_ID_NUM] = {
 	"LDR_64_ldst_immpre",
 	"STR_D_ldst_immpre",
 	"LDR_D_ldst_immpre",
+	"LDAPRB_32L_memop",
+	"LDAPRH_32L_memop",
+	"LDAPR_32L_memop",
+	"LDAPR_64L_memop",
 	"STRB_32B_ldst_regoff",
 	"STRB_32BL_ldst_regoff",
 	"LDRB_32B_ldst_regoff",
@@ -2542,6 +2546,23 @@ static A64DecodeId decode_ldst_immpre(uint32_t insn)
 	return A64_UNDEFINED;
 }
 
+static A64DecodeId decode_memop(uint32_t insn)
+{
+	if (((insn & 0xFFE0FC00U) == 0x38A0C000U)) {
+		return A64_LDAPRB_32L_memop;
+	}
+	if (((insn & 0xFFE0FC00U) == 0x78A0C000U)) {
+		return A64_LDAPRH_32L_memop;
+	}
+	if (((insn & 0xFFE0FC00U) == 0xB8A0C000U)) {
+		return A64_LDAPR_32L_memop;
+	}
+	if (((insn & 0xFFE0FC00U) == 0xF8A0C000U)) {
+		return A64_LDAPR_64L_memop;
+	}
+	return A64_UNDEFINED;
+}
+
 static A64DecodeId decode_ldst_regoff(uint32_t insn)
 {
 	if (((insn & 0xFFE00C00U) == 0x38200800U) && !((insn & 0x0000E000U) == 0x00006000U)) {
@@ -2813,6 +2834,12 @@ static A64DecodeId decode_ldst(uint32_t insn)
 	}
 	if (((insn & 0x3B200C00U) == 0x38000C00U)) {
 		id = decode_ldst_immpre(insn);
+		if (id != A64_UNDEFINED) {
+			return id;
+		}
+	}
+	if (((insn & 0x3B200C00U) == 0x38200000U)) {
+		id = decode_memop(insn);
 		if (id != A64_UNDEFINED) {
 			return id;
 		}
