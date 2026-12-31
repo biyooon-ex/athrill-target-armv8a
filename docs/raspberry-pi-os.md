@@ -6,7 +6,7 @@ card. The card is not changed. You give the tool an image of it, and the system 
 copy of the image. Choose `--board pi4` for a [Raspberry Pi 4](#raspberry-pi-4) or
 `--board pi5` for a [Raspberry Pi 5](#raspberry-pi-5).
 
-These instructions are for macOS and Linux.
+These instructions are for macOS and Linux. For a Nerves image see [Nerves](nerves.md).
 
 ## 1. Build
 
