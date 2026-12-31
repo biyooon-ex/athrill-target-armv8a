@@ -44,35 +44,32 @@ cd ../athrill-target-armv8a
 `mix firmware.image` builds the firmware and writes a whole card. The smaller
 `.fw` update bundle cannot be booted directly.
 
-## Build Athrill for the Pi 5
+## Prepare Athrill
 
-Use the launcher from this checkout for all three boards. For the Zero 2 W
-and Pi 4 you can skip this build and pass `--athrill /path/to/athrill3` to
-the commands below with the [v0.1.1 executable](../README.md#download).
+For the Zero 2 W and Pi 4, you can skip the build.
+[Download the v0.1.1 executable](../README.md#download) and add
+`--athrill /path/to/athrill3` to the launch and test commands below.
+Keep using `boot.py` from this checkout with the downloaded executable.
 
-For the Pi 5, build **this checkout**. The v0.1.1 executable lacks the Pi 5
-board, and the Pi 5 Nerves runtime uses Cortex-A76 instructions added here.
-You need Git, C and C++ compilers, CMake 3.16 or newer and Python 3.8 or newer.
-The following commands build libyaml from source along with Athrill.
+For the Pi 5, build **this checkout** with the JIT enabled. The Pi 5 Nerves
+image uses Cortex-A76 instructions added to Athrill after the `v0.2.0` tag.
 
-From the root of this checkout, clone the dependencies alongside it and
-select the commits in [versions.txt](../versions.txt). For an existing
-dependency, save local changes and fetch the latest commits before switching
-revisions. Skip its clone command.
+The build needs Git, CMake 3.16 or newer, C and C++ compilers, Python 3.8 or
+newer, `pkg-config` and libyaml (`brew install libyaml` on macOS,
+`apt install libyaml-dev` on Debian or Ubuntu). Run these commands from
+`athrill-target-armv8a`. They clone the four dependencies alongside it and
+select the commits in [versions.txt](../versions.txt).
 
-```sh
+```bash
 git clone https://github.com/toppers/athrill.git ../athrill
 git clone https://github.com/hakoniwalab/athrill-arm-common.git ../athrill-arm-common
 git clone https://github.com/hakoniwalab/athrill-device.git ../athrill-device
 git clone https://github.com/zherczeg/sljit.git ../sljit
-git clone https://github.com/yaml/libyaml.git ../libyaml
-for repo in athrill athrill-arm-common athrill-device sljit libyaml; do
+for repo in athrill athrill-arm-common athrill-device sljit; do
   git -C "../$repo" checkout "$(awk -v name="$repo" '$1 == name {print $2}' versions.txt)"
 done
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DATHRILL_ENABLE_JIT=ON -DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON \
-  -DATHRILL_DEVICE_YAML_SOURCE_DIR="$PWD/../libyaml"
-cmake --build build --target athrill3 -j4
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DATHRILL_ENABLE_JIT=ON
+cmake --build build -j4
 ```
 
 ## Start one machine at a time
@@ -140,14 +137,27 @@ All three boards reached IEx on Linux x86-64 with the JIT build, `nerves_bootstr
 1.18.0, Nerves 1.15.2, Nerves systems 2.2.5, Elixir 1.20.4 and Erlang/OTP 29.1.2.
 The Zero 2 W and Pi 4 were also tested with the v0.1.1 executable.
 
-On the first boot, all three disabled shell history but accepted input.
-Use `poweroff` and start the same working copy again to keep the data partition.
+You can ignore the following messages when checking IEx over the serial console.
 
-- On the Pi 4 and Pi 5, the initial F2FS and shell history warnings cleared
-  on the second boot. The Pi 5 Ethernet driver also reports that hardware
-  PTP is unavailable.
-- On the Zero 2 W and Pi 4, VCHIQ initialization failed. Both mounted
-  `/dev/mmcblk0p7` read-write at `/root` on the second boot.
-- On the Zero 2 W, the ext4 and history warnings recurred. In this image
-  `/etc/erlinit.config` tries `/dev/mmcblk0p3` for `/root`, while the firmware
-  metadata selects `/dev/mmcblk0p7`. The launcher leaves both settings intact.
+| Message | Board | What it means |
+| --- | --- | --- |
+| `not on this board` | All three | The launcher disables unsupported devices. The console UART is still available. |
+| `Not found: ElfDwarfLine` | All three | The ELF file created by the launcher has no source line information. |
+| `vc4-kms-v3d is left out` | All three | Athrill does not emulate the GPU. |
+| `failed to set channelbase` and `Could not initialize vchiq platform` | Zero 2 W, Pi 4 | The kernel cannot communicate with the GPU. |
+| `dtoverlay=ramoops has no effect` | Pi 4, Pi 5 | The card has no `ramoops.dtbo` overlay. |
+| `dtparam=audio=on has no effect` | Pi 5 | The device tree has no `audio` parameter. |
+| `GEM doesn't support hardware ptp` | Pi 5 | The Ethernet controller lacks hardware support for the Precision Time Protocol. |
+
+On the first boot, Erlang printed two `ERROR REPORT` messages on all three
+boards, one about `erlang-shell-log.siz` (`enoent`) and one saying
+`Disabling shell history logging`. IEx still accepts commands but cannot save
+the command history for that session.
+
+- **Pi 4 and Pi 5.** You may also see `Can't find valid F2FS filesystem`
+  before Nerves formats the data partition. Both the F2FS and history messages
+  cleared after `poweroff` and a second boot with the same `--dir` and no `--fresh`.
+- **Zero 2 W.** `EXT4-fs (mmcblk0p3)` and the history messages persisted on the
+  second boot. In this image, `/etc/erlinit.config` tries `/dev/mmcblk0p3` for
+  `/root`, while the firmware metadata selects `/dev/mmcblk0p7`. Nerves mounted
+  `/dev/mmcblk0p7` read-write at `/root`. The launcher leaves both settings intact.
