@@ -106,6 +106,8 @@ def has_translation(entry, functions):
         "simd_unary": ("CMEQ", "CMGE", "CMGT", "CMLE", "CMLT"),
         "simd_shift": ("SHL", "USHR", "USRA", "SLI", "SRI"),
         "fp_unary": ("FMOV",),
+        "simd_ls_multiple": ("LD1", "ST1"),
+        "simd_ls_replicate": ("LD1R",),
     }
     return entry.call in functions and (entry.kind not in operations or entry.id.split("_")[0] in operations[entry.kind])
 
