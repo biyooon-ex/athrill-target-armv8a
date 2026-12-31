@@ -151,13 +151,23 @@ You can ignore the following messages when checking IEx over the serial console.
 
 On the first boot, Erlang printed two `ERROR REPORT` messages on all three
 boards, one about `erlang-shell-log.siz` (`enoent`) and one saying
-`Disabling shell history logging`. IEx still accepts commands but cannot save
-the command history for that session.
+`Disabling shell history logging`. Nerves re-enabled shell history after
+formatting the data partition. All three boards saved commands from the first
+session.
 
-- **Pi 4 and Pi 5.** You may also see `Can't find valid F2FS filesystem`
-  before Nerves formats the data partition. Both the F2FS and history messages
-  cleared after `poweroff` and a second boot with the same `--dir` and no `--fresh`.
-- **Zero 2 W.** `EXT4-fs (mmcblk0p3)` and the history messages persisted on the
-  second boot. In this image, `/etc/erlinit.config` tries `/dev/mmcblk0p3` for
-  `/root`, while the firmware metadata selects `/dev/mmcblk0p7`. Nerves mounted
-  `/dev/mmcblk0p7` read-write at `/root`. The launcher leaves both settings intact.
+To check this in IEx, run `Application.get_env(:kernel, :shell_history)`.
+It returned `:enabled` on the first boot. To repeat the check, run `poweroff`
+and boot again with the same `--dir` and no `--fresh`.
+
+- **Pi 4 and Pi 5.** History stayed `:enabled`. Both the history messages and
+  the initial `Can't find valid F2FS filesystem` warnings cleared.
+- **Zero 2 W.** On subsequent boots, `EXT4-fs (mmcblk0p3)` and the history
+  messages recurred. History was `:disabled`. The Up arrow could not recall
+  previous commands, and IEx saved no new commands. Files written to `/root`
+  still survived a reboot.
+
+In the Zero 2 W image, `/etc/erlinit.config` tries to mount `/dev/mmcblk0p3`
+at `/root`. Nerves later mounts `/dev/mmcblk0p7` there, as specified in the
+firmware metadata. The launcher leaves both settings intact. In a separate
+test on Athrill, changing only the `/root` entry in `erlinit.config` to
+`/dev/mmcblk0p7` restored history across reboots.
