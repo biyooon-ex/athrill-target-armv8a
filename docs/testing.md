@@ -775,7 +775,11 @@ Two things about the board's clocks are assumed. The first is bit 31 of the RP1'
 this bit. Of all bits without a known meaning in PLL_SYS_SEC, it is the one without which Linux warns (`clk-rp1.c`) when it starts
 the Ethernet's clock. PLL_AUDIO_SEC has it as the same kind of register. The second is the clock of the
 UARTs on the connector: the crystal's 50 MHz, while Raspberry Pi's document says that 48 MHz is typical. The registers of this
-clock and of the DMA's were found by changing them and looking at the rates that Linux shows. A real board has not been read.
+clock and of the DMA's were found by changing them and looking at the rates that Linux shows, not read on a real board.
+
+The identities of the radio are those that Linux 6.18.65 read on a Raspberry Pi 5 Model B Rev 1.0. Assumed are the size of the Wi-Fi
+chip's RAM (800 KiB) and the revisions of its cores, Bluetooth's HCI version (7), and the depth (32) and the levels (1, 8, 16, 30) of the
+FIFO of its UART. Linux takes them. After its firmware is loaded, the real Bluetooth chip gives another name and build; the virtual one does not. The addresses to which Bluetooth's firmware is written are those of the file on the card.
 
 ### The Raspberry Pi Mouse's driver
 
@@ -836,7 +840,7 @@ iproute2 and the MCP2515 driver. Each machine boots its own copy. The script com
 the CAN records from two runs and checks an unacknowledged transmission on a single
 machine. Use `--alone` to run only that last check.
 
-### Bluetooth on the Zero 2 W
+### Bluetooth on the Zero 2 W and the Raspberry Pi 5
 
 Use the same build and bus. Here the image can also be an `.img.xz` file.
 
@@ -847,7 +851,7 @@ python3 test/raspberry_pi_os/bluetooth.py build/athrill3 ../athrill-device/build
 Each machine boots a copy of 64-bit Raspberry Pi OS with BlueZ. The server advertises a
 GATT value on the shared radio bus. The client finds it with `bluetoothctl`, connects,
 reads 60 bytes, writes 36 and disconnects. With local notifications it also checks a
-60-byte notification.
+60-byte notification. With `--board pi5` the machines are two Raspberry Pi 5.
 
 On each of three reconnects, the client checks the preceding value and writes another.
 With local notifications the server supplies the new value. With BlueZ 5.66 the client
@@ -954,7 +958,8 @@ runs all three in a multi-instance build, as the jobs `machines` of the CI do. `
 `test/snapshot_bus/build.sh` rebuild their guests.
 
 `test/raspberry_pi_os/snapshot.py` does the same with two Raspberry Pi OS machines, which need a card image. With `--bus`
-they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen.
+they talk over a CAN bus. `snapshot_wireless.py` beside it uses Bluetooth between them, Wi-Fi, USB and the screen,
+and with `--board pi5` Bluetooth and Wi-Fi of two Raspberry Pi 5.
 `snapshot_ethernet.py` is for two Raspberry Pi 5, which ping each other and send data through `ssh` in both directions,
 and `snapshot_pins.py` for two whose UARTs 0 (`/dev/ttyAMA0`, on the pins 14 and 15) are connected and that each have an EEPROM on I2C 1 and an MCP3204 on SPI 0, and use a PWM.
 `test/raspberry_pi_os/restore.py` takes one machine through its start and the login prompt, with `--board pi4` or `--board pi5` a Raspberry Pi 4 or 5.
