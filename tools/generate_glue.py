@@ -92,6 +92,15 @@ def translator(entry, fields, function):
 BARRIERS = {"DMB": "memory_barrier", "DSB": "memory_barrier", "ISB": "synchronize"}
 
 
+def has_translation(entry, functions):
+    # These pseudo-code functions also serve instructions that still call the executor.
+    if entry.kind == "simd_integer" and entry.id.split("_")[0] not in ("ADD", "SUB"):
+        return False
+    if entry.kind == "simd_shift" and entry.id.split("_")[0] not in ("SHL", "USHR", "USRA", "SLI", "SRI"):
+        return False
+    return entry.call in functions
+
+
 def jit_text(fields):
     functions = jit_functions()
     unused = set(functions) - {e.call for e in glue_table.ENTRIES}
@@ -101,10 +110,10 @@ def jit_text(fields):
            " * tools/glue_table_fp.py and a64_jit_emit.h. Do not edit.", " *",
            " * What the JIT does with each instruction. One that is not in the table ends a", " * block.",
            " */", '#include "a64_jit_emit.h"', ""]
-    out += [translator(e, fields, functions[e.call]) for e in glue_table.ENTRIES if e.call in functions]
+    out += [translator(e, fields, functions[e.call]) for e in glue_table.ENTRIES if has_translation(e, functions)]
     out += ["const A64JitTranslator a64_jit_translators[A64_ID_NUM] = {"]
     for e in glue_table.ENTRIES:
-        if e.call in functions:
+        if has_translation(e, functions):
             out.append("\t[A64_%s] = translate_%s," % (e.id, e.id))
         elif e.call not in ENDS_BLOCK:
             out.append("\t[A64_%s] = %s," % (e.id, "a64_jit_call_last" if e.call in LAST_IN_BLOCK else "a64_jit_call"))

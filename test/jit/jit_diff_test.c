@@ -9,6 +9,7 @@
  * programs run with address translation, at two addresses in turn, and the
  * ones of EL1 and EL0 at both levels. The scenarios are loops that change
  * code, translations and address spaces behind blocks that lead to each other.
+ * SIMD instructions have their own programs with every arrangement and shift.
  * Then the same with A32 and T32 programs at EL0. The test also fails when an
  * instruction that has a translation of its own did not run.
  */
@@ -790,6 +791,201 @@ static uint32 run_two_cores(const CpuRegisterType *reset)
 }
 
 /* ------------------------------------------------------------------ */
+/* A64 SIMD */
+
+typedef enum { SIMD_LOGICAL, SIMD_INTEGER, SIMD_SHIFT } SimdForm;
+
+static const struct {
+	uint32 id;
+	uint32 base;
+	SimdForm form;
+} simd[] = {
+	{ A64_AND_asimdsame_only, 0x0E201C00U, SIMD_LOGICAL },
+	{ A64_BIC_asimdsame_only, 0x0E601C00U, SIMD_LOGICAL },
+	{ A64_ORR_asimdsame_only, 0x0EA01C00U, SIMD_LOGICAL },
+	{ A64_ORN_asimdsame_only, 0x0EE01C00U, SIMD_LOGICAL },
+	{ A64_EOR_asimdsame_only, 0x2E201C00U, SIMD_LOGICAL },
+	{ A64_BSL_asimdsame_only, 0x2E601C00U, SIMD_LOGICAL },
+	{ A64_BIT_asimdsame_only, 0x2EA01C00U, SIMD_LOGICAL },
+	{ A64_BIF_asimdsame_only, 0x2EE01C00U, SIMD_LOGICAL },
+	{ A64_ADD_asimdsame_only, 0x0E208400U, SIMD_INTEGER },
+	{ A64_SUB_asimdsame_only, 0x2E208400U, SIMD_INTEGER },
+	{ A64_ADD_asisdsame_only, 0x5EE08400U, SIMD_INTEGER },
+	{ A64_SUB_asisdsame_only, 0x7EE08400U, SIMD_INTEGER },
+	{ A64_SHL_asimdshf_R, 0x0F005400U, SIMD_SHIFT },
+	{ A64_SLI_asimdshf_R, 0x2F005400U, SIMD_SHIFT },
+	{ A64_USHR_asimdshf_R, 0x2F000400U, SIMD_SHIFT },
+	{ A64_USRA_asimdshf_R, 0x2F001400U, SIMD_SHIFT },
+	{ A64_SRI_asimdshf_R, 0x2F004400U, SIMD_SHIFT },
+	{ A64_SHL_asisdshf_R, 0x5F005400U, SIMD_SHIFT },
+	{ A64_SLI_asisdshf_R, 0x7F005400U, SIMD_SHIFT },
+	{ A64_USHR_asisdshf_R, 0x7F000400U, SIMD_SHIFT },
+	{ A64_USRA_asisdshf_R, 0x7F001400U, SIMD_SHIFT },
+	{ A64_SRI_asisdshf_R, 0x7F004400U, SIMD_SHIFT },
+};
+
+/* Four alias patterns per arrangement, then advance the immediate. The
+ * seven vector arrangements end at 2D (1D is reserved). Scalar encodings
+ * fix the size at D and already have bit 30 set. */
+static uint32 simd_instruction(uint32 index, uint32 number)
+{
+	uint32 base = simd[index].base;
+	SimdForm form = simd[index].form;
+	std_bool scalar = (base & (1U << 28U)) != 0U;
+	uint32 arrangements = scalar ? 1U : (form == SIMD_LOGICAL ? 2U : 7U);
+	uint32 arrangement = (number / 4U) % arrangements;
+	uint32 size = scalar ? 3U : arrangement / 2U;
+	uint32 Q = (arrangement & 1U) || (size == 3U);
+	uint32 d = random_below(32U);
+	uint32 n = (number & 1U) ? d : random_below(32U);
+	uint32 m = (number & 2U) ? d : random_below(32U);
+	uint32 fields = m << 16U;
+
+	if (form == SIMD_SHIFT) {
+		uint32 bits = 8U << size;
+		uint32 offset = (number / (4U * arrangements)) % bits;
+
+		fields = (bits + offset) << 16U;
+	}
+	else if (form == SIMD_INTEGER) {
+		fields |= size << 22U;
+	}
+	return base | (Q << 30U) | fields | (n << 5U) | d;
+}
+
+static void simd_registers(CpuRegisterType *reg, uint32 number)
+{
+	static const uint64 edges[] = {
+		0U, 1U, ~0ULL, 0x0101010101010101ULL, 0x7F7F7F7F7F7F7F7FULL, 0x8080808080808080ULL,
+		0x7FFF7FFF7FFF7FFFULL, 0x8000800080008000ULL, 0x7FFFFFFF7FFFFFFFULL, 0x8000000080000000ULL,
+		0x7FFFFFFFFFFFFFFFULL, 0x8000000000000000ULL, 0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL,
+	};
+	uint32 i;
+	uint32 j;
+
+	for (i = 0U; i < 32U; i++) {
+		for (j = 0U; j < 2U; j++) {
+			reg->v[i].part[j] = (number % 4U == 0U) ? edges[random_below(sizeof(edges) / sizeof(edges[0]))] : random64();
+		}
+	}
+	reg->system[A64_SYSREG_FPSR] = random64();
+}
+
+/* An executor call (or an interpreter fallback) sets next_pc. The two
+ * native instructions in this block only set reg.pc on leaving it. */
+static std_bool simd_case(const CpuRegisterType *reg, uint32 id, uint32 insn, uint32 trap_el)
+{
+	static Outcome expected;
+	static Outcome actual;
+	TargetCoreType *core = &virtual_cpu.cores[0].core;
+	const uint32 code[] = { 0x91000400U, insn, 0xD4200000U };	/* ADD X0, X0, #1; SIMD; BRK */
+	uint64 executed = 0U;
+
+	if (a64_decode(insn) != id) {
+		fprintf(stderr, "%08x did not decode as %s\n", insn, a64_decode_names[id]);
+		return FALSE;
+	}
+	write_code(CODE, code, sizeof(code));
+	set_up(reg);
+	record(&expected, interpret(2U));
+	set_up(reg);
+	core->next_pc = ~0ULL;
+	record(&actual, cpu_supply_clocks(0U, 2U, &test_clock, &executed));
+	if ((executed != 2U) || (actual.err != STD_E_OK) || (memcmp(&expected, &actual, sizeof(expected)) != 0)) {
+		fprintf(stderr, "%s %08x at EL%u (interpreter/JIT)\n", a64_decode_names[id], insn, reg->pstate.el);
+		print_difference(&expected, &actual);
+		return FALSE;
+	}
+	if (trap_el == 0U) {
+		if (core->next_pc != ~0ULL) {
+			fprintf(stderr, "%s %08x ran an executor\n", a64_decode_names[id], insn);
+			return FALSE;
+		}
+	}
+	else {
+		uint32 elr = (trap_el == 1U) ? A64_SYSREG_ELR_EL1 : A64_SYSREG_ELR_EL2;
+		uint32 esr = (trap_el == 1U) ? A64_SYSREG_ESR_EL1 : A64_SYSREG_ESR_EL2;
+		uint32 ec = (reg->system[A64_SYSREG_HCR_EL2] & A64_HCR_TGE) ? A64_EC_UNKNOWN : A64_EC_FP_ACCESS;
+
+		if ((actual.reg.pstate.el != trap_el) || (actual.reg.system[elr] != CODE + 4U)
+			|| ((actual.reg.system[esr] >> 26U) != ec) || (memcmp(actual.reg.v, reg->v, sizeof(reg->v)) != 0)) {
+			fprintf(stderr, "%s %08x: expected exception at %x to EL%u\n", a64_decode_names[id], insn, CODE + 4U, trap_el);
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+/* Change the controls under the same block, including FPEN=01 which
+ * admits EL1 alone, and a trap routed by TGE ahead of CPTR_EL2.TFP. */
+static std_bool simd_access(CpuRegisterType reg, uint32 id, uint32 insn)
+{
+	uint32 el;
+	uint32 fpen;
+
+	for (el = 0U; el <= 2U; el++) {
+		reg.pstate.el = (uint8)el;
+		reg.pstate.sp = (el == 0U) ? 0U : 1U;
+		reg.system[A64_SYSREG_HCR_EL2] = 0U;
+		reg.system[A64_SYSREG_CPTR_EL2] = 0U;
+		for (fpen = 0U; fpen <= 3U; fpen++) {
+			std_bool enabled = (el == 2U) || (fpen == 3U) || ((el == 1U) && (fpen == 1U));
+
+			reg.system[A64_SYSREG_CPACR_EL1] = fpen << 20U;
+			if (!simd_case(&reg, id, insn, enabled ? 0U : 1U)) {
+				return FALSE;
+			}
+		}
+		reg.system[A64_SYSREG_CPTR_EL2] = A64_CPTR_TFP;
+		if (!simd_case(&reg, id, insn, 2U)) {
+			return FALSE;
+		}
+		if (el < 2U) {
+			reg.system[A64_SYSREG_CPACR_EL1] = 0U;
+			reg.system[A64_SYSREG_HCR_EL2] = A64_HCR_TGE;
+			if (!simd_case(&reg, id, insn, 2U)) {
+				return FALSE;
+			}
+		}
+	}
+	return TRUE;
+}
+
+static uint32 run_simd(const CpuRegisterType *reset)
+{
+	uint64 seed = random_state;
+	CpuRegisterType reg = *reset;
+	uint32 total = 0U;
+	uint32 i;
+
+	random_state = 1U;
+	reg.pc = CODE;
+	reg.system[A64_SYSREG_VBAR_EL1] = VECTORS;
+	reg.system[A64_SYSREG_VBAR_EL2] = VECTORS;
+	reg.system[A64_SYSREG_CPACR_EL1] = 3U << 20U;
+	reg.system[A64_SYSREG_CPTR_EL2] = 0U;
+	for (i = 0U; i < sizeof(simd) / sizeof(simd[0]); i++) {
+		uint32 count;
+		uint32 insn = 0U;
+
+		for (count = 0U; count < 2048U; count++) {
+			insn = simd_instruction(i, count);
+			simd_registers(&reg, count);
+			if (!simd_case(&reg, simd[i].id, insn, 0U)) {
+				return 1U;
+			}
+		}
+		if (!simd_access(reg, simd[i].id, insn)) {
+			return 1U;
+		}
+		total += count;
+	}
+	random_state = seed;
+	fprintf(stderr, "%u native SIMD cases across %u ids, plus access checks\n", total, i);
+	return 0U;
+}
+
+/* ------------------------------------------------------------------ */
 /* A32 and T32 */
 
 #define CODE32 0x1E00U		/* to the page's end: one half is A32, the other T32 */
@@ -1196,6 +1392,7 @@ int main(int argc, char **argv)
 	reset = virtual_cpu.cores[0].core.reg;
 	failures = run_two_cores(&reset);
 	failures += run_scenarios(&reset);
+	failures += run_simd(&reset);
 	for (i = 0U; (i < programs) && (failures < REPORTS_MAX); i++) {
 		if (!run_program(i, &reset)) {
 			failures++;
