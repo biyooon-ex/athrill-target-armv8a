@@ -228,6 +228,12 @@ The default Devicetree is `bcm2712-rpi-5-b.dtb`. Linux starts all four Cortex-A7
 cores, which support 16 KiB pages, and sees 1016 MiB of RAM. The serial console
 is `ttyAMA10` on the board's debug connector between the HDMI sockets.
 
+The Pi 5's Cortex-A76 implements the Armv8.1 LSE atomics and the Armv8.3
+loads LDAPR, LDAPRB and LDAPRH. For these instructions the ID registers
+report Atomic = 2 in `ID_AA64ISAR0_EL1` and LRCPC = 1 in `ID_AA64ISAR1_EL1`.
+The other new instructions of Armv8.1, Armv8.2 and Armv8.3 are undefined
+and absent from the ID registers.
+
 The system starts from the card to the login prompt, runs commands and powers off.
 
 | | |

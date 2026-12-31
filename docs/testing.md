@@ -104,6 +104,17 @@ Not in this test:
 - floating point and SIMD: the next test
 - the instructions that take an exception or act on the system: `test/exception`
 
+## Cortex-A76 instructions (`test/a76`)
+
+- `a76-instructions` compares the interpreter and JIT with a model of LSE
+  and LDAPR. It checks the registers, memory and exceptions, including
+  undefined instructions on the Cortex-A53 and Cortex-A72.
+- `a76-native` compares the same model with the instructions on an Arm host.
+- `a76-threads` runs four cores on shared RAM with parallel cores enabled.
+  It checks the values returned by the atomics, the final sums with
+  exclusive stores, the two halves of each CASP result and the order of
+  a message and its flag.
+
 ## Floating point and SIMD (`test/fpsimd`, `test/fptrap`)
 
 `tools/generate_fpsimd_tests.py` makes 34,508 words for the 738 floating-point

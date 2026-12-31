@@ -13,6 +13,8 @@
 
 Std_ReturnType armv8a_memory_read_slow(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 *value);
 Std_ReturnType armv8a_memory_write_slow(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value);
+Std_ReturnType A64MemAtomic(TargetCoreType *core, uint64 address, uint32 size, A64MemAtomicOp op,
+	const uint64 operand[2], const uint64 expected[2], uint64 old[2]);
 
 /* A descriptor of a translation table (athrill-arm-common's walk) */
 Std_ReturnType A64PhysicalRead64(TargetCoreType *core, uint64 address, uint64 *value);
@@ -27,7 +29,6 @@ Std_ReturnType armv8a_fetch_aarch32(TargetCoreType *core, uint32 address, uint32
 Std_ReturnType armv8a_user_wrap(TargetCoreType *core, uint32 address, uint32 size, bool write, uint64 *value);
 Std_ReturnType armv8a_user_write(TargetCoreType *core, uint32 address, uint32 size, uint64 value);
 Std_ReturnType armv8a_exclusive_destination(TargetCoreType *core, uint32 address, uint32 size, uint8 **host);
-Std_ReturnType armv8a_atomic_destination(TargetCoreType *core, uint64 address, uint32 size, uint8 **host);
 
 /* An Instruction Abort at the pc */
 Std_ReturnType armv8a_fetch_abort(TargetCoreType *core, uint32 fault);
