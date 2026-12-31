@@ -221,6 +221,12 @@ static void exception(CpuRegisterType *reg, uint32 esr, uint64 far)
 	}
 }
 
+/* The operation numbers after SWP; only LDAPR uses one of them. */
+static std_bool is_unused_operation(uint32 word)
+{
+	return ((word & 0x3F208C00U) == 0x38208000U) && ((word & 0x7000U) != 0U) && ((word & 0x3FFFFC00U) != 0x38BFC000U);
+}
+
 static void check_atomic(Armv8aProcessor processor, uint32 word, State input, uint32 esr, uint32 sctlr, std_bool el0)
 {
 	TargetCoreType *core = &virtual_cpu.cores[0].core;
@@ -275,6 +281,9 @@ static void check_atomic(Armv8aProcessor processor, uint32 word, State input, ui
 		test_clock = CLOCK;
 		armv8a_tlb_flush(core);
 		ran = i ? run_block(core) : interpret(count);
+		if (i && (ran == 1U) && is_unused_operation(word)) {
+			ran += interpret(1U);	/* no instruction: the block ends before it */
+		}
 		if ((ran != count) || (test_clock != CLOCK + count) || device_clock || device_writes
 			|| core->device_accessed || (core->vector != (esr ? expected.pc : 0U))
 			|| memcmp(&core->reg, &expected, sizeof(expected)) || memcmp(memory, expected_memory, RAM_SIZE)) {
@@ -409,6 +418,22 @@ static void atomic_faults(void)
 	check_atomic(ARMV8A_CORTEX_A76, case_word(5U), input, 0x9A000000U, ARMV8A_SCTLR_SA, FALSE);
 }
 
+/* Undefined on the Cortex-A76 too */
+static void unused_operations(void)
+{
+	State input;
+	uint32 size;
+	uint32 op;
+
+	case_input(&input, 0U, DATA);
+	input.x[6] = DATA;
+	for (size = 0U; size < 4U; size++) {
+		for (op = 9U; op < 16U; op++) {
+			check_atomic(ARMV8A_CORTEX_A76, 0x382200C4U | (size << 30U) | (op << 12U), input, 0x02000000U, 0U, FALSE);
+		}
+	}
+}
+
 static void changed_code(void)
 {
 	static const uint32 words[] = { 0x88A27CC4U, 0xB82280C4U, 0xB82200C4U };
@@ -514,6 +539,7 @@ int main(void)
 	random_words();
 	atomic_cases();
 	atomic_faults();
+	unused_operations();
 	changed_code();
 	exclusive();
 	armv8a_cpu_destroy();
