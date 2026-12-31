@@ -70,6 +70,20 @@ void a64_jit_write_sum_flags(A64JitEmitter *e, uint32 size, std_bool sub_op, Ath
  */
 void a64_jit_jump_if_holds(A64JitEmitter *e, uint32 cond, AthrillJitLabel *label);
 
+/* T0 = base + offset, checking SP before adding the offset. */
+void a64_jit_base_address(A64JitEmitter *e, uint32 n, uint64 offset, const A64JitRareCase *rare);
+void a64_jit_register_address(A64JitEmitter *e, uint32 n, uint32 m, A64ExtendType type, uint32 shift,
+	const A64JitRareCase *rare);
+
+/* option<1> == '0' is UNDEFINED. */
+static inline std_bool a64_jit_index_is_undefined(A64ExtendType type)
+{
+	return ((uint32)type & 2U) == 0U;
+}
+
+/* T0 still holds the address of the access. A register offset can change SP alignment. */
+void a64_jit_write_back(A64JitEmitter *e, uint32 n, AthrillJitOperand offset, A64IndexType index);
+
 /*
  * armv8a_memory_pointer(): T1 = what to add to the address in T0 to get the
  * host's. An access of count times size bytes lies in one page, or it is a
