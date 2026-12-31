@@ -14,6 +14,7 @@
 #include "arm_common/a64_pseudo_dp.h"
 #include "arm_common/a64_pseudo_branch.h"
 #include "arm_common/a64_pseudo_ls.h"
+#include "arm_common/a64_pseudo_simd.h"
 #include <string.h>
 
 #define A64_JIT_BLOCK_MAX 64U		/* instructions */
@@ -175,5 +176,18 @@ A64JitResult a64_jit_str_reg(A64JitEmitter *e, const a64_ls_reg_input_type *in);
 A64JitResult a64_jit_ldr_lit(A64JitEmitter *e, const a64_ls_lit_input_type *in);
 A64JitResult a64_jit_ldp(A64JitEmitter *e, const a64_ls_pair_input_type *in);
 A64JitResult a64_jit_stp(A64JitEmitter *e, const a64_ls_pair_input_type *in);
+A64JitResult a64_jit_simd_logical(A64JitEmitter *e, const a64_simd_logical_input_type *in);
+A64JitResult a64_jit_simd_integer(A64JitEmitter *e, const a64_simd_integer_input_type *in);
+A64JitResult a64_jit_simd_shift(A64JitEmitter *e, const a64_simd_shift_input_type *in);
+A64JitResult a64_jit_simd_unary(A64JitEmitter *e, const a64_simd_unary_input_type *in);
+A64JitResult a64_jit_simd_ext(A64JitEmitter *e, const a64_simd_extract_input_type *in);
+A64JitResult a64_jit_simd_dup(A64JitEmitter *e, const a64_simd_dup_input_type *in);
+A64JitResult a64_jit_simd_ins(A64JitEmitter *e, const a64_simd_ins_input_type *in);
+A64JitResult a64_jit_simd_to_general(A64JitEmitter *e, const a64_simd_to_general_input_type *in);
+A64JitResult a64_jit_fmov_to_general(A64JitEmitter *e, const a64_fp_transfer_input_type *in);
+A64JitResult a64_jit_fmov_from_general(A64JitEmitter *e, const a64_fp_transfer_input_type *in);
+A64JitResult a64_jit_fp_unary(A64JitEmitter *e, const a64_fp_unary_input_type *in);
+A64JitResult a64_jit_fmov_imm(A64JitEmitter *e, const a64_fp_imm_input_type *in);
+A64JitResult a64_jit_simd_imm(A64JitEmitter *e, const a64_simd_imm_input_type *in);
 
 #endif
