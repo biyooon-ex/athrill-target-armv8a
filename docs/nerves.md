@@ -9,7 +9,19 @@ whole SD card image. Each machine writes to a separate copy.
 | `rpi0_2` | `zero2w` | UART (`ttyAMA0`) | Serial terminal |
 | `rpi4` | `pi4` | HDMI (`tty1`) | Serial terminal, or `tty1` with `--screen` |
 
+## What is Nerves
+
+Nerves is an open-source framework for building embedded systems with
+[Elixir](https://elixir-lang.org/). It packages your application, the
+[Erlang](https://www.erlang.org/) runtime and a minimal Linux system into a
+firmware image for your board. Once the board boots, you can use IEx, Elixir's
+interactive shell, to call functions in your running application.
+
+For more information, see [https://nerves-project.org/](https://nerves-project.org/).
+
 ## Make the images
+
+See [Observations](#observations) for the versions used in our tests.
 
 Use the [Nerves installation instructions](https://hexdocs.pm/nerves/installation.html)
 and a host with an SSH public key for the default project. In the directory **beside**
