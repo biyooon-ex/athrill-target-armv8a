@@ -485,7 +485,7 @@ class Machine:
         with open(self.path("board.dtb"), "wb") as file:
             file.write(board.to_bytes())
         lines = [f"DEVICE_CPU_FREQ {CPU_MHZ}", "DEBUG_FUNC_ENABLE_SKIP_CLOCK 1", "DEBUG_FUNC_REAL_TIME 1",
-                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1",
+                 "DEVICE_CONFIG_ARMV8A_JIT 1", "DEVICE_CONFIG_DEVICE_TICK_SKIP 1", "DEVICE_CONFIG_ARMV8A_AARCH32_EL0 1",
                  "DEVICE_CONFIG_DEVICE_TREE board.dtb", "DEVICE_CONFIG_SDCARD_IMAGE card.img"]
         if cable_port is not None:
             lines.append(f"{self.model.cable} {cable_port}")
